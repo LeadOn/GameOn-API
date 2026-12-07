@@ -6,6 +6,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 {
     using System;
     using System.Collections.Generic;
+    using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.External.DataDragon.Models;
 
     /// <summary>
@@ -37,5 +38,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// Gets or sets the champions' positions and regions; only loaded for an egg purchase.
         /// </summary>
         public PokelolTraits? Traits { get; set; }
+
+        /// <summary>
+        /// Gets or sets what draws the build of a whim (run, champion, archetype, seed), from memorised builds only;
+        /// null when none can be drawn, and then only the archetype is checked.
+        /// </summary>
+        public Func<PokelolRunState, PokelolChampion, string, string, PokelolKit?>? WhimKits { get; set; }
     }
 }

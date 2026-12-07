@@ -10,41 +10,21 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.External.DataDragon.Models;
     using GameOn.External.OpGg.Interfaces;
+    using GameOn.External.OpGg.Models;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
-    /// Base builds from OP.GG.
+    /// Base builds from OP.GG, drawn among every build a champion is really played with.
     /// </summary>
     public class PokelolBaseKitProvider : IPokelolBaseKitProvider
     {
-        // The role that suits an archetype best, to keep the archetype announced when the champion is played at
-        // several roles.
-        private static readonly Dictionary<string, string[]> RoleFor = new Dictionary<string, string[]>
-        {
-            ["Support"] = new[] { "SUPPORT" },
-            ["AP"] = new[] { "MID", "SUPPORT", "TOP", "JUNGLE" },
-            ["Critique"] = new[] { "ADC" },
-            ["On-hit"] = new[] { "ADC", "TOP" },
-            ["Létalité"] = new[] { "MID", "JUNGLE", "TOP" },
-            ["Bruiser"] = new[] { "TOP", "JUNGLE" },
-            ["Tank"] = new[] { "TOP", "SUPPORT", "JUNGLE" },
-            ["AD"] = new[] { "TOP", "ADC" },
-        };
+        // The OP.GG builds of every champion, shipped with the API (scripts/generate_pokelol_build_snapshot.cs): a build
+        // always exists, even when OP.GG is down. Stored as pools already built, finished items only.
+        private static readonly Lazy<Dictionary<string, List<PokelolPositionPool>>> Snapshot = new Lazy<Dictionary<string, List<PokelolPositionPool>>>(ReadSnapshot);
 
-        private static readonly Dictionary<string, string> RoleFr = new Dictionary<string, string>
-        {
-            ["TOP"] = "Top",
-            ["JUNGLE"] = "Jungle",
-            ["MID"] = "Mid",
-            ["ADC"] = "ADC",
-            ["SUPPORT"] = "Support",
-        };
-
-        // The OP.GG builds of every champion, shipped with the API: a build always exists, even when OP.GG is down.
-        private static readonly Lazy<Dictionary<string, PokelolKit>> Snapshot = new Lazy<Dictionary<string, PokelolKit>>(ReadSnapshot);
-
-        // The builds OP.GG gave since the API started: fresher than the snapshot.
-        private static readonly ConcurrentDictionary<string, PokelolKit> Learned = new ConcurrentDictionary<string, PokelolKit>();
+        // The build lists OP.GG gave since the API started: fresher than the snapshot. The lists, not the builds
+        // drawn: every run draws its own.
+        private static readonly ConcurrentDictionary<string, List<OpggPositionBuilds>> Learned = new ConcurrentDictionary<string, List<OpggPositionBuilds>>();
 
         // After a failure, OP.GG is left alone for a while: every sync would otherwise pay its timeout again.
         private static DateTime failedUntil = DateTime.MinValue;
@@ -64,7 +44,23 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         }
 
         /// <inheritdoc/>
-        public bool Ensure(PokelolRunState run, PokelolContext ctx) => PokelolEngine.EnsureKits(run, Known, ctx.Catalog);
+        public bool Ensure(PokelolRunState run, PokelolContext ctx)
+        {
+            var changed = PokelolEngine.EnsureKits(run, key => Known(run, key, ctx.Catalog), ctx.Catalog);
+
+            // A whim drawn before whims came with a build gets one, so its items and runes are imposed as well.
+            foreach (var champion in run.Champions.Where(c => c.Status == "alive" && c.Whim is not null && c.WhimKit is null))
+            {
+                champion.WhimKit = this.WhimKit(run, champion, champion.Whim!, $"{champion.Uid}:{champion.Stats.Games}", ctx.Catalog);
+                changed |= champion.WhimKit is not null;
+            }
+
+            return changed;
+        }
+
+        /// <inheritdoc/>
+        public PokelolKit? WhimKit(PokelolRunState run, PokelolChampion champion, string archetype, string seed, DataDragonCatalog catalog)
+            => PokelolBuildPool.WhimDraw(archetype, PoolOf(champion.Key, catalog) ?? new List<PokelolPositionPool>(), Snapshot.Value, $"whim:{run.PlayerId}:{run.Number}:{seed}", catalog);
 
         /// <inheritdoc/>
         public async Task<bool> Fill(PokelolRunState run, PokelolContext ctx, CancellationToken cancellationToken)
@@ -84,10 +80,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             {
                 foreach (var option in run.StarterOptions.Where(o => !o.Shiny && PokelolEngine.ProvisionalKit(o.Kit, 0)))
                 {
-                    var found = await this.BaseKit(option.Key, option.Build, catalog, budget.Token);
+                    var found = await this.BaseKit(run, option.Key, catalog, budget.Token);
                     if (found is not null)
                     {
-                        (option.Kit, option.Build) = PokelolEngine.BaseKitFor(found.Value.Kit, found.Value.Archetype, catalog, option.Build);
+                        (option.Kit, option.Build) = PokelolEngine.BaseKitFor(found, null, catalog, option.Build);
                         changed = true;
                     }
                 }
@@ -96,18 +92,18 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 {
                     var result = wheel.Result!;
                     var key = wheel.Candidates[wheel.Winner!.Value].Key;
-                    var found = await this.BaseKit(key, result.Build, catalog, budget.Token);
+                    var found = await this.BaseKit(run, key, catalog, budget.Token);
                     if (found is not null)
                     {
-                        (result.Kit, result.Build) = PokelolEngine.BaseKitFor(found.Value.Kit, found.Value.Archetype, catalog, result.Build);
+                        (result.Kit, result.Build) = PokelolEngine.BaseKitFor(found, null, catalog, result.Build);
                         changed = true;
                     }
                 }
 
                 foreach (var champion in run.Champions.Where(c => c.Status == "alive" && !c.Shiny && c.PendingRecord is null && PokelolEngine.ProvisionalKit(c.Kit, c.Stats.Games)))
                 {
-                    var found = await this.BaseKit(champion.Key, champion.Build, catalog, budget.Token);
-                    if (found is not null && PokelolEngine.SetBaseKit(run, champion, found.Value.Kit, found.Value.Archetype, catalog, ctx.Now))
+                    var found = await this.BaseKit(run, champion.Key, catalog, budget.Token);
+                    if (found is not null && PokelolEngine.SetBaseKit(run, champion, found, null, catalog, ctx.Now))
                     {
                         changed = true;
                     }
@@ -124,64 +120,45 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             return changed;
         }
 
-        private static PokelolKit? Known(string key) => Learned.TryGetValue(key, out var kit) ? kit : Snapshot.Value.GetValueOrDefault(key);
+        // The memorised build of a champion for this run: drawn from the last list OP.GG gave, or the snapshot's.
+        private static PokelolKit? Known(PokelolRunState run, string key, DataDragonCatalog catalog)
+        {
+            var pool = PoolOf(key, catalog);
+            return pool is null ? null : PokelolBuildPool.Draw(pool, PokelolBuildPool.Seed(run, key), "snapshot", catalog);
+        }
 
-        private static Dictionary<string, PokelolKit> ReadSnapshot()
+        // The builds memorised for a champion: the last list OP.GG gave, or the snapshot's.
+        private static List<PokelolPositionPool>? PoolOf(string key, DataDragonCatalog catalog)
+            => Learned.TryGetValue(key, out var learned) ? PokelolBuildPool.Build(learned, catalog) : Snapshot.Value.GetValueOrDefault(key);
+
+        private static Dictionary<string, List<PokelolPositionPool>> ReadSnapshot()
         {
             using var stream = typeof(PokelolBaseKitProvider).Assembly.GetManifestResourceStream("PokelolBuildSnapshot.json");
             if (stream is null)
             {
-                return new Dictionary<string, PokelolKit>();
+                return new Dictionary<string, List<PokelolPositionPool>>();
             }
 
             var doc = JsonSerializer.Deserialize<SnapshotFile>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            return doc?.Kits ?? new Dictionary<string, PokelolKit>();
+            return doc?.Champions ?? new Dictionary<string, List<PokelolPositionPool>>();
         }
 
-        private async Task<(PokelolKit Kit, string? Archetype)?> BaseKit(string championKey, string? archetype, DataDragonCatalog catalog, CancellationToken cancellationToken)
+        private async Task<PokelolKit?> BaseKit(PokelolRunState run, string championKey, DataDragonCatalog catalog, CancellationToken cancellationToken)
         {
-            var roles = await this.opgg.GetChampionRoles(championKey, cancellationToken);
-            var played = roles.Where(r => r.RoleRate >= 0.1).ToList();
-            var want = archetype is not null && RoleFor.TryGetValue(archetype, out var w) ? w : Array.Empty<string>();
-            var role = played.FirstOrDefault(r => want.Contains(r.Name))?.Name
-                ?? played.FirstOrDefault()?.Name
-                ?? roles.FirstOrDefault()?.Name
-                ?? want.FirstOrDefault()
-                ?? "MID";
-
-            var build = await this.opgg.GetChampionBuild(championKey, role, cancellationToken);
-            if (build is null)
+            var positions = (await this.opgg.GetChampionBuilds(championKey, cancellationToken)).ToList();
+            var pool = PokelolBuildPool.Build(positions, catalog);
+            if (pool.Count == 0)
             {
                 return null;
             }
 
-            var items = build.Items
-                .Where(id => id > 0 && (catalog.Items.Count == 0 || PokelolArchetypes.IsFinishedItem(id, catalog)))
-                .Distinct()
-                .Take(6)
-                .ToList();
-            if (items.Count == 0)
-            {
-                return null;
-            }
-
-            int? keystone = build.Perks.Count > 0 ? build.Perks[0] : null;
-            var kit = new PokelolKit
-            {
-                Items = items,
-                Keystone = keystone,
-                Page = new PokelolRunePage { Keystone = keystone, Primary = build.PrimaryStyle, Sub = build.SubStyle, Perks = build.Perks, Shards = build.Shards },
-                From = "opgg",
-                Role = RoleFr.TryGetValue(role, out var fr) ? fr : role,
-            };
-
-            Learned[championKey] = kit;
-            return (kit, role == "SUPPORT" ? "Support" : null);
+            Learned[championKey] = positions;
+            return PokelolBuildPool.Draw(pool, PokelolBuildPool.Seed(run, championKey), "opgg", catalog);
         }
 
         private sealed class SnapshotFile
         {
-            public Dictionary<string, PokelolKit> Kits { get; set; } = new Dictionary<string, PokelolKit>();
+            public Dictionary<string, List<PokelolPositionPool>> Champions { get; set; } = new Dictionary<string, List<PokelolPositionPool>>();
         }
     }
 }

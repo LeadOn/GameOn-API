@@ -198,6 +198,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public string? Whim { get; set; }
 
         /// <summary>
+        /// Gets or sets the build that goes with the whim: its items and runes are imposed like the champion's own build. Null without a whim, or when no build of that archetype is known (the archetype alone is then checked).
+        /// </summary>
+        public PokelolKit? WhimKit { get; set; }
+
+        /// <summary>
         /// Gets or sets the champion before its level 10 evolution, null when it has not evolved: its second life falls back to it.
         /// </summary>
         public PokelolEvolution? PreEvolution { get; set; }

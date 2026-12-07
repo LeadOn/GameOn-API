@@ -109,6 +109,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 DropOnDefeat = run.Rules.DropOnDefeat,
                 Event = run.Rounds.Pending > 0 ? PokelolRuleBook.CaptureEvent() : run.NextEvent,
                 Whim = PokelolRuleBook.IsCapricious(run, played) ? played.Whim : null,
+                WhimKit = PokelolRuleBook.IsCapricious(run, played) ? played.WhimKit : null,
             };
 
             if (run.Rules.KillDropChance <= 0 || string.IsNullOrWhiteSpace(live.GameId))
