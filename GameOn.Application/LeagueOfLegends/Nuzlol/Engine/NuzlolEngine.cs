@@ -679,6 +679,19 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         // ───────────────────────── Imposed build ─────────────────────────
 
         /// <summary>
+        /// A nickname is given on arrival or on evolving, never later from the sheet: a starter or a wheel capture is
+        /// named when chosen, so a chance left open by an earlier build is closed. Idempotent.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        public static void RepairNicknames(NuzlolRunState run)
+        {
+            foreach (var c in run.Champions.Where(c => c.RenameOpen && c.PreEvolution is null && c.ObtainedHow is "starter" or "wheel"))
+            {
+                c.RenameOpen = false;
+            }
+        }
+
+        /// <summary>
         /// Runs written before read a death against whoever killed the most: it is read again against the lane
         /// opponent of the game it happened in. Idempotent.
         /// </summary>
@@ -1175,10 +1188,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
             if (!c.RenameOpen)
             {
-                Fail("Comme dans Pokémon : un surnom se donne à son arrivée (avant sa 1re game) ou à son évolution.");
+                Fail("Comme dans Pokémon : un surnom se donne à son arrivée ou à son évolution.");
             }
 
-            c.Nickname = CleanNickname(nickname);
+            // Null: the arrival window was closed without a name; the current nickname stays and the chance passes.
+            if (nickname is not null)
+            {
+                c.Nickname = CleanNickname(nickname);
+            }
+
             c.RenameOpen = false;
             return new NuzlolOutcome();
         }
@@ -1585,8 +1603,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
         }
 
-        private static NuzlolToast Toast(string kind, string title, string text, string? icon = null)
-            => new NuzlolToast { Kind = kind, Title = title, Text = text, Icon = icon };
+        private static NuzlolToast Toast(string kind, string title, string text, string? icon = null, string? uid = null)
+            => new NuzlolToast { Kind = kind, Title = title, Text = text, Icon = icon, Uid = uid };
 
         private static NuzlolKit Recorded(NuzlolKit kit) => new NuzlolKit
         {
@@ -1663,7 +1681,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 // Always a build fixed on arrival: failing a known one, the archetype, whose items fill in as it plays.
                 Kit = src.Kit is not null && (src.Kit.Recorded || src.Kit.Items.Count > 0) ? Recorded(src.Kit) : new NuzlolKit { From = "archetype", Recorded = true },
                 Nickname = CleanNickname(nickname),
-                RenameOpen = string.IsNullOrWhiteSpace(nickname),
+
+                // The starter and the wheel are named when chosen; a drop or an egg, in its arrival window.
+                RenameOpen = how is "kill" or "egg" && string.IsNullOrWhiteSpace(nickname),
                 Affinity = shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart,
                 ObtainedOn = now,
                 ObtainedHow = how,
@@ -2197,7 +2217,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 rec.Drops.Add(new NuzlolDrop { Uid = ch.Uid, Key = e.Key, Id = ch.ChampionId, Name = e.Name, Shiny = shiny, Kill = hit });
                 Log(run, "drop", $"Drop sur kill : {e.Name}{(shiny ? " ✦ SHINY" : string.Empty)} (build du joueur, {(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, rec.No, ch.Uid);
                 var skinText = skin.Num > 0 ? $" · {skin.Name}" : string.Empty;
-                toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{e.Name} droppé·e !", $"Avec le build exact du joueur{skinText} · {(dest == "team" ? "rejoint l’équipe" : "rangé·e au PC")}", ch.ChampionId));
+                toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{e.Name} droppé·e !", $"Avec le build exact du joueur{skinText} · {(dest == "team" ? "rejoint l’équipe" : "rangé·e au PC")}", ch.ChampionId, ch.Uid));
             }
         }
 
@@ -2629,7 +2649,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var dest = Place(run, ch);
             egg.ResultUid = ch.Uid;
             Log(run, "hatch", $"{egg.Name} éclos : {ch.Name}{(shiny ? " ✦ SHINY" : string.Empty)} ({(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, gameNo, ch.Uid);
-            toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{egg.Name} éclos !", $"{ch.Name} {(dest == "team" ? "rejoint l’équipe" : "est rangé·e au PC")}", ch.ChampionId));
+            toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{egg.Name} éclos !", $"{ch.Name} {(dest == "team" ? "rejoint l’équipe" : "est rangé·e au PC")}", ch.ChampionId, ch.Uid));
         }
     }
 }

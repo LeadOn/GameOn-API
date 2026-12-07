@@ -31,5 +31,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the Data Dragon ID of the champion it is about.
         /// </summary>
         public string? Icon { get; set; }
+
+        /// <summary>
+        /// Gets or sets the UID of the champion that just joined the run (drop, egg), so its arrival window can name it.
+        /// </summary>
+        public string? Uid { get; set; }
     }
 }
