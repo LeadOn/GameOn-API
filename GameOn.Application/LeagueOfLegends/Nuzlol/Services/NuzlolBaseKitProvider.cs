@@ -46,7 +46,31 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         /// <inheritdoc/>
         public bool Ensure(NuzlolRunState run, NuzlolContext ctx)
         {
-            var changed = NuzlolEngine.EnsureKits(run, key => Known(run, key, ctx.Catalog), ctx.Catalog);
+            var catalog = ctx.Catalog;
+            var changed = NuzlolEngine.EnsureKits(run, key => Known(run, key, catalog), catalog);
+
+            // Archetypes read before they followed DPM.lol: "Support" alone becomes the support it is, and a drawn build
+            // holding the support item gets its support archetype while the champion has not played.
+            foreach (var option in run.StarterOptions)
+            {
+                changed |= RepairArchetype(run, option.Key, option.Kit, 0, catalog, b => option.Build = b, option.Build);
+            }
+
+            foreach (var wheel in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null))
+            {
+                var result = wheel.Result!;
+                changed |= RepairArchetype(run, wheel.Candidates[wheel.Winner!.Value].Key, result.Kit, 0, catalog, b => result.Build = b, result.Build);
+            }
+
+            foreach (var champion in run.Champions)
+            {
+                changed |= RepairArchetype(run, champion.Key, champion.Kit, champion.Stats.Games, catalog, b => champion.Build = b, champion.Build);
+                changed |= RepairArchetype(run, champion.Key, champion.WhimKit, 1, catalog, b => champion.Whim = b, champion.Whim);
+                if (champion.PreEvolution is { } pre)
+                {
+                    changed |= RepairArchetype(run, champion.Key, pre.Kit, 1, catalog, b => pre.Build = b, pre.Build);
+                }
+            }
 
             // A whim drawn before whims came with a build gets one, so its items and runes are imposed as well.
             foreach (var champion in run.Champions.Where(c => c.Status == "alive" && c.Whim is not null && c.WhimKit is null))
@@ -125,6 +149,37 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         {
             var pool = PoolOf(key, catalog);
             return pool is null ? null : NuzlolBuildPool.Draw(pool, NuzlolBuildPool.Seed(run, key), "snapshot", catalog);
+        }
+
+        // "Support" alone, stored before archetypes followed DPM.lol, becomes the support the items make (Enchanter,
+        // Support tank, Support AP, Support AD), or the one the champion's classes suit; a renaming, the runes stay.
+        // While the champion has not played, a drawn build holding the support item takes the support archetype of its
+        // items, with runes of it.
+        private static bool RepairArchetype(NuzlolRunState run, string key, NuzlolKit? kit, int games, DataDragonCatalog catalog, Action<string> setBuild, string? build)
+        {
+            var label = kit is null ? null : NuzlolArchetypes.ClassifyItems(kit.Items, catalog);
+            if (build == "Support")
+            {
+                setBuild(NuzlolArchetypes.IsSupportArchetype(label) ? label! : NuzlolArchetypes.SupportKindOf(catalog.ChampionByKey(key)));
+                return true;
+            }
+
+            if (kit is null || label is null || games > 0 || kit.From is not "snapshot" and not "opgg" || NuzlolArchetypes.IsSupportArchetype(build)
+                || !NuzlolArchetypes.IsSupportArchetype(label) || !kit.Items.Any(id => NuzlolArchetypes.IsSupportItem(id, catalog)))
+            {
+                return false;
+            }
+
+            setBuild(label);
+            var pool = PoolOf(key, catalog);
+            var page = pool is null ? null : NuzlolBuildPool.PageFor(pool, label, catalog, NuzlolBuildPool.Seed(run, key), pool.FirstOrDefault(p => p.Role == kit.Role));
+            if (page is not null)
+            {
+                kit.Page = page;
+                kit.Keystone = page.Keystone;
+            }
+
+            return true;
         }
 
         // The builds memorised for a champion: the last list OP.GG gave, or the snapshot's.

@@ -42,6 +42,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             var run = JsonSerializer.Deserialize<NuzlolRunState>(json, Options) ?? new NuzlolRunState();
             Engine.NuzlolEngine.RepairDeaths(run);
             Engine.NuzlolEngine.RepairNicknames(run);
+            Engine.NuzlolEngine.RepairArchetypes(run);
             return run;
         }
 

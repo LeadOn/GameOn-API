@@ -42,8 +42,28 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
             Assert.Equal(a.Kit.Role, b.Kit.Role);
             Assert.Equal(NuzlolArchetypes.ClassifyItems(a.Kit.Items, NuzlolTestData.Catalog), a.Build);
 
-            // Annie's builds are all mage builds: AP, whatever position was drawn.
+            // This seed draws a mid build: mage items, no support item.
             Assert.Equal("AP", a.Build);
+        }
+
+        /// <summary>
+        /// A build drawn before the support item made a support build is corrected while the champion has not played:
+        /// archetype and runes.
+        /// </summary>
+        [Fact]
+        public void UnplayedSupportBuildIsRepaired()
+        {
+            var provider = new NuzlolBaseKitProvider(new FakeOpgg(), NullLogger<NuzlolBaseKitProvider>.Instance);
+            var run = StarterRun(number: 3);
+            var option = run.StarterOptions.Single();
+            option.Build = "AP";
+            option.Kit = new NuzlolKit { Items = new List<int> { 3871, 3118, 4645, 3020, 3116, 3152 }, Keystone = 8112, From = "snapshot", Role = "Support", Recorded = true };
+
+            provider.Ensure(run, new NuzlolContext { Catalog = NuzlolTestData.Catalog });
+
+            Assert.Equal("Support", option.Build);
+            Assert.True(NuzlolArchetypes.KeystoneFits("Support", option.Kit.Keystone), $"keystone {option.Kit.Keystone}");
+            Assert.Equal(option.Kit.Keystone, option.Kit.Page!.Keystone);
         }
 
         /// <summary>

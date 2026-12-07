@@ -8,8 +8,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
     using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
 
     /// <summary>
-    /// The builds of a champion at one position it is really played at: several six-item paths and several rune
-    /// pages, any of which can be drawn together.
+    /// The builds of a champion at one position it is really played at: several starts of item paths, the late items
+    /// that complete them, and several rune pages, any of which can be drawn together.
     /// </summary>
     public class NuzlolPositionPool
     {
@@ -25,9 +25,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public double Share { get; set; }
 
         /// <summary>
-        /// Gets or sets the item paths, finished items only, six at most each.
+        /// Gets or sets the starts of the item paths, finished items only: the support item where it is bought, the
+        /// core items and a pair of boots. The draw completes them to six from <see cref="Late"/>.
         /// </summary>
         public List<List<int>> ItemSets { get; set; } = new List<List<int>>();
+
+        /// <summary>
+        /// Gets or sets the late items that complete a path, weighted by how often they are built.
+        /// </summary>
+        public List<NuzlolWeightedItem> Late { get; set; } = new List<NuzlolWeightedItem>();
 
         /// <summary>
         /// Gets or sets the rune pages, one per keystone.

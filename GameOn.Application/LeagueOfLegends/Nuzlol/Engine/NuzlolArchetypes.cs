@@ -15,9 +15,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
     public static class NuzlolArchetypes
     {
         /// <summary>
-        /// The archetypes a build can be imposed as.
+        /// The archetypes a build can be imposed as, named like DPM.lol's builds (its first word: "AP burn" is AP,
+        /// "Crit range" Crit, "Enchanter sustain" Enchanter, "Support tank" Support tank). A support item with damage
+        /// items is a support build of that damage: Support AP (Annie, Hwei), Support AD (Pyke, Senna).
         /// </summary>
-        public static readonly IReadOnlyList<string> All = new[] { "Support", "AP", "Critique", "Létalité", "On-hit", "Bruiser", "Tank" };
+        public static readonly IReadOnlyList<string> All = new[] { "AP", "Crit", "Lethality", "On-hit", "Bruiser", "Tank", "Enchanter", "Support tank", "Support AP", "Support AD" };
+
+        // The names archetypes had before they followed DPM.lol. "Support" alone is re-read from the items.
+        private static readonly Dictionary<string, string> Renamed = new Dictionary<string, string> { ["Critique"] = "Crit", ["Létalité"] = "Lethality" };
 
         // Support quest items, in case Data Dragon's tags miss them.
         // Items that transform in game: Data Dragon does not link them to their starting form.
@@ -26,13 +31,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         private static readonly HashSet<int> SupportItems = new HashSet<int> { 3865, 3866, 3867, 3869, 3870, 3871, 3876, 3877 };
 
-        // What makes a build a support's: the enchanter items (Shurelya's, Redemption, Mikael's, Ardent Censer, Staff
-        // of Flowing Water, Moonstone, Echoes of Helia, Dawncore) and the tank support ones (Locket, Knight's Vow,
-        // Zeke's, Bandlepipes). The support quest item alone does not: Annie with it and five mage items is AP.
-        private static readonly HashSet<int> SupportUtilityItems = new HashSet<int>
-        {
-            2065, 3107, 3222, 3504, 6616, 6617, 6620, 6621, 3190, 3109, 3050, 2524,
-        };
+        // What makes a build a support's, besides the support quest item: the enchanter items (Shurelya's, Redemption,
+        // Mikael's, Ardent Censer, Staff of Flowing Water, Moonstone, Echoes of Helia, Dawncore) and the tank support
+        // ones (Locket, Knight's Vow, Zeke's, Bandlepipes).
+        private static readonly HashSet<int> EnchanterItems = new HashSet<int> { 2065, 3107, 3222, 3504, 6616, 6617, 6620, 6621 };
+
+        private static readonly HashSet<int> TankSupportItems = new HashSet<int> { 3190, 3109, 3050, 2524 };
 
         // The keystones that suit each archetype. Precision: Press the Attack 8005, Lethal Tempo 8008, Conqueror 8010,
         // Fleet Footwork 8021. Domination: Electrocute 8112, Dark Harvest 8128, Hail of Blades 9923. Sorcery: Aery
@@ -42,18 +46,22 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         private static readonly Dictionary<string, HashSet<int>> Keystones = new Dictionary<string, HashSet<int>>
         {
             ["AP"] = new HashSet<int> { 8112, 8128, 9923, 8214, 8229, 8230, 8351, 8360, 8369 },
-            ["Critique"] = new HashSet<int> { 8005, 8008, 8021, 9923, 8369 },
+            ["Crit"] = new HashSet<int> { 8005, 8008, 8021, 9923, 8369 },
             ["On-hit"] = new HashSet<int> { 8005, 8008, 8010, 9923, 8230 },
-            ["Létalité"] = new HashSet<int> { 8112, 8128, 9923, 8369, 8010, 8230 },
+            ["Lethality"] = new HashSet<int> { 8112, 8128, 9923, 8369, 8010, 8230 },
             ["Bruiser"] = new HashSet<int> { 8010, 8437, 8230, 8005, 8008, 9923, 8360 },
             ["Tank"] = new HashSet<int> { 8437, 8439, 8465, 8010, 8230, 8351, 8360 },
-            ["Support"] = new HashSet<int> { 8214, 8465, 8351, 8439, 8229, 8360 },
+            ["Enchanter"] = new HashSet<int> { 8214, 8229, 8465, 8351, 8360 },
+            ["Support tank"] = new HashSet<int> { 8439, 8465, 8437, 8351, 8360 },
+            ["Support AP"] = new HashSet<int> { 8214, 8229, 8112, 8128, 9923, 8351, 8465, 8360 },
+            ["Support AD"] = new HashSet<int> { 8112, 8128, 9923, 8369, 8021, 8437, 8010, 8351, 8465 },
             ["AD"] = new HashSet<int> { 8005, 8008, 8010, 8021, 8112, 8128, 9923, 8369, 8230 },
         };
 
         private static readonly Dictionary<string, string> Family = new Dictionary<string, string>
         {
-            ["AP"] = "AP", ["Critique"] = "AD", ["Létalité"] = "AD", ["On-hit"] = "AD", ["AD"] = "AD", ["Bruiser"] = "BR", ["Tank"] = "TK", ["Support"] = "SP",
+            ["AP"] = "AP", ["Crit"] = "AD", ["Lethality"] = "AD", ["On-hit"] = "AD", ["AD"] = "AD", ["Bruiser"] = "BR", ["Tank"] = "TK",
+            ["Enchanter"] = "SP", ["Support tank"] = "SP", ["Support AP"] = "SP", ["Support AD"] = "SP",
         };
 
         /// <summary>
@@ -119,6 +127,23 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             => SupportItems.Contains(id) || (catalog.Item(id)?.Tags.Contains("GoldPer") ?? false);
 
         /// <summary>
+        /// Whether an archetype is a support's: Enchanter, Support tank, Support AP, Support AD.
+        /// </summary>
+        /// <param name="archetype">Archetype, or null.</param>
+        /// <returns>True for a support archetype.</returns>
+        public static bool IsSupportArchetype(string? archetype)
+            => archetype is not null && Family.TryGetValue(archetype, out var family) && family == "SP";
+
+        /// <summary>
+        /// The current name of an archetype stored under an older one (Critique, Létalité); "Support" alone is not
+        /// renamed, it is re-read from the items.
+        /// </summary>
+        /// <param name="archetype">Archetype as stored.</param>
+        /// <returns>Its current name.</returns>
+        public static string? CurrentName(string? archetype)
+            => archetype is not null && Renamed.TryGetValue(archetype, out var name) ? name : archetype;
+
+        /// <summary>
         /// The distinct finished items of a list, in order.
         /// </summary>
         /// <param name="ids">Item IDs.</param>
@@ -138,14 +163,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         /// <summary>
         /// The archetype a game reads as, with leniency: until the player is full items (six finished ones), a
-        /// support item does not count — a game ended early where they had to go support does not betray them.
+        /// support item does not count — a game ended early where they had to go support does not betray them. It
+        /// always counts when a support build is expected.
         /// </summary>
         /// <param name="itemIds">Items of the game.</param>
         /// <param name="catalog">Data Dragon catalog.</param>
+        /// <param name="expected">Archetype imposed, or null.</param>
         /// <returns>The archetype, or null.</returns>
-        public static string? FairLabel(IReadOnlyCollection<int> itemIds, DataDragonCatalog catalog)
+        public static string? FairLabel(IReadOnlyCollection<int> itemIds, DataDragonCatalog catalog, string? expected = null)
         {
-            var full = FinishedOf(itemIds, catalog).Count >= 6;
+            var full = IsSupportArchetype(expected) || FinishedOf(itemIds, catalog).Count >= 6;
             return Classify(full ? itemIds : itemIds.Where(id => !SupportItems.Contains(id) && !(catalog.Item(id)?.Tags.Contains("GoldPer") ?? false)), catalog);
         }
 
@@ -160,14 +187,31 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var magic = champion.Magic > champion.Attack;
             return champion.Tags.FirstOrDefault() switch
             {
-                "Support" => "Support",
+                "Support" => SupportKindOf(champion),
                 "Mage" => "AP",
-                "Marksman" => magic ? "AP" : (rng() < 0.8 ? "Critique" : "On-hit"),
-                "Assassin" => magic ? "AP" : "Létalité",
-                "Fighter" => magic ? "AP" : (rng() < 0.65 ? "Bruiser" : "Létalité"),
+                "Marksman" => magic ? "AP" : (rng() < 0.8 ? "Crit" : "On-hit"),
+                "Assassin" => magic ? "AP" : "Lethality",
+                "Fighter" => magic ? "AP" : (rng() < 0.65 ? "Bruiser" : "Lethality"),
                 "Tank" => magic && champion.Tags.Contains("Mage") ? "AP" : "Tank",
                 _ => magic ? "AP" : "AD",
             };
+        }
+
+        /// <summary>
+        /// The support archetype that suits a champion without items, from Riot's classes: a tank or a fighter engages
+        /// (Support tank), an assassin or a marksman deals AD (Support AD), anyone else is an Enchanter.
+        /// </summary>
+        /// <param name="champion">Champion, or null.</param>
+        /// <returns>A support archetype.</returns>
+        public static string SupportKindOf(DataDragonChampion? champion)
+        {
+            var tags = champion?.Tags ?? new List<string>();
+            if (tags.Contains("Tank") || tags.Contains("Fighter"))
+            {
+                return "Support tank";
+            }
+
+            return tags.Contains("Assassin") || tags.Contains("Marksman") ? "Support AD" : "Enchanter";
         }
 
         /// <summary>
@@ -214,7 +258,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         private static string? Classify(IEnumerable<int> itemIds, DataDragonCatalog catalog)
         {
-            int support = 0, utility = 0, ap = 0, ad = 0, crit = 0, leth = 0, attackSpeed = 0, onHit = 0, tank = 0, hp = 0, counted = 0;
+            int support = 0, enchanter = 0, tankSupport = 0, ap = 0, ad = 0, crit = 0, leth = 0, attackSpeed = 0, onHit = 0, tank = 0, hp = 0, counted = 0;
 
             foreach (var id in itemIds.Where(x => x > 0))
             {
@@ -243,9 +287,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
 
                 counted++;
-                if (SupportUtilityItems.Contains(id))
+                if (EnchanterItems.Contains(id))
                 {
-                    utility++;
+                    enchanter++;
+                }
+
+                if (TankSupportItems.Contains(id))
+                {
+                    tankSupport++;
                 }
 
                 double Stat(string name) => it.Stats.TryGetValue(name, out var v) ? v : 0;
@@ -297,69 +346,92 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
             }
 
-            // Support when the support items make the build: most of it, or half of it from two of them. Never from the
-            // quest item or the position alone, unless nothing else tells.
-            if (utility * 2 > counted || (utility >= 2 && utility * 2 >= counted))
+            // A support build as soon as the support quest item is there, or when the support items make the build (most
+            // of it, or half of it from two of them). Which one: the enchanter items make an Enchanter, the tank
+            // support items a Support tank, otherwise the damage the other items deal (Annie or Hwei with mage items:
+            // Support AP; Pyke: Support AD).
+            var utility = enchanter + tankSupport;
+            if (support > 0 || utility * 2 > counted || (utility >= 2 && utility * 2 >= counted))
             {
-                return "Support";
+                if (counted == 0)
+                {
+                    return null;
+                }
+
+                if (enchanter >= 2 || (enchanter >= 1 && enchanter > tankSupport && enchanter * 2 >= counted))
+                {
+                    return "Enchanter";
+                }
+
+                if (tankSupport >= 1)
+                {
+                    return "Support tank";
+                }
+
+                return Damage() switch
+                {
+                    "AP" => "Support AP",
+                    "Crit" or "Lethality" or "On-hit" or "AD" => "Support AD",
+                    _ => "Support tank",
+                };
             }
 
-            if (counted == 0)
-            {
-                return support > 0 ? "Support" : null;
-            }
+            return counted == 0 ? null : Damage();
 
-            if (ap >= 2 && ap >= ad)
+            string? Damage()
             {
-                return "AP";
-            }
+                if (ap >= 2 && ap >= ad)
+                {
+                    return "AP";
+                }
 
-            if (crit >= 2)
-            {
-                return "Critique";
-            }
+                if (crit >= 2)
+                {
+                    return "Crit";
+                }
 
-            if (leth >= 2)
-            {
-                return "Létalité";
-            }
+                if (leth >= 2)
+                {
+                    return "Lethality";
+                }
 
-            if (onHit >= 1 && onHit + attackSpeed >= 3)
-            {
-                return "On-hit";
-            }
+                if (onHit >= 1 && onHit + attackSpeed >= 3)
+                {
+                    return "On-hit";
+                }
 
-            if (tank >= 2 && ad + ap <= 1)
-            {
-                return "Tank";
-            }
+                if (tank >= 2 && ad + ap <= 1)
+                {
+                    return "Tank";
+                }
 
-            if (ad >= 1 && hp >= 1)
-            {
-                return "Bruiser";
-            }
+                if (ad >= 1 && hp >= 1)
+                {
+                    return "Bruiser";
+                }
 
-            if (ap >= 1 && ap >= ad)
-            {
-                return "AP";
-            }
+                if (ap >= 1 && ap >= ad)
+                {
+                    return "AP";
+                }
 
-            if (leth >= 1)
-            {
-                return "Létalité";
-            }
+                if (leth >= 1)
+                {
+                    return "Lethality";
+                }
 
-            if (crit >= 1)
-            {
-                return "Critique";
-            }
+                if (crit >= 1)
+                {
+                    return "Crit";
+                }
 
-            if (tank >= 1)
-            {
-                return "Tank";
-            }
+                if (tank >= 1)
+                {
+                    return "Tank";
+                }
 
-            return ad >= 1 ? "AD" : null;
+                return ad >= 1 ? "AD" : null;
+            }
         }
 
         // Every component of an item, at any depth (and the starting form of a transformed item).

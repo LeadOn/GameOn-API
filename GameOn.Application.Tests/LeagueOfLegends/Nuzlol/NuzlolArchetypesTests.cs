@@ -8,20 +8,32 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
     using Xunit;
 
     /// <summary>
-    /// The archetype a build reads as: "Support" comes from support items, never from the quest item or the position
-    /// alone.
+    /// The archetype a build reads as: "Support" comes from the support items (the quest item alone is enough), never
+    /// from the position.
     /// </summary>
     public class NuzlolArchetypesTests
     {
         /// <summary>
-        /// Annie support with the quest item and mage items is an AP build.
+        /// Annie support with the quest item and mage items is a support build: the support item decides.
         /// </summary>
         [Fact]
-        public void AnnieSupportWithMageItemsReadsAsAp()
+        public void AnnieSupportWithMageItemsReadsAsSupport()
         {
             var items = new[] { 3871, 3118, 4646, 4645, 3020, 3116 };
 
-            Assert.Equal("AP", NuzlolArchetypes.ClassifyItems(items, NuzlolTestData.Catalog));
+            Assert.Equal("Support", NuzlolArchetypes.ClassifyItems(items, NuzlolTestData.Catalog));
+        }
+
+        /// <summary>
+        /// A short game ended with the support item does not betray an AP build, but counts for a support build.
+        /// </summary>
+        [Fact]
+        public void SupportItemCountsInAGameOnlyForASupportBuild()
+        {
+            var items = new[] { 3871, 3118, 4646, 3020 };
+
+            Assert.Equal("AP", NuzlolArchetypes.FairLabel(items, NuzlolTestData.Catalog, "AP"));
+            Assert.Equal("Support", NuzlolArchetypes.FairLabel(items, NuzlolTestData.Catalog, "Support"));
         }
 
         /// <summary>
@@ -68,7 +80,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
-        /// The quest item still tells when nothing else does.
+        /// The quest item alone is a support build.
         /// </summary>
         [Fact]
         public void QuestItemAloneReadsAsSupport()

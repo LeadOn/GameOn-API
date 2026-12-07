@@ -693,6 +693,34 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
+        /// Archetypes stored under their former names (Critique, Létalité) take the DPM.lol ones (Crit, Lethality).
+        /// "Support" alone is re-read from the items by the base builds (it needs the patch data). Idempotent.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        public static void RepairArchetypes(NuzlolRunState run)
+        {
+            foreach (var c in run.Champions)
+            {
+                c.Build = NuzlolArchetypes.CurrentName(c.Build);
+                c.Whim = NuzlolArchetypes.CurrentName(c.Whim);
+                if (c.PreEvolution is not null)
+                {
+                    c.PreEvolution.Build = NuzlolArchetypes.CurrentName(c.PreEvolution.Build);
+                }
+            }
+
+            foreach (var o in run.StarterOptions)
+            {
+                o.Build = NuzlolArchetypes.CurrentName(o.Build);
+            }
+
+            foreach (var w in run.Wheels.Where(w => w.Result is not null))
+            {
+                w.Result!.Build = NuzlolArchetypes.CurrentName(w.Result.Build);
+            }
+        }
+
+        /// <summary>
         /// Runs written before read a death against whoever killed the most: it is read again against the lane
         /// opponent of the game it happened in. Idempotent.
         /// </summary>
@@ -2054,7 +2082,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             var done = NuzlolArchetypes.FinishedOf(rec.Items, catalog);
             var ks = rec.Perks?.Keystone;
-            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog);
+            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog, c.Build);
 
             void Record(bool second, string what)
             {
@@ -2297,7 +2325,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         private static void CheckWhim(NuzlolRunState run, NuzlolChampion c, NuzlolGameRecord rec, DataDragonCatalog catalog, DateTime now, List<NuzlolToast> toasts)
         {
             var whim = c.Whim!;
-            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog);
+            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog, whim);
             rec.Whim = whim;
             var penaltyText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
             if (c.WhimKit is null || c.WhimKit.Items.Count == 0)
