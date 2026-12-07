@@ -1,0 +1,83 @@
+// <copyright file="INuzlolRunService.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
+{
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+
+    /// <summary>
+    /// Reads, changes and synchronises NuzLoL runs. Every change goes through the run's lock: load, act, write back.
+    /// </summary>
+    public interface INuzlolRunService
+    {
+        /// <summary>
+        /// Builds the engine context of a player: the patch data and the skins the player owns.
+        /// </summary>
+        /// <param name="playerId">Player ID.</param>
+        /// <param name="puuid">Riot account the run follows; owned skins read on another account are not used.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The context.</returns>
+        Task<NuzlolContext> CreateContext(int playerId, string? puuid, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// The player's latest rank in the queue of a mode (none in normal games).
+        /// </summary>
+        /// <param name="playerId">Player ID.</param>
+        /// <param name="mode">Mode.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The rank, or null.</returns>
+        Task<NuzlolRank?> CurrentRank(int playerId, string mode, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Runs an action on a run owned by the player.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="playerId">The player acting, who must own the run.</param>
+        /// <param name="keepUndo">False when the action draws something at random: undoing the last game would otherwise allow a redraw.</param>
+        /// <param name="action">The action.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The run after the action, and its notifications.</returns>
+        Task<NuzlolActionResultDto> Act(int runId, int playerId, bool keepUndo, Func<NuzlolRunState, NuzlolContext, NuzlolOutcome> action, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Brings the run back to where it stood before its last game, and keeps that game out for good.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="playerId">The player acting, who must own the run.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The run, and its notifications.</returns>
+        Task<NuzlolActionResultDto> Undo(int runId, int playerId, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Applies the games the run has not seen yet, in order.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="viewerId">The signed-in player, for the view returned.</param>
+        /// <param name="refresh">Whether to ask Riot for new games first.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The run, and the notifications of the games applied.</returns>
+        Task<NuzlolActionResultDto> Sync(int runId, int? viewerId, bool refresh, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Reads a run.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="viewerId">The signed-in player, when there is one.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The run.</returns>
+        Task<NuzlolRunDto> View(int runId, int? viewerId, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Remembers the skins the enemies wear in the game in progress: Riot's match data does not carry them,
+        /// and a kill drop takes the skin of the champion killed. Written only when they changed.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="gameId">Game in progress.</param>
+        /// <param name="skins">Skin number by champion key.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>A task.</returns>
+        Task RememberLiveSkins(int runId, string gameId, Dictionary<string, int> skins, CancellationToken cancellationToken);
+    }
+}

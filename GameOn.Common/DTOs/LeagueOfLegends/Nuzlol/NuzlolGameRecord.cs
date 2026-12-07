@@ -1,0 +1,245 @@
+// <copyright file="NuzlolGameRecord.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System;
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// A game recorded by a run, whether it counted or not.
+    /// </summary>
+    public class NuzlolGameRecord
+    {
+        /// <summary>
+        /// Gets or sets the game number within the run.
+        /// </summary>
+        public int No { get; set; }
+
+        /// <summary>
+        /// Gets or sets Riot's numeric game ID (the deterministic draws are seeded on it).
+        /// </summary>
+        public string GameId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the match-v5 ID, for the link to the match page.
+        /// </summary>
+        public string MatchId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets when the game ended.
+        /// </summary>
+        public DateTime EndedOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the game duration, in seconds.
+        /// </summary>
+        public int Duration { get; set; }
+
+        /// <summary>
+        /// Gets or sets the queue.
+        /// </summary>
+        public int? QueueId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the champion played (numeric key).
+        /// </summary>
+        public string ChampionKey { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the champion played (Data Dragon ID).
+        /// </summary>
+        public string? ChampionId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the champion played (name).
+        /// </summary>
+        public string ChampionName { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the run champion that played it, when the game counted.
+        /// </summary>
+        public string? Uid { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the game counted for the run.
+        /// </summary>
+        public bool Valid { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets why it did not count.
+        /// </summary>
+        public string? InvalidReason { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the game was won.
+        /// </summary>
+        public bool Win { get; set; }
+
+        /// <summary>
+        /// Gets or sets the kills.
+        /// </summary>
+        public int Kills { get; set; }
+
+        /// <summary>
+        /// Gets or sets the deaths.
+        /// </summary>
+        public int Deaths { get; set; }
+
+        /// <summary>
+        /// Gets or sets the assists.
+        /// </summary>
+        public int Assists { get; set; }
+
+        /// <summary>
+        /// Gets or sets the creep score.
+        /// </summary>
+        public int Cs { get; set; }
+
+        /// <summary>
+        /// Gets or sets the damage dealt to champions.
+        /// </summary>
+        public long Damage { get; set; }
+
+        /// <summary>
+        /// Gets or sets the vision score.
+        /// </summary>
+        public int Vision { get; set; }
+
+        /// <summary>
+        /// Gets or sets the items at the end of the game.
+        /// </summary>
+        public List<int> Items { get; set; } = new List<int>();
+
+        /// <summary>
+        /// Gets or sets the runes.
+        /// </summary>
+        public NuzlolRunePage? Perks { get; set; }
+
+        /// <summary>
+        /// Gets or sets the position played.
+        /// </summary>
+        public string? Position { get; set; }
+
+        /// <summary>
+        /// Gets or sets the enemies.
+        /// </summary>
+        public List<NuzlolEnemy> Enemies { get; set; } = new List<NuzlolEnemy>();
+
+        /// <summary>
+        /// Gets or sets the lane opponent.
+        /// </summary>
+        public NuzlolChampionRef? Opponent { get; set; }
+
+        /// <summary>
+        /// Gets or sets the enemy that killed the player most.
+        /// </summary>
+        public NuzlolChampionRef? Killer { get; set; }
+
+        /// <summary>
+        /// Gets or sets the LP (or virtual points) won or lost.
+        /// </summary>
+        public int? LpDelta { get; set; }
+
+        /// <summary>
+        /// Gets or sets the rank after the game.
+        /// </summary>
+        public NuzlolRank? RankAfter { get; set; }
+
+        /// <summary>
+        /// Gets or sets the absolute LP after the game.
+        /// </summary>
+        public int? AbsAfter { get; set; }
+
+        /// <summary>
+        /// Gets or sets the tier reached when the game climbed one.
+        /// </summary>
+        public string? RankUp { get; set; }
+
+        /// <summary>
+        /// Gets or sets the simulated MMR after the game (normal games).
+        /// </summary>
+        public int? MmrAfter { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the game was a capture game.
+        /// </summary>
+        public bool Capture { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the capture gave: wheel, lost, postponed or none.
+        /// </summary>
+        public string? CaptureResult { get; set; }
+
+        /// <summary>
+        /// Gets or sets the build check.
+        /// </summary>
+        public NuzlolBuildCheck? BuildCheck { get; set; }
+
+        /// <summary>
+        /// Gets or sets the penalty applied: none or noReward.
+        /// </summary>
+        public string? BuildPenalty { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the game was one of the run's placement games.
+        /// </summary>
+        public bool Placement { get; set; }
+
+        /// <summary>
+        /// Gets or sets the win streak after the game.
+        /// </summary>
+        public int Streak { get; set; }
+
+        /// <summary>
+        /// Gets or sets the streak bonus earned.
+        /// </summary>
+        public string? StreakBonus { get; set; }
+
+        /// <summary>
+        /// Gets or sets the gold earned.
+        /// </summary>
+        public int Gold { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the champion fell.
+        /// </summary>
+        public bool Died { get; set; }
+
+        /// <summary>
+        /// Gets or sets the champions dropped on kills.
+        /// </summary>
+        public List<NuzlolDrop> Drops { get; set; } = new List<NuzlolDrop>();
+
+        /// <summary>
+        /// Gets or sets the level reached, when the game gave one.
+        /// </summary>
+        public int? LevelUp { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the player was the game's MVP.
+        /// </summary>
+        public bool Mvp { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the game was worth beyond its result, and whether its objective was met.
+        /// </summary>
+        public NuzlolGameEvent? Event { get; set; }
+
+        /// <summary>
+        /// Gets or sets the levels the game earned.
+        /// </summary>
+        public int Xp { get; set; }
+
+        /// <summary>
+        /// Gets or sets the archetype the champion insisted on, when it was played at the affinity limit.
+        /// </summary>
+        public string? Whim { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the champion spent its second life in this game.
+        /// </summary>
+        public bool Devolved { get; set; }
+    }
+}

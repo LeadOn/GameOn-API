@@ -1,0 +1,42 @@
+// <copyright file="ActOnNuzlolRunCommand.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
+{
+    using GameOn.Common.DTOs;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using MediatR;
+
+    /// <summary>
+    /// A player's action on their run: pick a starter, spin the wheel, edit the team, shop, pause...
+    /// </summary>
+    public class ActOnNuzlolRunCommand : IRequest<NuzlolActionResultDto>
+    {
+        /// <summary>
+        /// Gets or sets the signed-in user, who must own the run.
+        /// </summary>
+        public ConnectedPlayerDto ConnectedPlayer { get; set; } = new ConnectedPlayerDto();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the player holds the gameon_admin role: only admins set a run's rules.
+        /// </summary>
+        public bool IsAdmin { get; set; }
+
+        /// <summary>
+        /// Gets or sets the run ID.
+        /// </summary>
+        public int RunId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the action: starter, pause, resume, abandon, rules, undo, wheel-spin, wheel-confirm,
+        /// wheel-release, rename, move, swap, extra-item, keystone, extra-keystone, build-perk, buy or use.
+        /// </summary>
+        public string Action { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the action's parameters.
+        /// </summary>
+        public NuzlolActionRequest Request { get; set; } = new NuzlolActionRequest();
+    }
+}

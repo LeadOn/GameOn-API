@@ -97,8 +97,8 @@ namespace GameOn.Application.FIFA.Tournaments.Queries.GetTournamentById
                 }
 
                 player.Stats = await this.mediator.Send(
-                    new GetTournamentPlayerStatsQuery
-                    { PlayerId = player.Player.Id, TournamentId = request.TournamentId }, cancellationToken);
+                    new GetTournamentPlayerStatsQuery { PlayerId = player.Player.Id, TournamentId = request.TournamentId },
+                    cancellationToken);
             }
 
             tournament.Players = tournament.Players.OrderByDescending(x => x.Score).ThenByDescending(x => x.Stats.GoalDifference).ToList();

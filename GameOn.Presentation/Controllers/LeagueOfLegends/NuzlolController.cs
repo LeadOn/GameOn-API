@@ -1,0 +1,144 @@
+// <copyright file="NuzlolController.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Presentation.Controllers.LeagueOfLegends
+{
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SetNuzlolOwnedSkins;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLeaderboard;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMe;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMeta;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolPlayerRuns;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolRun;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.Presentation.Classes;
+    using MediatR;
+    using Microsoft.AspNetCore.Authorization;
+    using Microsoft.AspNetCore.Mvc;
+    using Swashbuckle.AspNetCore.Annotations;
+
+    /// <summary>
+    /// NuzLoL: a League Nuzlocke played on the crew's real games. Runs are readable by anyone, played by their owner.
+    /// </summary>
+    [ApiController]
+    [Route("lol/[controller]")]
+    [NuzlolErrors]
+    public class NuzlolController : ControllerBase
+    {
+        private readonly ISender mediator;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="NuzlolController"/> class.
+        /// </summary>
+        /// <param name="mediator">Mediator.</param>
+        public NuzlolController(ISender mediator)
+        {
+            this.mediator = mediator;
+        }
+
+        /// <summary>
+        /// Gets the patch data and rules NuzLoL renders.
+        /// </summary>
+        /// <returns>The meta.</returns>
+        [HttpGet("meta")]
+        [SwaggerOperation(Summary = "Champions, items, keystones, shop and default rules.")]
+        public async Task<ActionResult<NuzlolMetaDto>> GetMeta()
+            => this.Ok(await this.mediator.Send(new GetNuzlolMetaQuery()));
+
+        /// <summary>
+        /// Gets the signed-in player's NuzLoL state.
+        /// </summary>
+        /// <returns>The player's runs and defaults.</returns>
+        [HttpGet("me")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolMeDto>> GetMe()
+            => this.Ok(await this.mediator.Send(new GetNuzlolMeQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin") }));
+
+        /// <summary>
+        /// Stores the skins the signed-in player owns, read from the League client by the local bridge.
+        /// </summary>
+        /// <param name="request">Skins.</param>
+        /// <returns>The player's NuzLoL state.</returns>
+        [HttpPost("me/skins")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolMeDto>> SetSkins([FromBody] NuzlolOwnedSkinsRequest request)
+            => this.Ok(await this.mediator.Send(new SetNuzlolOwnedSkinsCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), Request = request }));
+
+        /// <summary>
+        /// What the game in progress means for the signed-in player's run.
+        /// </summary>
+        /// <param name="request">Game in progress.</param>
+        /// <returns>Whether it counts, and the drops already earned.</returns>
+        [HttpPost("me/live")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolLiveStatusDto>> Live([FromBody] NuzlolLiveRequestDto request)
+            => this.Ok(await this.mediator.Send(new GetNuzlolLiveStatusQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), Live = request }));
+
+        /// <summary>
+        /// Gets the crew's survival leaderboard.
+        /// </summary>
+        /// <returns>The leaderboard.</returns>
+        [HttpGet("leaderboard")]
+        public async Task<ActionResult<List<NuzlolLeaderboardEntryDto>>> GetLeaderboard()
+            => this.Ok(await this.mediator.Send(new GetNuzlolLeaderboardQuery()));
+
+        /// <summary>
+        /// Gets a player's runs.
+        /// </summary>
+        /// <param name="playerId">Player ID.</param>
+        /// <returns>The runs, latest first.</returns>
+        [HttpGet("player/{playerId:int}/runs")]
+        public async Task<ActionResult<List<NuzlolRunCardDto>>> GetPlayerRuns(int playerId)
+            => this.Ok(await this.mediator.Send(new GetNuzlolPlayerRunsQuery { PlayerId = playerId }));
+
+        /// <summary>
+        /// Gets a run.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <returns>The run.</returns>
+        [HttpGet("runs/{id:int}")]
+        public async Task<ActionResult<NuzlolRunDto>> GetRun(int id)
+        {
+            var viewer = this.User.Identity?.IsAuthenticated == true ? this.User.GetConnectedPlayer() : null;
+            return this.Ok(await this.mediator.Send(new GetNuzlolRunQuery { RunId = id, ConnectedPlayer = viewer }));
+        }
+
+        /// <summary>
+        /// Starts a new run; the run being played is archived. Rules sent by a player who is not an admin are ignored.
+        /// </summary>
+        /// <param name="request">Mode and rules.</param>
+        /// <returns>The new run.</returns>
+        [HttpPost("runs")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolRunDto>> CreateRun([FromBody] NuzlolCreateRunRequest request)
+            => this.Ok(await this.mediator.Send(new CreateNuzlolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), Request = request }));
+
+        /// <summary>
+        /// Applies the games the run has not seen yet.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="refresh">Ask Riot for new games first.</param>
+        /// <returns>The run and its notifications.</returns>
+        [HttpPost("runs/{id:int}/sync")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolActionResultDto>> Sync(int id, bool refresh = false)
+            => this.Ok(await this.mediator.Send(new SyncNuzlolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), RunId = id, Refresh = refresh }));
+
+        /// <summary>
+        /// Acts on a run the signed-in player owns. Changing its rules is reserved to admins.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="name">Action name (`starter`, `spin`, `buy`…). Not `{action}`: that route value is reserved by
+        /// ASP.NET Core and only ever matches the method's own name, so every real action answered 404.</param>
+        /// <param name="request">Its parameters.</param>
+        /// <returns>The run and its notifications.</returns>
+        [HttpPost("runs/{id:int}/actions/{name}")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolActionResultDto>> Act(int id, string name, [FromBody] NuzlolActionRequest? request)
+            => this.Ok(await this.mediator.Send(new ActOnNuzlolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new NuzlolActionRequest() }));
+    }
+}

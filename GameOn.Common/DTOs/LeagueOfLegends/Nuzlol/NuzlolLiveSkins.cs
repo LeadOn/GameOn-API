@@ -1,0 +1,24 @@
+// <copyright file="NuzlolLiveSkins.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// The skins the enemies wore in the game in progress, as the local bridge read them: a kill drop takes its victim's.
+    /// </summary>
+    public class NuzlolLiveSkins
+    {
+        /// <summary>
+        /// Gets or sets the Riot game ID.
+        /// </summary>
+        public string GameId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the skin number by numeric champion key.
+        /// </summary>
+        public Dictionary<string, int> Skins { get; set; } = new Dictionary<string, int>();
+    }
+}

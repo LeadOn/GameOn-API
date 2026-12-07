@@ -1,0 +1,144 @@
+// <copyright file="GetNuzlolLiveStatusQueryHandler.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
+{
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Services;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.Common.Interfaces;
+    using GameOn.External.DataDragon.Interfaces;
+    using MediatR;
+    using Microsoft.EntityFrameworkCore;
+
+    /// <summary>
+    /// GetNuzlolLiveStatusQueryHandler class.
+    /// </summary>
+    public class GetNuzlolLiveStatusQueryHandler : IRequestHandler<GetNuzlolLiveStatusQuery, NuzlolLiveStatusDto>
+    {
+        // Far above the five enemies of a game: only there to refuse a body that is not a game.
+        private const int MaxEnemies = 10;
+
+        private readonly IApplicationDbContext context;
+        private readonly IDataDragonService dataDragon;
+        private readonly INuzlolRunService runs;
+        private readonly ISender mediator;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="GetNuzlolLiveStatusQueryHandler"/> class.
+        /// </summary>
+        /// <param name="context">Database context.</param>
+        /// <param name="dataDragon">Data Dragon client.</param>
+        /// <param name="runs">Run service.</param>
+        /// <param name="mediator">Mediator.</param>
+        public GetNuzlolLiveStatusQueryHandler(IApplicationDbContext context, IDataDragonService dataDragon, INuzlolRunService runs, ISender mediator)
+        {
+            this.context = context;
+            this.dataDragon = dataDragon;
+            this.runs = runs;
+            this.mediator = mediator;
+        }
+
+        /// <inheritdoc/>
+        public async Task<NuzlolLiveStatusDto> Handle(GetNuzlolLiveStatusQuery request, CancellationToken cancellationToken)
+        {
+            var player = await NuzlolPlayers.Require(this.mediator, request.ConnectedPlayer, cancellationToken);
+            var entity = await this.context.NuzlolRuns
+                .AsNoTracking()
+                .Where(x => x.PlayerId == player.Id && x.Status == "active")
+                .OrderByDescending(x => x.Number)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (entity is null)
+            {
+                return new NuzlolLiveStatusDto { Reason = "Aucune run en cours : la game ne comptera pas." };
+            }
+
+            var run = NuzlolJson.ReadRun(entity.State);
+            var catalog = await this.dataDragon.GetCatalog(cancellationToken);
+            var live = request.Live;
+            var enemies = live.Enemies.Take(MaxEnemies).ToList();
+            var me = catalog.ChampionById(live.ChampionId);
+            var played = me is null
+                ? null
+                : NuzlolEngine.TeamChamps(run).FirstOrDefault(c => c.Status == "alive" && c.Key == me.Key);
+
+            // The skins the enemies wear: a kill drop takes the one of the champion killed, and only the client
+            // knows it. Remembered on the run until the game is applied.
+            if (!string.IsNullOrWhiteSpace(live.GameId))
+            {
+                var skins = new Dictionary<string, int>();
+                foreach (var enemy in enemies)
+                {
+                    var meta = catalog.ChampionById(enemy.ChampionId);
+                    if (meta is not null && enemy.SkinNum is > 0 && meta.Skins.Any(s => s.Num == enemy.SkinNum))
+                    {
+                        skins[meta.Key] = enemy.SkinNum.Value;
+                    }
+                }
+
+                if (skins.Count > 0)
+                {
+                    await this.runs.RememberLiveSkins(entity.Id, live.GameId, skins, cancellationToken);
+                }
+            }
+
+            // A game of another queue (Flex in a Solo/Duo run…) does not count: no drop, no capture.
+            if (live.QueueId is > 0 && run.Rules.Queues.Count > 0 && !run.Rules.Queues.Contains(live.QueueId.Value))
+            {
+                return new NuzlolLiveStatusDto { Reason = "Cette partie n’est pas dans la file de ta run : elle ne comptera pas." };
+            }
+
+            if (played is not null && run.Rules.CheckBuild && !played.Shiny && !played.Kit.Recorded)
+            {
+                return new NuzlolLiveStatusDto { Reason = $"Le build de {NuzlolEngine.Display(played)} n’est pas encore fixé : la game ne comptera pas." };
+            }
+
+            if (me is null || played is null)
+            {
+                return new NuzlolLiveStatusDto
+                {
+                    Reason = me is null ? null : $"{me.Name} n’est pas dans ton équipe : la game ne comptera pas.",
+                };
+            }
+
+            var status = new NuzlolLiveStatusDto
+            {
+                Counts = true,
+                Capture = run.Rounds.Pending > 0,
+                DropOnDefeat = run.Rules.DropOnDefeat,
+                Event = run.Rounds.Pending > 0 ? NuzlolRuleBook.CaptureEvent() : run.NextEvent,
+                Whim = NuzlolRuleBook.IsCapricious(run, played) ? played.Whim : null,
+                WhimKit = NuzlolRuleBook.IsCapricious(run, played) ? played.WhimKit : null,
+            };
+
+            if (run.Rules.KillDropChance <= 0 || string.IsNullOrWhiteSpace(live.GameId))
+            {
+                return status;
+            }
+
+            // The very draw the engine makes at the end of the game, on the same seed: what drops now is what
+            // the run will get.
+            var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            foreach (var enemy in enemies)
+            {
+                var meta = catalog.ChampionById(enemy.ChampionId);
+                if (meta is null || owned.Contains(meta.Key))
+                {
+                    continue;
+                }
+
+                for (var n = 1; n <= Math.Min(enemy.KillsByMe, 50); n++)
+                {
+                    if (NuzlolRandom.KillDropRoll(live.GameId, meta.Key, n, run.Rules.KillDropChance))
+                    {
+                        status.Drops.Add(new NuzlolChampionRef { Key = meta.Key, Id = meta.Id, Name = meta.Name });
+                        break;
+                    }
+                }
+            }
+
+            return status;
+        }
+    }
+}

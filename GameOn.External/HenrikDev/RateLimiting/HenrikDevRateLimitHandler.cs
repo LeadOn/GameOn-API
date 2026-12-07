@@ -28,7 +28,7 @@ namespace GameOn.External.HenrikDev.RateLimiting
         /// Request option marking a low-priority call (backfill, daily extras), which leaves the last
         /// <see cref="LowPriorityReserve"/> requests of each window to the regular refresh and the players.
         /// </summary>
-        public static readonly HttpRequestOptionsKey<bool> LowPriority = new ("HenrikDev.LowPriority");
+        public static readonly HttpRequestOptionsKey<bool> LowPriority = new("HenrikDev.LowPriority");
 
         /// <summary>
         /// Requests of each window a low-priority call never takes.

@@ -12,7 +12,7 @@ namespace GameOn.External.HenrikDev.RateLimiting
     /// </summary>
     public class HenrikDevRateLimitState
     {
-        private readonly object sync = new ();
+        private readonly object sync = new();
 
         private DateTime blockedUntil = DateTime.MinValue;
 

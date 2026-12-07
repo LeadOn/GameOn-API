@@ -51,7 +51,8 @@ namespace GameOn.Application.FIFA.TournamentPlayers.Queries.GetTournamentPlayerS
                                  && x.PlayerId == playerInDb.Id
                                  && x.FifaGamePlayed.IsPlayed == true,
                     Limit = 1000000,
-                }, cancellationToken);
+                },
+                cancellationToken);
 
             var gamesNotPlayed = await this.mediator.Send(
                 new SearchTeamPlayerQuery
@@ -60,7 +61,8 @@ namespace GameOn.Application.FIFA.TournamentPlayers.Queries.GetTournamentPlayerS
                                  && x.PlayerId == playerInDb.Id
                                  && x.FifaGamePlayed.IsPlayed == false,
                     Limit = 1000000,
-                }, cancellationToken);
+                },
+                cancellationToken);
 
             stats.MatchPlayed = teamPlayersInDb.Count();
             stats.MatchNotPlayed = gamesNotPlayed.Count();

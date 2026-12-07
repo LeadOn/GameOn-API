@@ -20,11 +20,12 @@ namespace GameOn.Application.Services.Jobs
     /// Daily rather than with the 30-minute refresh: those change slowly, cost 3 calls per account, and the
     /// accolades endpoint covers 11 to 20 ranked matches, far more than a day of play.
     /// </summary>
-#pragma warning disable SA1009 // Closing parenthesis should not be followed by a space.
+    /// <param name="queue">Queue of the Valorant background tasks.</param>
+    /// <param name="serviceScopeFactory">Factory creating a dependency injection scope for each run.</param>
+    /// <param name="logger">Logger.</param>
     public class RefreshValorantPlayerExtrasJob(IValorantBackgroundQueue queue, IServiceScopeFactory serviceScopeFactory, ILogger<RefreshValorantPlayerExtrasJob> logger) : BackgroundService
-#pragma warning restore SA1009 // Closing parenthesis should not be followed by a space.
     {
-        private readonly PeriodicTimer timer = new (TimeSpan.FromHours(24));
+        private readonly PeriodicTimer timer = new(TimeSpan.FromHours(24));
 
         /// <inheritdoc/>
         public override void Dispose()

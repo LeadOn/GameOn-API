@@ -133,6 +133,19 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
                     VisionScore = participant.VisionScore,
                 };
 
+                // Runes are flattened onto the participant: NuzLoL checks the keystone a run imposes.
+                var primaryStyle = participant.Perks?.Styles.FirstOrDefault();
+                var subStyle = participant.Perks?.Styles.Skip(1).FirstOrDefault();
+                if (primaryStyle is not null && primaryStyle.Selections.Count > 0)
+                {
+                    participantInDb.PerkKeystone = primaryStyle.Selections[0].Perk;
+                    participantInDb.PerkPrimaryStyle = primaryStyle.Style;
+                    participantInDb.PerkSubStyle = subStyle?.Style;
+                    participantInDb.PerkIds = string.Join(",", participant.Perks!.Styles.SelectMany(x => x.Selections).Select(x => x.Perk).Where(x => x > 0));
+                    var shards = participant.Perks.StatPerks;
+                    participantInDb.StatPerkIds = shards is null ? null : string.Join(",", new[] { shards.Offense, shards.Flex, shards.Defense }.Where(x => x > 0));
+                }
+
                 if (participant.RiotChallenges is not null)
                 {
                     participantInDb.Challenges = MapChallenges(participant.RiotChallenges);

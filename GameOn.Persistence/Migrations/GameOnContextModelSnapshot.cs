@@ -599,6 +599,23 @@ namespace GameOn.Persistence.Migrations
                     b.Property<int>("OnMyWayPings")
                         .HasColumnType("int");
 
+                    b.Property<string>("PerkIds")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("perk_ids");
+
+                    b.Property<int?>("PerkKeystone")
+                        .HasColumnType("int")
+                        .HasColumnName("perk_keystone");
+
+                    b.Property<int?>("PerkPrimaryStyle")
+                        .HasColumnType("int")
+                        .HasColumnName("perk_primary_style");
+
+                    b.Property<int?>("PerkSubStyle")
+                        .HasColumnType("int")
+                        .HasColumnName("perk_sub_style");
+
                     b.Property<int?>("PlayerId")
                         .HasColumnType("int")
                         .HasColumnName("player_id");
@@ -623,6 +640,11 @@ namespace GameOn.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)")
                         .HasColumnName("riot_id_tagline");
+
+                    b.Property<string>("StatPerkIds")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("stat_perk_ids");
 
                     b.Property<int>("TeamId")
                         .HasColumnType("int")
@@ -1864,6 +1886,117 @@ namespace GameOn.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("LeagueOfLegendsQueue", (string)null);
+                });
+
+            modelBuilder.Entity("GameOn.Domain.NuzlolProfile", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("DefaultRules")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("default_rules");
+
+                    b.Property<string>("OwnedSkins")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("owned_skins");
+
+                    b.Property<string>("OwnedSkinsPuuid")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("owned_skins_puuid");
+
+                    b.Property<DateTime?>("OwnedSkinsUpdatedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("owned_skins_updated_on");
+
+                    b.HasKey("PlayerId");
+
+                    b.ToTable("NuzlolProfile", (string)null);
+                });
+
+            modelBuilder.Entity("GameOn.Domain.NuzlolRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AverageAbsoluteLp")
+                        .HasColumnType("int")
+                        .HasColumnName("average_absolute_lp");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_on");
+
+                    b.Property<DateTime?>("EndedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ended_on");
+
+                    b.Property<DateTime?>("LastSyncOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("last_sync_on");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("mode");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int")
+                        .HasColumnName("number");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateTime?>("StartedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("started_on");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Survived")
+                        .HasColumnType("int")
+                        .HasColumnName("survived");
+
+                    b.Property<string>("SyncMessage")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("sync_message");
+
+                    b.Property<string>("UndoState")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("undo_state");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("updated_on");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("IX_NuzlolRun_Status");
+
+                    b.HasIndex("PlayerId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("IX_NuzlolRun_Player_Number");
+
+                    b.ToTable("NuzlolRun", (string)null);
                 });
 
             modelBuilder.Entity("GameOn.Domain.Platform", b =>
@@ -4221,6 +4354,30 @@ namespace GameOn.Persistence.Migrations
                         .HasConstraintName("FK_LoL_Game_Frame_Participant");
 
                     b.Navigation("TimelineFrame");
+                });
+
+            modelBuilder.Entity("GameOn.Domain.NuzlolProfile", b =>
+                {
+                    b.HasOne("GameOn.Domain.Player", "Player")
+                        .WithOne()
+                        .HasForeignKey("GameOn.Domain.NuzlolProfile", "PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_Player_Nuzlol_Profile");
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("GameOn.Domain.NuzlolRun", b =>
+                {
+                    b.HasOne("GameOn.Domain.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_Player_Nuzlol_Run");
+
+                    b.Navigation("Player");
                 });
 
             modelBuilder.Entity("GameOn.Domain.Player", b =>

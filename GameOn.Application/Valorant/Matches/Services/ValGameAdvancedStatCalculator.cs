@@ -28,7 +28,7 @@ namespace GameOn.Application.Valorant.Matches.Services
 
         private const int TradeWindowMs = 5000;
 
-        private static readonly HashSet<string> StandardQueues = new (StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> StandardQueues = new(StringComparer.OrdinalIgnoreCase)
         {
             "competitive",
             "unrated",

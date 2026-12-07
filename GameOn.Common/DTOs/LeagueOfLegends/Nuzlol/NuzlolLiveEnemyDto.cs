@@ -1,0 +1,30 @@
+// <copyright file="NuzlolLiveEnemyDto.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System;
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// An enemy in a game in progress, as the local bridge reads it.
+    /// </summary>
+    public class NuzlolLiveEnemyDto
+    {
+        /// <summary>
+        /// Gets or sets the Data Dragon ID.
+        /// </summary>
+        public string ChampionId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets how many times the player killed it so far.
+        /// </summary>
+        public int KillsByMe { get; set; }
+
+        /// <summary>
+        /// Gets or sets the skin the enemy wears, as the live client reports it.
+        /// </summary>
+        public int? SkinNum { get; set; }
+    }
+}

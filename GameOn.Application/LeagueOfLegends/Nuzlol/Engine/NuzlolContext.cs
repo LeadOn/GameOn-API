@@ -1,0 +1,48 @@
+// <copyright file="NuzlolContext.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
+{
+    using System;
+    using System.Collections.Generic;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.External.DataDragon.Models;
+
+    /// <summary>
+    /// What the rule engine needs besides the run: the patch data, the player's skins, randomness and the clock.
+    /// </summary>
+    public class NuzlolContext
+    {
+        /// <summary>
+        /// Gets or sets the patch data.
+        /// </summary>
+        public DataDragonCatalog Catalog { get; set; } = new DataDragonCatalog();
+
+        /// <summary>
+        /// Gets or sets the skins the player owns (champion key to skin numbers), null until the League client was read.
+        /// </summary>
+        public Dictionary<string, List<int>>? OwnedSkins { get; set; }
+
+        /// <summary>
+        /// Gets or sets the random source of the non-deterministic draws (starters, wheels, eggs).
+        /// </summary>
+        public Random Rng { get; set; } = new Random();
+
+        /// <summary>
+        /// Gets or sets the current time.
+        /// </summary>
+        public DateTime Now { get; set; } = DateTime.UtcNow;
+
+        /// <summary>
+        /// Gets or sets the champions' positions and regions; only loaded for an egg purchase.
+        /// </summary>
+        public NuzlolTraits? Traits { get; set; }
+
+        /// <summary>
+        /// Gets or sets what draws the build of a whim (run, champion, archetype, seed), from memorised builds only;
+        /// null when none can be drawn, and then only the archetype is checked.
+        /// </summary>
+        public Func<NuzlolRunState, NuzlolChampion, string, string, NuzlolKit?>? WhimKits { get; set; }
+    }
+}
