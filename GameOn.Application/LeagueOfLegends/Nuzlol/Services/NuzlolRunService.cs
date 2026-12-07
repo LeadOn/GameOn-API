@@ -73,7 +73,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 owned = null;
             }
 
-            return new NuzlolContext { Catalog = catalog, OwnedSkins = owned, Rng = new Random(), Now = DateTime.UtcNow };
+            return new NuzlolContext
+            {
+                Catalog = catalog,
+                OwnedSkins = owned,
+                Rng = new Random(),
+                Now = DateTime.UtcNow,
+                WhimKits = (run, champion, archetype, seed) => this.baseKits.WhimKit(run, champion, archetype, seed, catalog),
+            };
         }
 
         /// <inheritdoc/>

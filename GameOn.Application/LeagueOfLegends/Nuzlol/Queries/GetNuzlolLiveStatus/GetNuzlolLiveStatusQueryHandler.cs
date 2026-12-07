@@ -109,6 +109,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                 DropOnDefeat = run.Rules.DropOnDefeat,
                 Event = run.Rounds.Pending > 0 ? NuzlolRuleBook.CaptureEvent() : run.NextEvent,
                 Whim = NuzlolRuleBook.IsCapricious(run, played) ? played.Whim : null,
+                WhimKit = NuzlolRuleBook.IsCapricious(run, played) ? played.WhimKit : null,
             };
 
             if (run.Rules.KillDropChance <= 0 || string.IsNullOrWhiteSpace(live.GameId))

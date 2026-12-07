@@ -21,9 +21,35 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         // Support quest items, in case Data Dragon's tags miss them.
         // Items that transform in game: Data Dragon does not link them to their starting form.
-        private static readonly Dictionary<int, int> Transforms = new Dictionary<int, int> { [3042] = 3004, [3040] = 3003, [3121] = 3119 };
+        // The support quest item upgrades itself (World Atlas, Runic Compass, Bounty of Worlds), unlinked as well.
+        private static readonly Dictionary<int, int> Transforms = new Dictionary<int, int> { [3042] = 3004, [3040] = 3003, [3121] = 3119, [3866] = 3865, [3867] = 3866 };
 
         private static readonly HashSet<int> SupportItems = new HashSet<int> { 3865, 3866, 3867, 3869, 3870, 3871, 3876, 3877 };
+
+        // What makes a build a support's: the enchanter items (Shurelya's, Redemption, Mikael's, Ardent Censer, Staff
+        // of Flowing Water, Moonstone, Echoes of Helia, Dawncore) and the tank support ones (Locket, Knight's Vow,
+        // Zeke's, Bandlepipes). The support quest item alone does not: Annie with it and five mage items is AP.
+        private static readonly HashSet<int> SupportUtilityItems = new HashSet<int>
+        {
+            2065, 3107, 3222, 3504, 6616, 6617, 6620, 6621, 3190, 3109, 3050, 2524,
+        };
+
+        // The keystones that suit each archetype. Precision: Press the Attack 8005, Lethal Tempo 8008, Conqueror 8010,
+        // Fleet Footwork 8021. Domination: Electrocute 8112, Dark Harvest 8128, Hail of Blades 9923. Sorcery: Aery
+        // 8214, Comet 8229, Phase Rush 8230. Resolve: Grasp 8437, Aftershock 8439, Guardian 8465. Inspiration: Glacial
+        // Augment 8351, Unsealed Spellbook 8360, First Strike 8369. A keystone missing from every list (a new one)
+        // suits any archetype.
+        private static readonly Dictionary<string, HashSet<int>> Keystones = new Dictionary<string, HashSet<int>>
+        {
+            ["AP"] = new HashSet<int> { 8112, 8128, 9923, 8214, 8229, 8230, 8351, 8360, 8369 },
+            ["Critique"] = new HashSet<int> { 8005, 8008, 8021, 9923, 8369 },
+            ["On-hit"] = new HashSet<int> { 8005, 8008, 8010, 9923, 8230 },
+            ["Létalité"] = new HashSet<int> { 8112, 8128, 9923, 8369, 8010, 8230 },
+            ["Bruiser"] = new HashSet<int> { 8010, 8437, 8230, 8005, 8008, 9923, 8360 },
+            ["Tank"] = new HashSet<int> { 8437, 8439, 8465, 8010, 8230, 8351, 8360 },
+            ["Support"] = new HashSet<int> { 8214, 8465, 8351, 8439, 8229, 8360 },
+            ["AD"] = new HashSet<int> { 8005, 8008, 8010, 8021, 8112, 8128, 9923, 8369, 8230 },
+        };
 
         private static readonly Dictionary<string, string> Family = new Dictionary<string, string>
         {
@@ -62,6 +88,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return false;
             }
 
+            // The support quest item's last form (Zaz'Zak's, Bloodsong…) is a support's finished item, although it
+            // costs 400 gold; its earlier forms are not.
+            if (IsSupportItem(id, catalog))
+            {
+                return d.Into == 0 && d.Depth >= 2;
+            }
+
             var tags = d.Tags;
             if (d.Consumed || tags.Contains("Consumable") || tags.Contains("Trinket") || (tags.Contains("Vision") && d.Gold < 300))
             {
@@ -75,6 +108,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             return d.Into == 0 && d.Gold >= 900;
         }
+
+        /// <summary>
+        /// Whether an item is the support quest item, at any stage.
+        /// </summary>
+        /// <param name="id">Item ID.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>True for the support quest item.</returns>
+        public static bool IsSupportItem(int id, DataDragonCatalog catalog)
+            => SupportItems.Contains(id) || (catalog.Item(id)?.Tags.Contains("GoldPer") ?? false);
 
         /// <summary>
         /// The distinct finished items of a list, in order.
@@ -129,6 +171,22 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
+        /// Whether a keystone suits an archetype: the runes follow the archetype.
+        /// </summary>
+        /// <param name="archetype">Archetype, or null.</param>
+        /// <param name="keystone">Keystone rune.</param>
+        /// <returns>True when it suits it, or when nothing tells (no archetype, unknown keystone).</returns>
+        public static bool KeystoneFits(string? archetype, int? keystone)
+        {
+            if (archetype is null || keystone is null || !Keystones.TryGetValue(archetype, out var fits))
+            {
+                return true;
+            }
+
+            return fits.Contains(keystone.Value) || !Keystones.Values.Any(k => k.Contains(keystone.Value));
+        }
+
+        /// <summary>
         /// Whether the archetype played respects the one imposed.
         /// </summary>
         /// <param name="expected">Archetype imposed.</param>
@@ -156,7 +214,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         private static string? Classify(IEnumerable<int> itemIds, DataDragonCatalog catalog)
         {
-            int support = 0, ap = 0, ad = 0, crit = 0, leth = 0, attackSpeed = 0, onHit = 0, tank = 0, hp = 0, counted = 0;
+            int support = 0, utility = 0, ap = 0, ad = 0, crit = 0, leth = 0, attackSpeed = 0, onHit = 0, tank = 0, hp = 0, counted = 0;
 
             foreach (var id in itemIds.Where(x => x > 0))
             {
@@ -185,6 +243,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
 
                 counted++;
+                if (SupportUtilityItems.Contains(id))
+                {
+                    utility++;
+                }
+
                 double Stat(string name) => it.Stats.TryGetValue(name, out var v) ? v : 0;
                 var isAp = tags.Contains("SpellDamage") || Stat("FlatMagicDamageMod") > 0;
                 var isAd = tags.Contains("Damage") || Stat("FlatPhysicalDamageMod") > 0;
@@ -234,14 +297,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
             }
 
-            if (support > 0)
+            // Support when the support items make the build: most of it, or half of it from two of them. Never from the
+            // quest item or the position alone, unless nothing else tells.
+            if (utility * 2 > counted || (utility >= 2 && utility * 2 >= counted))
             {
                 return "Support";
             }
 
             if (counted == 0)
             {
-                return null;
+                return support > 0 ? "Support" : null;
             }
 
             if (ap >= 2 && ap >= ad)

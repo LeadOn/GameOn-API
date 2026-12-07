@@ -6,6 +6,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 {
     using System;
     using System.Collections.Generic;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
     using GameOn.External.DataDragon.Models;
 
     /// <summary>
@@ -37,5 +38,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// Gets or sets the champions' positions and regions; only loaded for an egg purchase.
         /// </summary>
         public NuzlolTraits? Traits { get; set; }
+
+        /// <summary>
+        /// Gets or sets what draws the build of a whim (run, champion, archetype, seed), from memorised builds only;
+        /// null when none can be drawn, and then only the archetype is checked.
+        /// </summary>
+        public Func<NuzlolRunState, NuzlolChampion, string, string, NuzlolKit?>? WhimKits { get; set; }
     }
 }

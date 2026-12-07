@@ -10,41 +10,21 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
     using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
     using GameOn.External.DataDragon.Models;
     using GameOn.External.OpGg.Interfaces;
+    using GameOn.External.OpGg.Models;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
-    /// Base builds from OP.GG.
+    /// Base builds from OP.GG, drawn among every build a champion is really played with.
     /// </summary>
     public class NuzlolBaseKitProvider : INuzlolBaseKitProvider
     {
-        // The role that suits an archetype best, to keep the archetype announced when the champion is played at
-        // several roles.
-        private static readonly Dictionary<string, string[]> RoleFor = new Dictionary<string, string[]>
-        {
-            ["Support"] = new[] { "SUPPORT" },
-            ["AP"] = new[] { "MID", "SUPPORT", "TOP", "JUNGLE" },
-            ["Critique"] = new[] { "ADC" },
-            ["On-hit"] = new[] { "ADC", "TOP" },
-            ["Létalité"] = new[] { "MID", "JUNGLE", "TOP" },
-            ["Bruiser"] = new[] { "TOP", "JUNGLE" },
-            ["Tank"] = new[] { "TOP", "SUPPORT", "JUNGLE" },
-            ["AD"] = new[] { "TOP", "ADC" },
-        };
+        // The OP.GG builds of every champion, shipped with the API (scripts/generate_nuzlol_build_snapshot.cs): a build
+        // always exists, even when OP.GG is down. Stored as pools already built, finished items only.
+        private static readonly Lazy<Dictionary<string, List<NuzlolPositionPool>>> Snapshot = new Lazy<Dictionary<string, List<NuzlolPositionPool>>>(ReadSnapshot);
 
-        private static readonly Dictionary<string, string> RoleFr = new Dictionary<string, string>
-        {
-            ["TOP"] = "Top",
-            ["JUNGLE"] = "Jungle",
-            ["MID"] = "Mid",
-            ["ADC"] = "ADC",
-            ["SUPPORT"] = "Support",
-        };
-
-        // The OP.GG builds of every champion, shipped with the API: a build always exists, even when OP.GG is down.
-        private static readonly Lazy<Dictionary<string, NuzlolKit>> Snapshot = new Lazy<Dictionary<string, NuzlolKit>>(ReadSnapshot);
-
-        // The builds OP.GG gave since the API started: fresher than the snapshot.
-        private static readonly ConcurrentDictionary<string, NuzlolKit> Learned = new ConcurrentDictionary<string, NuzlolKit>();
+        // The build lists OP.GG gave since the API started: fresher than the snapshot. The lists, not the builds
+        // drawn: every run draws its own.
+        private static readonly ConcurrentDictionary<string, List<OpggPositionBuilds>> Learned = new ConcurrentDictionary<string, List<OpggPositionBuilds>>();
 
         // After a failure, OP.GG is left alone for a while: every sync would otherwise pay its timeout again.
         private static DateTime failedUntil = DateTime.MinValue;
@@ -64,7 +44,23 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         }
 
         /// <inheritdoc/>
-        public bool Ensure(NuzlolRunState run, NuzlolContext ctx) => NuzlolEngine.EnsureKits(run, Known, ctx.Catalog);
+        public bool Ensure(NuzlolRunState run, NuzlolContext ctx)
+        {
+            var changed = NuzlolEngine.EnsureKits(run, key => Known(run, key, ctx.Catalog), ctx.Catalog);
+
+            // A whim drawn before whims came with a build gets one, so its items and runes are imposed as well.
+            foreach (var champion in run.Champions.Where(c => c.Status == "alive" && c.Whim is not null && c.WhimKit is null))
+            {
+                champion.WhimKit = this.WhimKit(run, champion, champion.Whim!, $"{champion.Uid}:{champion.Stats.Games}", ctx.Catalog);
+                changed |= champion.WhimKit is not null;
+            }
+
+            return changed;
+        }
+
+        /// <inheritdoc/>
+        public NuzlolKit? WhimKit(NuzlolRunState run, NuzlolChampion champion, string archetype, string seed, DataDragonCatalog catalog)
+            => NuzlolBuildPool.WhimDraw(archetype, PoolOf(champion.Key, catalog) ?? new List<NuzlolPositionPool>(), Snapshot.Value, $"whim:{run.PlayerId}:{run.Number}:{seed}", catalog);
 
         /// <inheritdoc/>
         public async Task<bool> Fill(NuzlolRunState run, NuzlolContext ctx, CancellationToken cancellationToken)
@@ -84,10 +80,10 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             {
                 foreach (var option in run.StarterOptions.Where(o => !o.Shiny && NuzlolEngine.ProvisionalKit(o.Kit, 0)))
                 {
-                    var found = await this.BaseKit(option.Key, option.Build, catalog, budget.Token);
+                    var found = await this.BaseKit(run, option.Key, catalog, budget.Token);
                     if (found is not null)
                     {
-                        (option.Kit, option.Build) = NuzlolEngine.BaseKitFor(found.Value.Kit, found.Value.Archetype, catalog, option.Build);
+                        (option.Kit, option.Build) = NuzlolEngine.BaseKitFor(found, null, catalog, option.Build);
                         changed = true;
                     }
                 }
@@ -96,18 +92,18 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 {
                     var result = wheel.Result!;
                     var key = wheel.Candidates[wheel.Winner!.Value].Key;
-                    var found = await this.BaseKit(key, result.Build, catalog, budget.Token);
+                    var found = await this.BaseKit(run, key, catalog, budget.Token);
                     if (found is not null)
                     {
-                        (result.Kit, result.Build) = NuzlolEngine.BaseKitFor(found.Value.Kit, found.Value.Archetype, catalog, result.Build);
+                        (result.Kit, result.Build) = NuzlolEngine.BaseKitFor(found, null, catalog, result.Build);
                         changed = true;
                     }
                 }
 
                 foreach (var champion in run.Champions.Where(c => c.Status == "alive" && !c.Shiny && c.PendingRecord is null && NuzlolEngine.ProvisionalKit(c.Kit, c.Stats.Games)))
                 {
-                    var found = await this.BaseKit(champion.Key, champion.Build, catalog, budget.Token);
-                    if (found is not null && NuzlolEngine.SetBaseKit(run, champion, found.Value.Kit, found.Value.Archetype, catalog, ctx.Now))
+                    var found = await this.BaseKit(run, champion.Key, catalog, budget.Token);
+                    if (found is not null && NuzlolEngine.SetBaseKit(run, champion, found, null, catalog, ctx.Now))
                     {
                         changed = true;
                     }
@@ -124,64 +120,45 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             return changed;
         }
 
-        private static NuzlolKit? Known(string key) => Learned.TryGetValue(key, out var kit) ? kit : Snapshot.Value.GetValueOrDefault(key);
+        // The memorised build of a champion for this run: drawn from the last list OP.GG gave, or the snapshot's.
+        private static NuzlolKit? Known(NuzlolRunState run, string key, DataDragonCatalog catalog)
+        {
+            var pool = PoolOf(key, catalog);
+            return pool is null ? null : NuzlolBuildPool.Draw(pool, NuzlolBuildPool.Seed(run, key), "snapshot", catalog);
+        }
 
-        private static Dictionary<string, NuzlolKit> ReadSnapshot()
+        // The builds memorised for a champion: the last list OP.GG gave, or the snapshot's.
+        private static List<NuzlolPositionPool>? PoolOf(string key, DataDragonCatalog catalog)
+            => Learned.TryGetValue(key, out var learned) ? NuzlolBuildPool.Build(learned, catalog) : Snapshot.Value.GetValueOrDefault(key);
+
+        private static Dictionary<string, List<NuzlolPositionPool>> ReadSnapshot()
         {
             using var stream = typeof(NuzlolBaseKitProvider).Assembly.GetManifestResourceStream("NuzlolBuildSnapshot.json");
             if (stream is null)
             {
-                return new Dictionary<string, NuzlolKit>();
+                return new Dictionary<string, List<NuzlolPositionPool>>();
             }
 
             var doc = JsonSerializer.Deserialize<SnapshotFile>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            return doc?.Kits ?? new Dictionary<string, NuzlolKit>();
+            return doc?.Champions ?? new Dictionary<string, List<NuzlolPositionPool>>();
         }
 
-        private async Task<(NuzlolKit Kit, string? Archetype)?> BaseKit(string championKey, string? archetype, DataDragonCatalog catalog, CancellationToken cancellationToken)
+        private async Task<NuzlolKit?> BaseKit(NuzlolRunState run, string championKey, DataDragonCatalog catalog, CancellationToken cancellationToken)
         {
-            var roles = await this.opgg.GetChampionRoles(championKey, cancellationToken);
-            var played = roles.Where(r => r.RoleRate >= 0.1).ToList();
-            var want = archetype is not null && RoleFor.TryGetValue(archetype, out var w) ? w : Array.Empty<string>();
-            var role = played.FirstOrDefault(r => want.Contains(r.Name))?.Name
-                ?? played.FirstOrDefault()?.Name
-                ?? roles.FirstOrDefault()?.Name
-                ?? want.FirstOrDefault()
-                ?? "MID";
-
-            var build = await this.opgg.GetChampionBuild(championKey, role, cancellationToken);
-            if (build is null)
+            var positions = (await this.opgg.GetChampionBuilds(championKey, cancellationToken)).ToList();
+            var pool = NuzlolBuildPool.Build(positions, catalog);
+            if (pool.Count == 0)
             {
                 return null;
             }
 
-            var items = build.Items
-                .Where(id => id > 0 && (catalog.Items.Count == 0 || NuzlolArchetypes.IsFinishedItem(id, catalog)))
-                .Distinct()
-                .Take(6)
-                .ToList();
-            if (items.Count == 0)
-            {
-                return null;
-            }
-
-            int? keystone = build.Perks.Count > 0 ? build.Perks[0] : null;
-            var kit = new NuzlolKit
-            {
-                Items = items,
-                Keystone = keystone,
-                Page = new NuzlolRunePage { Keystone = keystone, Primary = build.PrimaryStyle, Sub = build.SubStyle, Perks = build.Perks, Shards = build.Shards },
-                From = "opgg",
-                Role = RoleFr.TryGetValue(role, out var fr) ? fr : role,
-            };
-
-            Learned[championKey] = kit;
-            return (kit, role == "SUPPORT" ? "Support" : null);
+            Learned[championKey] = positions;
+            return NuzlolBuildPool.Draw(pool, NuzlolBuildPool.Seed(run, championKey), "opgg", catalog);
         }
 
         private sealed class SnapshotFile
         {
-            public Dictionary<string, NuzlolKit> Kits { get; set; } = new Dictionary<string, NuzlolKit>();
+            public Dictionary<string, List<NuzlolPositionPool>> Champions { get; set; } = new Dictionary<string, List<NuzlolPositionPool>>();
         }
     }
 }

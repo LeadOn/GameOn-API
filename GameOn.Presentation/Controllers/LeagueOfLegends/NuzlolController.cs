@@ -132,12 +132,13 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// Acts on a run the signed-in player owns. Changing its rules is reserved to admins.
         /// </summary>
         /// <param name="id">Run ID.</param>
-        /// <param name="action">Action name.</param>
+        /// <param name="name">Action name (`starter`, `spin`, `buy`…). Not `{action}`: that route value is reserved by
+        /// ASP.NET Core and only ever matches the method's own name, so every real action answered 404.</param>
         /// <param name="request">Its parameters.</param>
         /// <returns>The run and its notifications.</returns>
-        [HttpPost("runs/{id:int}/actions/{action}")]
+        [HttpPost("runs/{id:int}/actions/{name}")]
         [Authorize]
-        public async Task<ActionResult<NuzlolActionResultDto>> Act(int id, string action, [FromBody] NuzlolActionRequest? request)
-            => this.Ok(await this.mediator.Send(new ActOnNuzlolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = action, Request = request ?? new NuzlolActionRequest() }));
+        public async Task<ActionResult<NuzlolActionResultDto>> Act(int id, string name, [FromBody] NuzlolActionRequest? request)
+            => this.Ok(await this.mediator.Send(new ActOnNuzlolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new NuzlolActionRequest() }));
     }
 }

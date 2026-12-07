@@ -46,5 +46,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the archetype the champion played insists on, if any.
         /// </summary>
         public string? Whim { get; set; }
+
+        /// <summary>
+        /// Gets or sets the build that goes with the whim (items and runes imposed), if any.
+        /// </summary>
+        public NuzlolKit? WhimKit { get; set; }
     }
 }

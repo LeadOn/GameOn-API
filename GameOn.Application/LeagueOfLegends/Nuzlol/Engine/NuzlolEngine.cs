@@ -418,6 +418,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             if (capricious && string.IsNullOrEmpty(played.Whim))
             {
                 played.Whim = DrawWhim(played, $"{gid}:{played.Uid}");
+                played.WhimKit = ctx.WhimKits?.Invoke(run, played, played.Whim, $"{gid}:{played.Uid}");
             }
 
             foreach (var e in enemies.Where(e => !run.Faced.Contains(e.Key)))
@@ -547,7 +548,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             Log(run, rec.Win ? "victory" : "defeat", $"{(rec.Win ? "Victoire" : "Défaite")} avec {Short(played)} ({kda})", now, no, played.Uid);
 
             // Affinity (team only: nothing moves on the PC)
-            UpdateAffinity(run, played, rec, now, outcome.Toasts);
+            UpdateAffinity(run, played, rec, ctx, now, outcome.Toasts);
             PcNeglect(run, rec, now, outcome.Toasts);
 
             // A defeat is a death. One life, shiny included.
@@ -709,13 +710,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// Base build found online (the champion's current most played build): it becomes the imposed build
-        /// as long as none is fixed yet.
+        /// Base build found online (one of the champion's current builds, drawn for the run): it becomes the imposed
+        /// build as long as none is fixed yet.
         /// </summary>
         /// <param name="run">Run, to log on.</param>
         /// <param name="champion">Run champion, when the build is for one.</param>
         /// <param name="kit">Build.</param>
-        /// <param name="archetype">Archetype the build reads as (Support for the support role), or null to classify.</param>
+        /// <param name="archetype">Archetype imposed, or null to read it from the items (never from the position).</param>
         /// <param name="catalog">Data Dragon catalog.</param>
         /// <param name="now">Current time.</param>
         /// <returns>True when the build was set.</returns>
@@ -1435,6 +1436,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     c.Sad = false;
                     c.Affinity = 2;
                     c.Whim = null;
+                    c.WhimKit = null;
                     Log(run, "item", $"Friandise donnée à {Short(c)} : affinité à 2, oubli remis à zéro", now, champ: c.Uid);
                     break;
 
@@ -1483,6 +1485,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
                     c!.Affinity = Math.Max(0, NuzlolRuleBook.ObedienceLimitOf(run.Rules, c) - 2);
                     c.Whim = null;
+                    c.WhimKit = null;
                     Log(run, "item", $"Potion de calme pour {Short(c)} : il oublie son caprice et rejoue son build", now, champ: c.Uid);
                     break;
 
@@ -1922,7 +1925,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <summary>
         /// Affinity: +1 for the champion played, -1 for the rest of the team. At 0, the neglect counter runs.
         /// </summary>
-        private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, NuzlolContext ctx, DateTime now, List<NuzlolToast> toasts)
         {
             var r = run.Rules;
             foreach (var c in TeamChamps(run).Where(c => c.Status == "alive"))
@@ -1937,6 +1940,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                         // The whim is played out: the champion calms down, one point under its limit.
                         c.Affinity = Math.Max(0, limit - 1);
                         c.Whim = null;
+                        c.WhimKit = null;
                         Log(run, "rest", $"{Short(c)} a eu son caprice : il se calme (affinité {c.Affinity})", now, rec.No, c.Uid);
                         continue;
                     }
@@ -1945,8 +1949,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     if (limit > 0 && !c.Shiny && c.Affinity >= limit)
                     {
                         c.Whim = DrawWhim(c, $"{rec.GameId}:{c.Uid}");
-                        Log(run, "rest", $"{Short(c)} a atteint {limit} d’affinité : il fait un caprice, build {c.Whim} imposé à sa prochaine game", now, rec.No, c.Uid);
-                        toasts.Add(Toast("warn", $"{Short(c)} fait un caprice", $"Il n’écoute plus : build {c.Whim} imposé s’il rejoue tout de suite. Joue quelqu’un d’autre pour le calmer.", c.ChampionId));
+                        c.WhimKit = ctx.WhimKits?.Invoke(run, c, c.Whim, $"{rec.GameId}:{c.Uid}");
+                        Log(run, "rest", $"{Short(c)} a atteint {limit} d’affinité : il fait un caprice, build {c.Whim} imposé à sa prochaine game (objets et runes)", now, rec.No, c.Uid);
+                        toasts.Add(Toast("warn", $"{Short(c)} fait un caprice", $"Il n’écoute plus : build {c.Whim} imposé, objets et runes, s’il rejoue tout de suite. Joue quelqu’un d’autre pour le calmer.", c.ChampionId));
                     }
 
                     continue;
@@ -1957,6 +1962,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 if (c.Whim is not null && c.Affinity < limit)
                 {
                     c.Whim = null;
+                    c.WhimKit = null;
                 }
 
                 // Affinity does not count for a shiny, and the game it drops to 0 does not count either.
@@ -2060,10 +2066,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 else
                 {
                     c.Kit = kit;
-                    if (label is not null)
-                    {
-                        c.Build = label;
-                    }
+
+                    // The archetype drawn with the champion never changes; a game only names it when none was drawn.
+                    c.Build ??= label;
                 }
 
                 c.PendingRecord = null;
@@ -2072,16 +2077,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             if (c.PendingRecord == "build")
             {
-                // Level 5: the six items change, the runes and the extra items stay.
+                // Level 5: the six items change, whatever they are; the archetype, hence the runes, and the extra
+                // items stay.
                 var items = done.Where(id => !c.ExtraItems.Contains(id)).Take(6).ToList();
                 c.Kit = new NuzlolKit { Items = items, Keystone = c.Kit.Keystone, Page = c.Kit.Page, From = "game", Game = rec.No, Recorded = true };
-                if (label is not null)
-                {
-                    c.Build = label;
-                }
-
                 c.PendingRecord = null;
-                Log(run, "build", $"{Short(c)} : nouveau build enregistré ({items.Count} objet{(items.Count > 1 ? "s" : string.Empty)}, runes inchangées)", now, rec.No, c.Uid);
+                Log(run, "build", $"{Short(c)} : nouveau build enregistré ({items.Count} objet{(items.Count > 1 ? "s" : string.Empty)}, archétype et runes inchangés)", now, rec.No, c.Uid);
                 return;
             }
 
@@ -2128,14 +2129,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
 
             kitNow.Keystone ??= ks;
-            var allowedItems = kitNow.Items.Concat(c.Kit2?.Items ?? new List<int>()).Concat(c.ExtraItems.Where(x => x > 0)).ToHashSet();
             var allowedKeystones = new[] { kitNow.Keystone, c.Kit2?.Keystone, c.ExtraKeystone }.Where(x => x is not null).ToList();
-
-            // Part of the build is enough; a component or an upgrade of one of its items respects it too. The order of
-            // the items does not matter, and once every imposed item is built, extra ones (a long game) are allowed.
-            bool Built(List<int> list) => list.Count > 0 && list.All(a => done.Any(d => NuzlolArchetypes.InBuildTree(d, new HashSet<int> { a }, catalog)));
-            var complete = Built(kitNow.Items) || (c.Kit2 is not null && Built(c.Kit2.Items));
-            var badItems = complete ? new List<int>() : done.Where(id => !NuzlolArchetypes.InBuildTree(id, allowedItems, catalog)).ToList();
+            var badItems = ItemsOutside(done, new[] { kitNow.Items, c.Kit2?.Items ?? new List<int>() }, c.ExtraItems, catalog);
             int? badKeystone = ks is not null && allowedKeystones.Count > 0 && !allowedKeystones.Contains(ks) ? ks : null;
             rec.BuildCheck = new NuzlolBuildCheck { Ok = badItems.Count == 0 && badKeystone is null, BadItems = badItems, BadKeystone = badKeystone, Actual = label };
             if (!rec.BuildCheck.Ok)
@@ -2279,22 +2274,71 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             return pool[Math.Min(pool.Count - 1, (int)Math.Floor(NuzlolRandom.Hash01($"whim:{seed}") * pool.Count))];
         }
 
-        // A capricious champion is checked on the archetype it insisted on, not on its build.
+        // The finished items of a game outside the builds it must respect. Part of a build is enough, a component or an
+        // upgrade of one of its items respects it too, and the order does not matter; once every item of one build is
+        // there, extra ones (a long game) are allowed. A support item outside the build is forgiven (a game where the
+        // player ended up support) until six other items are finished.
+        private static List<int> ItemsOutside(List<int> done, IEnumerable<List<int>> builds, IEnumerable<int> extra, DataDragonCatalog catalog)
+        {
+            var lists = builds.Where(b => b.Count > 0).ToList();
+            bool Built(List<int> list) => list.All(a => done.Any(d => NuzlolArchetypes.InBuildTree(d, new HashSet<int> { a }, catalog)));
+            if (lists.Any(Built))
+            {
+                return new List<int>();
+            }
+
+            var allowed = lists.SelectMany(x => x).Concat(extra.Where(x => x > 0)).ToHashSet();
+            var full = done.Count(id => !NuzlolArchetypes.IsSupportItem(id, catalog)) >= 6;
+            return done.Where(id => !NuzlolArchetypes.InBuildTree(id, allowed, catalog) && (full || !NuzlolArchetypes.IsSupportItem(id, catalog))).ToList();
+        }
+
+        // A capricious champion plays the build it insists on: its items and its keystone, checked like its own build.
+        // Without one (no build of that archetype known), only the archetype is checked.
         private static void CheckWhim(NuzlolRunState run, NuzlolChampion c, NuzlolGameRecord rec, DataDragonCatalog catalog, DateTime now, List<NuzlolToast> toasts)
         {
             var whim = c.Whim!;
             var label = NuzlolArchetypes.FairLabel(rec.Items, catalog);
             rec.Whim = whim;
-            rec.BuildCheck = new NuzlolBuildCheck { Ok = NuzlolArchetypes.BuildOk(whim, label) != false, Archetype = whim, Actual = label };
-            if (rec.BuildCheck.Ok)
+            var penaltyText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
+            if (c.WhimKit is null || c.WhimKit.Items.Count == 0)
             {
-                Log(run, "build", $"Caprice respecté : {Short(c)} joué en {whim}", now, rec.No, c.Uid);
+                rec.BuildCheck = new NuzlolBuildCheck { Ok = NuzlolArchetypes.BuildOk(whim, label) != false, Archetype = whim, Actual = label };
+                if (rec.BuildCheck.Ok)
+                {
+                    Log(run, "build", $"Caprice respecté : {Short(c)} joué en {whim}", now, rec.No, c.Uid);
+                    return;
+                }
+
+                Log(run, "warning", $"Caprice non respecté : {whim} imposé, {label ?? "autre chose"} joué{penaltyText}", now, rec.No, c.Uid);
+                toasts.Add(Toast("warn", "Caprice non respecté", $"{whim} imposé, {label ?? "autre chose"} joué{penaltyText}", c.ChampionId));
                 return;
             }
 
-            var penaltyText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
-            Log(run, "warning", $"Caprice non respecté : {whim} imposé, {label ?? "autre chose"} joué{penaltyText}", now, rec.No, c.Uid);
-            toasts.Add(Toast("warn", "Caprice non respecté", $"{whim} imposé, {label ?? "autre chose"} joué{penaltyText}", c.ChampionId));
+            var done = NuzlolArchetypes.FinishedOf(rec.Items, catalog);
+            var ks = rec.Perks?.Keystone;
+            var badItems = ItemsOutside(done, new[] { c.WhimKit.Items }, Array.Empty<int>(), catalog);
+            int? badKeystone = ks is not null && c.WhimKit.Keystone is not null && ks != c.WhimKit.Keystone ? ks : null;
+            rec.BuildCheck = new NuzlolBuildCheck { Ok = badItems.Count == 0 && badKeystone is null, BadItems = badItems, BadKeystone = badKeystone, Archetype = whim, Actual = label };
+            if (rec.BuildCheck.Ok)
+            {
+                Log(run, "build", $"Caprice respecté : {Short(c)} joué en {whim}, objets et runes", now, rec.No, c.Uid);
+                return;
+            }
+
+            var parts = new List<string>();
+            if (badItems.Count > 0)
+            {
+                parts.Add($"{badItems.Count} objet{(badItems.Count > 1 ? "s" : string.Empty)} hors build ({string.Join(", ", badItems.Select(id => catalog.Item(id)?.Name ?? id.ToString()))})");
+            }
+
+            if (badKeystone is not null)
+            {
+                parts.Add("rune majeure différente");
+            }
+
+            var what = string.Join(" et ", parts);
+            Log(run, "warning", $"Caprice non respecté ({whim}) : {what}{penaltyText}", now, rec.No, c.Uid);
+            toasts.Add(Toast("warn", "Caprice non respecté", $"{whim} imposé : {what}{penaltyText}", c.ChampionId));
         }
 
         // The second life of an evolved champion: back to what it was before evolving, at level 1.
@@ -2312,6 +2356,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             c.PerksUsed = new NuzlolPerksUsed();
             c.PendingRecord = null;
             c.Whim = null;
+            c.WhimKit = null;
             c.Level = 1;
             c.Affinity = c.Shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart;
             c.PreEvolution = null;
