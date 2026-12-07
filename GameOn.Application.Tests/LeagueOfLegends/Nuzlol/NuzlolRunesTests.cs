@@ -1,0 +1,138 @@
+// <copyright file="NuzlolRunesTests.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
+{
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.External.OpGg.Models;
+    using Xunit;
+
+    /// <summary>
+    /// The items are drawn, the archetype is read from them, and the runes follow the archetype. Changing the build at
+    /// level 5 keeps the archetype and the runes.
+    /// </summary>
+    public class NuzlolRunesTests
+    {
+        /// <summary>
+        /// A champion built both crit and AP at the same position: every draw carries a keystone of the archetype its
+        /// items read as.
+        /// </summary>
+        [Fact]
+        public void RunesFollowTheArchetypeOfTheItems()
+        {
+            var pool = NuzlolBuildPool.Build(new[] { HybridAdc() }, NuzlolTestData.Catalog);
+            var archetypes = new HashSet<string?>();
+
+            for (var number = 1; number <= 200; number++)
+            {
+                var kit = NuzlolBuildPool.Draw(pool, NuzlolBuildPool.Seed(new NuzlolRunState { PlayerId = 3, Number = number }, "145"), "opgg", NuzlolTestData.Catalog);
+                Assert.NotNull(kit);
+                var archetype = NuzlolArchetypes.ClassifyItems(kit!.Items, NuzlolTestData.Catalog);
+                archetypes.Add(archetype);
+                Assert.True(NuzlolArchetypes.KeystoneFits(archetype, kit.Keystone), $"{archetype} drawn with keystone {kit.Keystone}");
+                Assert.Equal(kit.Keystone, kit.Page!.Keystone);
+            }
+
+            Assert.Equal(new HashSet<string?> { "AP", "Critique" }, archetypes);
+        }
+
+        /// <summary>
+        /// Annie, AP everywhere: her AP builds take the keystones of every position she builds AP at, Aery from her
+        /// support games included, never a keystone of another archetype.
+        /// </summary>
+        [Fact]
+        public void AnnieApTakesTheApKeystonesOfEveryPosition()
+        {
+            var pool = NuzlolBuildPool.Build(NuzlolTestData.AnniePositions(), NuzlolTestData.Catalog);
+            var keystones = Enumerable.Range(1, 300)
+                .Select(n => NuzlolBuildPool.Draw(pool, NuzlolBuildPool.Seed(new NuzlolRunState { PlayerId = 7, Number = n }, NuzlolTestData.Annie), "opgg", NuzlolTestData.Catalog))
+                .OfType<NuzlolKit>()
+                .Where(k => k.Role == "Mid")
+                .Select(k => k.Keystone)
+                .ToHashSet();
+
+            Assert.Equal(new HashSet<int?> { 8112, 8214, 8128 }, keystones);
+        }
+
+        /// <summary>
+        /// An archetype the champion never builds still gets runes: those of its pages that suit it, else its own.
+        /// </summary>
+        [Fact]
+        public void UnknownArchetypeFallsBackOnTheChampionsPages()
+        {
+            var pool = NuzlolBuildPool.Build(NuzlolTestData.AnniePositions(), NuzlolTestData.Catalog);
+
+            var tank = NuzlolBuildPool.PageFor(pool, "Tank", NuzlolTestData.Catalog, "build:7:1:1");
+
+            Assert.NotNull(tank);
+            Assert.Contains(tank!.Keystone, new int?[] { 8112, 8214, 8128 });
+        }
+
+        /// <summary>
+        /// Level 5: the next game's items become the build, whatever they read as; the archetype and the runes stay.
+        /// </summary>
+        [Fact]
+        public void BuildChangeKeepsArchetypeAndRunes()
+        {
+            var page = new NuzlolRunePage { Keystone = 8112, Primary = 8100, Sub = 8200, Perks = new List<int> { 8112, 8126, 8140, 8105, 8226, 8233 }, Shards = new List<int> { 5008, 5008, 5001 } };
+            var annie = new NuzlolChampion
+            {
+                Uid = "c1",
+                ChampionId = "Annie",
+                Key = NuzlolTestData.Annie,
+                Name = "Annie",
+                Level = 5,
+                Build = "AP",
+                Kit = new NuzlolKit { Items = new List<int> { 3118, 4646, 4645, 3020, 3116, 3152 }, Keystone = 8112, Page = page, From = "opgg", Recorded = true },
+                PendingRecord = "build",
+            };
+            annie.PerksUsed.Build = true;
+            var run = new NuzlolRunState { Id = 1, PlayerId = 7, Number = 1, Status = "active", Champions = new List<NuzlolChampion> { annie }, Team = new List<string> { "c1" } };
+            var game = new NuzlolNormalizedGame
+            {
+                GameId = "EUW1_1",
+                MatchId = "EUW1_1",
+                EndedOn = DateTime.UtcNow,
+                Duration = 1800,
+                Me = new NuzlolNormalizedPlayer
+                {
+                    ChampionKey = NuzlolTestData.Annie,
+                    Win = true,
+                    Items = new List<int> { 3031, 3094, 3036, 3009 },
+                    Perks = new NuzlolRunePage { Keystone = 8008, Primary = 8000, Sub = 8100, Perks = new List<int> { 8008 } },
+                },
+            };
+
+            NuzlolEngine.ApplyGame(run, game, new NuzlolContext { Catalog = NuzlolTestData.Catalog, Now = DateTime.UtcNow });
+
+            Assert.Null(annie.PendingRecord);
+            Assert.Equal(new List<int> { 3031, 3094, 3036, 3009 }, annie.Kit.Items);
+            Assert.Equal("AP", annie.Build);
+            Assert.Equal(8112, annie.Kit.Keystone);
+            Assert.Same(page, annie.Kit.Page);
+        }
+
+        // Kai'Sa-like: an ADC built crit or AP, with the keystones of both.
+        private static OpggPositionBuilds HybridAdc() => new OpggPositionBuilds
+        {
+            Position = "ADC",
+            Games = 50000,
+            Cores = new List<OpggItemPick>
+            {
+                NuzlolTestData.Pick(0.30, 3031, 3094, 3036),
+                NuzlolTestData.Pick(0.20, 3118, 4646, 4645),
+            },
+            Boots = new List<OpggItemPick> { NuzlolTestData.Pick(0.9, 3009) },
+            LastItems = new List<OpggItemPick> { NuzlolTestData.Pick(0.3, 3089), NuzlolTestData.Pick(0.2, 3157) },
+            RunePages = new List<OpggRunePage>
+            {
+                NuzlolTestData.Page(8008, 8000, 0.40),
+                NuzlolTestData.Page(8005, 8000, 0.25),
+                NuzlolTestData.Page(8112, 8100, 0.20),
+                NuzlolTestData.Page(8229, 8200, 0.10),
+            },
+        };
+    }
+}
