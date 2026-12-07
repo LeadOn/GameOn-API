@@ -1,0 +1,70 @@
+// <copyright file="NuzlolRunDto.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System;
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// A run as the front reads it: the document plus what the rules derive from it.
+    /// </summary>
+    public class NuzlolRunDto
+    {
+        /// <summary>
+        /// Gets or sets the run document.
+        /// </summary>
+        public NuzlolRunState Run { get; set; } = new NuzlolRunState();
+
+        /// <summary>
+        /// Gets or sets the player.
+        /// </summary>
+        public NuzlolPlayerRefDto Player { get; set; } = new NuzlolPlayerRefDto();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the viewer owns the run and may act on it.
+        /// </summary>
+        public bool CanEdit { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the last game can be undone.
+        /// </summary>
+        public bool CanUndo { get; set; }
+
+        /// <summary>
+        /// Gets or sets the team size, extra slots included.
+        /// </summary>
+        public int TeamSize { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the team can be edited now.
+        /// </summary>
+        public bool CanEditTeam { get; set; }
+
+        /// <summary>
+        /// Gets or sets the report.
+        /// </summary>
+        public NuzlolRunSummaryDto Summary { get; set; } = new NuzlolRunSummaryDto();
+
+        /// <summary>
+        /// Gets or sets the rest and risk status of each living champion, by UID.
+        /// </summary>
+        public Dictionary<string, NuzlolChampionStatusDto> ChampionStatus { get; set; } = new Dictionary<string, NuzlolChampionStatusDto>();
+
+        /// <summary>
+        /// Gets or sets what the last synchronisation said, when it has something to say (waiting for LP...).
+        /// </summary>
+        public string? SyncMessage { get; set; }
+
+        /// <summary>
+        /// Gets or sets when the run last looked for new games.
+        /// </summary>
+        public DateTime? LastSyncOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the skins the run's player owns, by numeric champion key; empty until the local bridge has read them.
+        /// </summary>
+        public Dictionary<string, List<NuzlolSkinDto>> OwnedSkins { get; set; } = new Dictionary<string, List<NuzlolSkinDto>>();
+    }
+}

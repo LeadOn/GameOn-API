@@ -1,0 +1,434 @@
+// <copyright file="NuzlolRunService.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
+{
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
+    using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummoner;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.Common.Interfaces;
+    using GameOn.Domain;
+    using GameOn.External.DataDragon.Interfaces;
+    using MediatR;
+    using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Logging;
+
+    /// <summary>
+    /// Reads, changes and synchronises NuzLoL runs.
+    /// </summary>
+    public class NuzlolRunService : INuzlolRunService
+    {
+        /// <summary>
+        /// How long a ranked game waits for its LP before it is applied without them. League-v4 moves a few
+        /// minutes after the game, and the per-game LP is only attributed on the refresh after that.
+        /// </summary>
+        public static readonly TimeSpan LpWait = TimeSpan.FromMinutes(20);
+
+        /// <summary>
+        /// A refresh asked by the run is skipped when the account was refreshed this recently.
+        /// </summary>
+        public static readonly TimeSpan RefreshCooldown = TimeSpan.FromSeconds(90);
+
+        // A game imported while its timeline or one of its participants is still missing waits this long for the
+        // rest before being applied as it is.
+        private static readonly TimeSpan IncompleteWait = TimeSpan.FromMinutes(45);
+
+        private readonly IApplicationDbContext context;
+        private readonly IDataDragonService dataDragon;
+        private readonly INuzlolBaseKitProvider baseKits;
+        private readonly INuzlolRunLock runLock;
+        private readonly ISender mediator;
+        private readonly ILogger<NuzlolRunService> logger;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="NuzlolRunService"/> class.
+        /// </summary>
+        /// <param name="context">Database context.</param>
+        /// <param name="dataDragon">Data Dragon client.</param>
+        /// <param name="baseKits">Base builds.</param>
+        /// <param name="runLock">Run locks.</param>
+        /// <param name="mediator">Mediator.</param>
+        /// <param name="logger">Logger.</param>
+        public NuzlolRunService(IApplicationDbContext context, IDataDragonService dataDragon, INuzlolBaseKitProvider baseKits, INuzlolRunLock runLock, ISender mediator, ILogger<NuzlolRunService> logger)
+        {
+            this.context = context;
+            this.dataDragon = dataDragon;
+            this.baseKits = baseKits;
+            this.runLock = runLock;
+            this.mediator = mediator;
+            this.logger = logger;
+        }
+
+        /// <inheritdoc/>
+        public async Task<NuzlolContext> CreateContext(int playerId, string? puuid, CancellationToken cancellationToken)
+        {
+            var catalog = await this.dataDragon.GetCatalog(cancellationToken);
+            var profile = await this.context.NuzlolProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.PlayerId == playerId, cancellationToken);
+            var owned = NuzlolJson.ReadOrDefault<Dictionary<string, List<int>>>(profile?.OwnedSkins);
+
+            // Skins read while the League client was signed in on another account are not this run's.
+            if (owned is not null && puuid is not null && profile?.OwnedSkinsPuuid is not null && profile.OwnedSkinsPuuid != puuid)
+            {
+                owned = null;
+            }
+
+            return new NuzlolContext { Catalog = catalog, OwnedSkins = owned, Rng = new Random(), Now = DateTime.UtcNow };
+        }
+
+        /// <inheritdoc/>
+        public async Task<NuzlolRank?> CurrentRank(int playerId, string mode, CancellationToken cancellationToken)
+        {
+            var queueType = NuzlolRuleBook.RankedQueueType(mode);
+            if (queueType is null)
+            {
+                return null;
+            }
+
+            var snapshot = await this.LatestSnapshot(playerId, queueType, cancellationToken);
+            return snapshot is null ? null : ToRank(snapshot);
+        }
+
+        /// <inheritdoc/>
+        public async Task<NuzlolActionResultDto> Act(int runId, int playerId, bool keepUndo, Func<NuzlolRunState, NuzlolContext, NuzlolOutcome> action, CancellationToken cancellationToken)
+        {
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.LoadOwned(runId, playerId, cancellationToken);
+                var run = Read(entity);
+                var ctx = await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken);
+
+                var outcome = action(run, ctx);
+                await this.baseKits.Fill(run, ctx, cancellationToken);
+
+                if (!keepUndo)
+                {
+                    entity.UndoState = null;
+                }
+
+                NuzlolRunViews.WriteColumns(entity, run, ctx.Now);
+                await this.context.SaveChangesAsync(cancellationToken);
+
+                return new NuzlolActionResultDto { Run = NuzlolRunViews.Dto(entity, run, entity.Player, playerId, ctx.Now, ctx), Toasts = outcome.Toasts };
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task<NuzlolActionResultDto> Undo(int runId, int playerId, CancellationToken cancellationToken)
+        {
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.LoadOwned(runId, playerId, cancellationToken);
+                if (entity.UndoState is null)
+                {
+                    throw new NuzlolEngineException("Rien à annuler : seule la dernière game peut l’être, juste après avoir été comptée.", 409);
+                }
+
+                var current = Read(entity);
+                var restored = NuzlolJson.ReadRun(entity.UndoState);
+                restored.Id = entity.Id;
+                var now = DateTime.UtcNow;
+                var outcome = NuzlolEngine.AfterUndo(restored, current.Games.LastOrDefault()?.GameId, now);
+
+                entity.UndoState = null;
+                NuzlolRunViews.WriteColumns(entity, restored, now);
+                await this.context.SaveChangesAsync(cancellationToken);
+
+                return new NuzlolActionResultDto { Run = NuzlolRunViews.Dto(entity, restored, entity.Player, playerId, now), Toasts = outcome.Toasts };
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task<NuzlolActionResultDto> Sync(int runId, int? viewerId, bool refresh, CancellationToken cancellationToken)
+        {
+            var head = await this.context.NuzlolRuns
+                .AsNoTracking()
+                .Where(x => x.Id == runId)
+                .Select(x => new { x.Status, x.PlayerId, x.Player.RiotGamesPUUID, x.Player.LolRefreshedOn })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new NuzlolEngineException("Run introuvable.", 404);
+
+            // Riot is asked outside the run's lock: an import takes seconds and the page must stay usable meanwhile.
+            if (refresh
+                && head.Status is "active" or "paused"
+                && !string.IsNullOrEmpty(head.RiotGamesPUUID)
+                && (head.LolRefreshedOn is null || DateTime.UtcNow - head.LolRefreshedOn > RefreshCooldown))
+            {
+                await this.Refresh(head.PlayerId, cancellationToken);
+            }
+
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.Load(runId, cancellationToken);
+                var run = Read(entity);
+                var toasts = new List<NuzlolToast>();
+                var now = DateTime.UtcNow;
+                NuzlolContext? ctx = null;
+
+                if (run.Status is "active" or "paused")
+                {
+                    var player = entity.Player;
+                    run.Account ??= new NuzlolAccount();
+                    if (string.IsNullOrEmpty(run.Account.Puuid) && !string.IsNullOrEmpty(player.RiotGamesPUUID))
+                    {
+                        run.Account.Puuid = player.RiotGamesPUUID;
+                        run.Account.RiotId = NuzlolRunViews.PlayerRef(player).RiotId;
+                    }
+
+                    ctx = await this.CreateContext(entity.PlayerId, run.Account.Puuid, cancellationToken);
+                    await this.AdoptRank(run, entity.PlayerId, now, cancellationToken);
+
+                    var (message, undo) = await this.ApplyNewGames(run, ctx, toasts, cancellationToken);
+                    await this.baseKits.Fill(run, ctx, cancellationToken);
+
+                    if (undo is not null)
+                    {
+                        entity.UndoState = undo;
+                    }
+
+                    entity.SyncMessage = message;
+                    NuzlolRunViews.WriteColumns(entity, run, now);
+                }
+
+                entity.LastSyncOn = now;
+                await this.context.SaveChangesAsync(cancellationToken);
+
+                return new NuzlolActionResultDto { Run = NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), Toasts = toasts };
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task<NuzlolRunDto> View(int runId, int? viewerId, CancellationToken cancellationToken)
+        {
+            var entity = await this.context.NuzlolRuns
+                .AsNoTracking()
+                .Include(x => x.Player)
+                .FirstOrDefaultAsync(x => x.Id == runId, cancellationToken)
+                ?? throw new NuzlolEngineException("Run introuvable.", 404);
+
+            var run = Read(entity);
+            var ctx = run.Status is "starter" or "active" or "paused" ? await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken) : null;
+            return NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, DateTime.UtcNow, ctx);
+        }
+
+        /// <inheritdoc/>
+        public async Task RememberLiveSkins(int runId, string gameId, Dictionary<string, int> skins, CancellationToken cancellationToken)
+        {
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.context.NuzlolRuns.FirstOrDefaultAsync(x => x.Id == runId, cancellationToken);
+                if (entity is null)
+                {
+                    return;
+                }
+
+                var run = Read(entity);
+                var seen = run.LiveSkins;
+                if (seen is not null && seen.GameId == gameId && seen.Skins.Count == skins.Count && skins.All(x => seen.Skins.TryGetValue(x.Key, out var n) && n == x.Value))
+                {
+                    return;
+                }
+
+                // Only the document changes: the columns, the undo point and the sync time stay as they are.
+                run.LiveSkins = new NuzlolLiveSkins { GameId = gameId, Skins = skins };
+                entity.State = NuzlolJson.Write(run);
+                await this.context.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        private static NuzlolRunState Read(NuzlolRun entity)
+        {
+            var run = NuzlolJson.ReadRun(entity.State);
+            run.Id = entity.Id;
+            run.PlayerId = entity.PlayerId;
+            return run;
+        }
+
+        private static NuzlolRank ToRank(LeagueOfLegendsRankHistory snapshot)
+            => new NuzlolRank { Tier = snapshot.Tier, Division = snapshot.Rank, Lp = snapshot.LeaguePoints };
+
+        private async Task<NuzlolRun> Load(int runId, CancellationToken cancellationToken)
+            => await this.context.NuzlolRuns.Include(x => x.Player).FirstOrDefaultAsync(x => x.Id == runId, cancellationToken)
+               ?? throw new NuzlolEngineException("Run introuvable.", 404);
+
+        private async Task<NuzlolRun> LoadOwned(int runId, int playerId, CancellationToken cancellationToken)
+        {
+            var entity = await this.Load(runId, cancellationToken);
+            if (entity.PlayerId != playerId)
+            {
+                throw new NuzlolEngineException("Cette run n’est pas la tienne : tu peux la regarder, pas la jouer.", 403);
+            }
+
+            return entity;
+        }
+
+        private async Task<LeagueOfLegendsRankHistory?> LatestSnapshot(int playerId, string queueType, CancellationToken cancellationToken)
+            => await this.context.LeagueOfLegendsRankHistory
+                .AsNoTracking()
+                .Where(x => x.PlayerId == playerId && x.QueueType == queueType)
+                .OrderByDescending(x => x.CreatedOn)
+                .FirstOrDefaultAsync(cancellationToken);
+
+        private async Task Refresh(int playerId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await this.mediator.Send(new UpdatePlayerSummonerCommand { Player = new Player { Id = playerId } }, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Riot being down must not stop the games already imported from counting.
+                this.logger.LogWarning(ex, "NuzLoL: refreshing player {PlayerId} from Riot failed, syncing from what is stored.", playerId);
+            }
+        }
+
+        private async Task AdoptRank(NuzlolRunState run, int playerId, DateTime now, CancellationToken cancellationToken)
+        {
+            if (run.Mode == "normal")
+            {
+                // A normal run's simulated MMR starts from the player's real Solo/Duo elo when there is one.
+                if (!run.MmrSeeded)
+                {
+                    var solo = await this.CurrentRank(playerId, "solo", cancellationToken);
+                    var abs = NuzlolRanks.AbsLp(solo);
+                    if (abs is not null)
+                    {
+                        NuzlolEngine.SeedMmr(run, abs.Value);
+                    }
+                }
+
+                return;
+            }
+
+            if (run.Rank is null && run.Games.Count == 0)
+            {
+                var rank = await this.CurrentRank(playerId, run.Mode, cancellationToken);
+                if (rank is not null)
+                {
+                    NuzlolEngine.SetRank(run, rank, now);
+                }
+            }
+        }
+
+        private async Task<(string? Message, string? Undo)> ApplyNewGames(NuzlolRunState run, NuzlolContext ctx, List<NuzlolToast> toasts, CancellationToken cancellationToken)
+        {
+            var puuid = run.Account?.Puuid;
+            if (string.IsNullOrEmpty(puuid))
+            {
+                return ("Aucun compte Riot lié : renseigne ton Riot ID dans Paramètres.", null);
+            }
+
+            if (run.StartedOn is null)
+            {
+                return (null, null);
+            }
+
+            var since = run.StartedOn.Value;
+            var seen = run.Processed.Concat(run.Ignored).ToHashSet();
+            var candidates = (await this.context.LeagueOfLegendsGameParticipants
+                    .AsNoTracking()
+                    .Where(p => p.Puuid == puuid && p.Game.GameEnd >= since)
+                    .Select(p => new { p.MatchId, p.Game.GameId, p.Game.QueueId, p.Game.GameEnd })
+                    .ToListAsync(cancellationToken))
+                .Select(x => new { x.MatchId, x.QueueId, x.GameEnd, Id = NuzlolGameNormalizer.GameIdOf(new LoLGame { MatchId = x.MatchId, GameId = x.GameId }) })
+                .Where(x => !seen.Contains(x.Id))
+                .OrderBy(x => x.GameEnd)
+                .ToList();
+
+            var rankedQueue = NuzlolRuleBook.RankedQueue(run.Mode);
+            var queueType = NuzlolRuleBook.RankedQueueType(run.Mode);
+            var lastRanked = candidates.LastOrDefault(x => rankedQueue is not null && x.QueueId == rankedQueue)?.MatchId;
+            string? undo = null;
+
+            foreach (var candidate in candidates)
+            {
+                if (run.Status is not "active" and not "paused")
+                {
+                    break;
+                }
+
+                if (candidate.QueueId is null || (run.Rules.Queues.Count > 0 && !run.Rules.Queues.Contains(candidate.QueueId.Value)))
+                {
+                    // Summoner's Rift games of another queue are flagged once; ARAM, Arena and the rest never concern the run.
+                    if (candidate.QueueId is not null && NuzlolRuleBook.QueueFr.ContainsKey(candidate.QueueId.Value))
+                    {
+                        toasts.AddRange(NuzlolEngine.IgnoreGame(run, candidate.Id, candidate.QueueId, ctx.Now).Toasts);
+                    }
+
+                    continue;
+                }
+
+                var game = await this.context.LeagueOfLegendsGames
+                    .AsNoTracking()
+                    .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.Stats)
+                    .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.RankChange)
+                    .Include(g => g.LeagueOfLegendsGameTeams)
+                    .FirstOrDefaultAsync(g => g.MatchId == candidate.MatchId, cancellationToken);
+                if (game is null)
+                {
+                    continue;
+                }
+
+                var kills = await this.context.LeagueOfLegendsGameTimelineEvents
+                    .AsNoTracking()
+                    .Include(e => e.LoLGameTimelineEventAssists)
+                    .Where(e => e.MatchId == candidate.MatchId && e.EventType == "CHAMPION_KILL")
+                    .ToListAsync(cancellationToken);
+
+                var age = ctx.Now - game.GameEnd;
+                var me = game.LeagueOfLegendsGameParticipants.FirstOrDefault(p => p.Puuid == puuid);
+                if (me is null)
+                {
+                    continue;
+                }
+
+                // The kills on each enemy decide the drops: a game is not applied while half of it is still on its way.
+                var incomplete = game.LeagueOfLegendsGameParticipants.Count < 10 || (kills.Count == 0 && me.Kills > 0);
+                if (incomplete && age < IncompleteWait)
+                {
+                    return ("Game détectée : import en cours…", undo);
+                }
+
+                var normalized = NuzlolGameNormalizer.Normalize(game, puuid, kills);
+                if (normalized is null)
+                {
+                    continue;
+                }
+
+                if (rankedQueue is not null && game.QueueId == rankedQueue && !normalized.Remake && queueType is not null)
+                {
+                    if (me.RankChange is not null)
+                    {
+                        normalized.LpDelta = me.RankChange.LeaguePointsChange;
+                        normalized.RankAfter = new NuzlolRank { Tier = me.RankChange.TierAfter, Division = me.RankChange.RankAfter, Lp = me.RankChange.LeaguePointsAfter };
+                    }
+                    else if (age < LpWait)
+                    {
+                        // The games after this one wait too: applying them first would shuffle the run's history.
+                        return ("Game détectée : attente de la mise à jour des LP…", undo);
+                    }
+                    else if (candidate.MatchId == lastRanked)
+                    {
+                        // LP never pinned to the game: the last game takes the rank read after it, the engine
+                        // works out the difference.
+                        var snapshot = await this.LatestSnapshot(run.PlayerId, queueType, cancellationToken);
+                        if (snapshot is not null && snapshot.CreatedOn >= game.GameEnd)
+                        {
+                            normalized.RankAfter = ToRank(snapshot);
+                        }
+                    }
+                }
+
+                var before = NuzlolJson.Write(run);
+                var outcome = NuzlolEngine.ApplyGame(run, normalized, ctx);
+                toasts.AddRange(outcome.Toasts);
+                if (outcome.Game is not null)
+                {
+                    undo = before;
+                }
+            }
+
+            return (null, undo);
+        }
+    }
+}

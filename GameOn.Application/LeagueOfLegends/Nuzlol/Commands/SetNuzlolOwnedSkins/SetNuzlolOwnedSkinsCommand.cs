@@ -1,0 +1,27 @@
+// <copyright file="SetNuzlolOwnedSkinsCommand.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SetNuzlolOwnedSkins
+{
+    using GameOn.Common.DTOs;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using MediatR;
+
+    /// <summary>
+    /// Stores the skins the signed-in player owns, as the local bridge read them from the League client, and
+    /// draws the skins of the champions that were waiting for them.
+    /// </summary>
+    public class SetNuzlolOwnedSkinsCommand : IRequest<NuzlolMeDto>
+    {
+        /// <summary>
+        /// Gets or sets the signed-in user.
+        /// </summary>
+        public ConnectedPlayerDto ConnectedPlayer { get; set; } = new ConnectedPlayerDto();
+
+        /// <summary>
+        /// Gets or sets the skins.
+        /// </summary>
+        public NuzlolOwnedSkinsRequest Request { get; set; } = new NuzlolOwnedSkinsRequest();
+    }
+}

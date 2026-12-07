@@ -1,0 +1,174 @@
+// <copyright file="NuzlolRules.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// The rules of a run. Every value has a default (the "V2" rules) and can be tuned per run.
+    /// </summary>
+    public class NuzlolRules
+    {
+        /// <summary>
+        /// Gets or sets how many first games open a round on wins rather than on LP.
+        /// </summary>
+        public int PlacementGames { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets how many wins open a round during the placement games.
+        /// </summary>
+        public int RoundEveryWins { get; set; } = 1;
+
+        /// <summary>
+        /// Gets or sets how many LP won open a round after the placement games (losses take nothing back).
+        /// </summary>
+        public int RoundEveryLP { get; set; } = 70;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the first game is already a capture game.
+        /// </summary>
+        public bool FirstGameIsCapture { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets what a lost capture game does: lost (the round is gone) or retry (next game).
+        /// </summary>
+        public string CaptureLoss { get; set; } = "lost";
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, that a kill drops the champion killed.
+        /// </summary>
+        public double KillDropChance { get; set; } = 2;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether kill drops are kept on a lost game.
+        /// </summary>
+        public bool DropOnDefeat { get; set; }
+
+        /// <summary>
+        /// Gets or sets the shiny odds: one new champion in N (0 for never). Same odds everywhere.
+        /// </summary>
+        public int ShinyOdds { get; set; } = 400;
+
+        /// <summary>
+        /// Gets or sets the team size.
+        /// </summary>
+        public int TeamSize { get; set; } = 6;
+
+        /// <summary>
+        /// Gets or sets how many valid games, won or lost, earn a team change.
+        /// </summary>
+        public int TeamChangeEvery { get; set; } = 10;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a defeat kills the champion played.
+        /// </summary>
+        public bool DefeatKills { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the maximum level (one win, one level).
+        /// </summary>
+        public int MaxLevel { get; set; } = 10;
+
+        /// <summary>
+        /// Gets or sets the affinity at which a champion rests for one game.
+        /// </summary>
+        public int ObedienceLimit { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets the affinity of a new champion.
+        /// </summary>
+        public int AffinityStart { get; set; } = 1;
+
+        /// <summary>
+        /// Gets or sets the affinity of a new shiny champion.
+        /// </summary>
+        public int AffinityShiny { get; set; } = 3;
+
+        /// <summary>
+        /// Gets or sets after how many games at 0 affinity a champion is sad (0 for never).
+        /// </summary>
+        public int NeglectAfter { get; set; } = 4;
+
+        /// <summary>
+        /// Gets or sets after how many games at 0 affinity a champion may leave (0 for never).
+        /// </summary>
+        public int LeaveAfter { get; set; } = 8;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, that a neglected champion leaves on each game.
+        /// </summary>
+        public int LeaveChance { get; set; } = 15;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the imposed build is checked at the end of each game.
+        /// </summary>
+        public bool CheckBuild { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the penalty for a build not respected: none or noReward.
+        /// </summary>
+        public string BuildPenalty { get; set; } = "noReward";
+
+        /// <summary>
+        /// Gets or sets a value indicating whether win streaks earn bonuses.
+        /// </summary>
+        public bool StreakBonus { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets how many eggs can incubate at once.
+        /// </summary>
+        public int MaxEggs { get; set; } = 3;
+
+        /// <summary>
+        /// Gets or sets the queues the run counts (set from the mode).
+        /// </summary>
+        public List<int> Queues { get; set; } = new List<int> { 420 };
+
+        /// <summary>
+        /// Gets or sets how normal games earn virtual points: mmr (simulated MMR) or flat (+15/-15).
+        /// </summary>
+        public string NormalPoints { get; set; } = "mmr";
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the shop is open.
+        /// </summary>
+        public bool ShopEnabled { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the gold earned on a win.
+        /// </summary>
+        public int WinGold { get; set; } = 100;
+
+        /// <summary>
+        /// Gets or sets the gold earned on a loss.
+        /// </summary>
+        public int LossGold { get; set; } = 25;
+
+        /// <summary>
+        /// Gets or sets the gold earned per kill.
+        /// </summary>
+        public int KillGold { get; set; } = 10;
+
+        /// <summary>
+        /// Gets or sets the shop prices, by shop item ID.
+        /// </summary>
+        public Dictionary<string, int> Prices { get; set; } = new Dictionary<string, int>();
+
+        /// <summary>
+        /// Gets or sets how many valid games an egg's parents wait before parenting another one.
+        /// </summary>
+        public int EggCooldown { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets the gold earned on top for the game's MVP.
+        /// </summary>
+        public int MvpGold { get; set; } = 50;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, that a game which is not a capture game gives double experience; every other one carries an objective.
+        /// </summary>
+        public int DoubleXpChance { get; set; } = 8;
+    }
+}

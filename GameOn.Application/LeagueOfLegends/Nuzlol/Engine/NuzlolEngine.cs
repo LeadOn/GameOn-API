@@ -1,0 +1,2459 @@
+// <copyright file="NuzlolEngine.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Linq;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.External.DataDragon.Models;
+
+    /// <summary>
+    /// The NuzLoL rule engine. Pure functions that rewrite the run they are handed: no I/O here, the caller
+    /// loads the run, calls one of these, then saves. A port of the NuzLoL desktop app's engine.js.
+    /// </summary>
+    public static class NuzlolEngine
+    {
+        private const string BaseSkinName = "Skin de base";
+
+        // ───────────────────────── Helpers ─────────────────────────
+
+        /// <summary>
+        /// A champion's display name: its nickname with the champion between brackets, or the champion.
+        /// </summary>
+        /// <param name="c">Champion.</param>
+        /// <returns>The display name.</returns>
+        public static string Display(NuzlolChampion c) => string.IsNullOrEmpty(c.Nickname) ? c.Name : $"{c.Nickname} ({c.Name})";
+
+        /// <summary>
+        /// Finds a run champion by UID.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <returns>The champion, or null.</returns>
+        public static NuzlolChampion? GetChamp(NuzlolRunState run, string? uid) => run.Champions.FirstOrDefault(c => c.Uid == uid);
+
+        /// <summary>
+        /// The team's champions, in team order.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>The champions.</returns>
+        public static List<NuzlolChampion> TeamChamps(NuzlolRunState run) => run.Team.Select(u => GetChamp(run, u)).OfType<NuzlolChampion>().ToList();
+
+        /// <summary>
+        /// The PC's champions.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>The champions.</returns>
+        public static List<NuzlolChampion> PcChamps(NuzlolRunState run) => run.Pc.Select(u => GetChamp(run, u)).OfType<NuzlolChampion>().ToList();
+
+        /// <summary>
+        /// The team size, extra slots bought included.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>The size.</returns>
+        public static int TeamSize(NuzlolRunState run) => run.Rules.TeamSize + run.SlotsBought;
+
+        /// <summary>
+        /// Whether the team can be edited now: a champion on the PC, and a free slot or a team change available.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>True when it can.</returns>
+        public static bool CanEditTeam(NuzlolRunState run)
+            => run.Status is "active" or "paused"
+               && PcChamps(run).Any(c => c.Status == "alive")
+               && (TeamChamps(run).Count < TeamSize(run) || run.TeamChanges > 0);
+
+        // ───────────────────────── Run creation ─────────────────────────
+
+        /// <summary>
+        /// Creates a run and draws its three starters.
+        /// </summary>
+        /// <param name="ctx">Engine context.</param>
+        /// <param name="playerId">GameOn! player.</param>
+        /// <param name="number">Run number.</param>
+        /// <param name="mode">solo, flex or normal.</param>
+        /// <param name="rules">Rules.</param>
+        /// <param name="account">Riot account followed.</param>
+        /// <param name="rank">Current rank in the mode's queue, when known.</param>
+        /// <param name="mmrSeed">Absolute LP the simulated MMR of a normal run starts at, when known.</param>
+        /// <returns>The new run.</returns>
+        public static NuzlolRunState CreateRun(NuzlolContext ctx, int playerId, int number, string mode, NuzlolRules? rules, NuzlolAccount? account, NuzlolRank? rank, int? mmrSeed)
+        {
+            var m = NuzlolRuleBook.NormMode(mode);
+            if (m == "normal")
+            {
+                // Normal games have no rank: virtual points start from zero.
+                rank = new NuzlolRank { Tier = "IRON", Division = "IV", Lp = 0 };
+            }
+
+            var merged = NuzlolRuleBook.Sanitize(rules, m);
+            var abs = NuzlolRanks.AbsLp(rank);
+
+            return new NuzlolRunState
+            {
+                PlayerId = playerId,
+                Number = number,
+                Mode = m,
+                Status = "starter",
+                CreatedOn = ctx.Now,
+                Account = account,
+                Rules = merged,
+                StarterOptions = DrawStarters(ctx, 3, merged),
+                Rank = rank,
+                PeakAbs = abs,
+                StartAbs = abs,
+                Mmr = m == "normal" ? Math.Max(0, mmrSeed ?? 0) : null,
+                MmrSeeded = m == "normal" && mmrSeed is not null,
+            };
+        }
+
+        /// <summary>
+        /// Draws a skin for a new champion: the base skin or one the player owns. Until the owned skins are
+        /// known, the base skin is kept as pending and drawn as soon as they are.
+        /// </summary>
+        /// <param name="owned">Owned skins, null when unknown.</param>
+        /// <param name="meta">Champion.</param>
+        /// <param name="rng">Random source in [0, 1).</param>
+        /// <returns>Skin number, name and whether it is still pending.</returns>
+        public static (int Num, string Name, bool Pending) RollSkin(Dictionary<string, List<int>>? owned, DataDragonChampion? meta, Func<double> rng)
+        {
+            if (owned is null)
+            {
+                return (0, BaseSkinName, true);
+            }
+
+            var mine = meta is not null && owned.TryGetValue(meta.Key, out var nums) ? nums : new List<int>();
+            var pool = new List<(int Num, string Name)> { (0, BaseSkinName) };
+            pool.AddRange((meta?.Skins ?? new List<DataDragonSkin>()).Where(s => s.Num > 0 && mine.Contains(s.Num)).Select(s => (s.Num, s.Name)));
+            var pick = pool[Math.Min(pool.Count - 1, (int)Math.Floor(rng() * pool.Count))];
+            return (pick.Num, pick.Name, false);
+        }
+
+        /// <summary>
+        /// Owned skins finally known: only the champions still pending draw theirs, the others keep their skin.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="ctx">Engine context, owned skins set.</param>
+        /// <returns>How many skins were drawn.</returns>
+        public static int ApplyOwnedSkins(NuzlolRunState run, NuzlolContext ctx)
+        {
+            var changed = 0;
+            double Rng() => ctx.Rng.NextDouble();
+
+            foreach (var c in run.Champions.Where(c => c.Status == "alive" && c.SkinPending))
+            {
+                (c.SkinNum, c.SkinName, c.SkinPending) = RollSkin(ctx.OwnedSkins, ctx.Catalog.ChampionByKey(c.Key), Rng);
+                changed++;
+            }
+
+            foreach (var o in run.StarterOptions.Where(o => o.SkinPending))
+            {
+                (o.SkinNum, o.SkinName, o.SkinPending) = RollSkin(ctx.OwnedSkins, ctx.Catalog.ChampionByKey(o.Key), Rng);
+                changed++;
+            }
+
+            foreach (var w in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Result.SkinPending && w.Winner is not null))
+            {
+                var r = w.Result!;
+                (r.SkinNum, r.SkinName, r.SkinPending) = RollSkin(ctx.OwnedSkins, ctx.Catalog.ChampionByKey(w.Candidates[w.Winner!.Value].Key), Rng);
+                changed++;
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Picks one of the three starters.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="index">Starter index.</param>
+        /// <param name="nickname">Nickname given.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome ChooseStarter(NuzlolRunState run, int index, string? nickname, DateTime now)
+        {
+            if (run.Status != "starter")
+            {
+                Fail("Le starter a déjà été choisi.");
+            }
+
+            if (index < 0 || index >= run.StarterOptions.Count)
+            {
+                Fail("Starter introuvable.");
+            }
+
+            var opt = run.StarterOptions[index];
+            var ch = MakeChampion(run, opt, "starter", nickname, now, 0);
+            run.Team.Add(ch.Uid);
+            run.Status = "active";
+            run.StartedOn = now;
+            run.StarterOptions = new List<NuzlolStarterOption>();
+
+            var outcome = new NuzlolOutcome();
+            Log(run, "run_start", "L’aventure commence", now);
+            Log(run, "starter", $"{Display(ch)} rejoint l’équipe en starter{(ch.Shiny ? " ✦ SHINY" : string.Empty)}", now, champ: ch.Uid);
+            if (run.Rank is not null)
+            {
+                GrantBadges(run, run.Rank, now, true, null, null);
+            }
+
+            if (run.Rules.FirstGameIsCapture)
+            {
+                OpenRound(run, null, outcome.Toasts, now, "Premier round : la 1re game est une game de capture");
+            }
+
+            PlanNextEvent(run);
+            return outcome;
+        }
+
+        /// <summary>
+        /// Rank known after the run was created (no game yet): the run adopts it.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="rank">Rank.</param>
+        /// <param name="now">Current time.</param>
+        public static void SetRank(NuzlolRunState run, NuzlolRank rank, DateTime now)
+        {
+            var tier = NuzlolRanks.NormTier(rank.Tier);
+            if (tier is null || run.Mode == "normal")
+            {
+                return;
+            }
+
+            run.Rank = new NuzlolRank { Tier = tier, Division = rank.Division, Lp = rank.Lp };
+            var a = NuzlolRanks.AbsLp(run.Rank);
+            run.PeakAbs = Math.Max(run.PeakAbs ?? a ?? 0, a ?? 0);
+            if (run.Games.Count == 0)
+            {
+                run.StartAbs = a;
+            }
+
+            if (run.Status != "starter")
+            {
+                GrantBadges(run, run.Rank, now, run.Games.Count == 0, null, null);
+            }
+        }
+
+        /// <summary>
+        /// Seeds the simulated MMR of a normal run from a real rank, as long as no game was played.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="seed">Absolute LP.</param>
+        /// <returns>True when the MMR moved.</returns>
+        public static bool SeedMmr(NuzlolRunState run, int seed)
+        {
+            if (run.Mode != "normal" || run.MmrSeeded || run.Games.Count > 0 || run.Status is "over" or "abandoned")
+            {
+                return false;
+            }
+
+            run.Mmr = seed;
+            run.MmrSeeded = true;
+            return true;
+        }
+
+        // ───────────────────────── Applying a game ─────────────────────────
+
+        /// <summary>
+        /// Applies a finished game to the run.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="g">Normalised game.</param>
+        /// <param name="ctx">Engine context.</param>
+        /// <returns>The outcome: skipped, or the game recorded.</returns>
+        public static NuzlolOutcome ApplyGame(NuzlolRunState run, NuzlolNormalizedGame g, NuzlolContext ctx)
+        {
+            var now = ctx.Now;
+            var gid = g.GameId;
+            var outcome = new NuzlolOutcome();
+            if (run.Processed.Contains(gid) || run.Ignored.Contains(gid))
+            {
+                outcome.Skipped = "déjà traitée";
+                return outcome;
+            }
+
+            if (run.Status is not "active" and not "paused")
+            {
+                outcome.Skipped = "run inactive";
+                return outcome;
+            }
+
+            if (g.QueueId is not null && run.Rules.Queues.Count > 0 && !run.Rules.Queues.Contains(g.QueueId.Value))
+            {
+                outcome.Skipped = "file ignorée";
+                return outcome;
+            }
+
+            if (run.StartedOn is not null && g.EndedOn < run.StartedOn)
+            {
+                outcome.Skipped = "avant la run";
+                return outcome;
+            }
+
+            if (g.Remake)
+            {
+                // A remake is neither a win nor a loss: the game does not exist for the run.
+                run.Ignored.Add(gid);
+                var capture = run.Rounds.Pending > 0;
+                var minutes = (int)Math.Round(g.Duration / 60.0);
+                Log(run, capture ? "capture_postponed" : "info", $"Remake ignoré ({minutes} min) : ni victoire ni défaite{(capture ? ". La game de capture est reportée à la prochaine game" : string.Empty)}", now);
+                outcome.Toasts.Add(Toast(capture ? "capture" : "info", "Remake", capture ? "Game ignorée. La game de capture est reportée à la prochaine game" : "Game ignorée : ni victoire ni défaite"));
+                outcome.Skipped = "remake";
+                outcome.Remake = true;
+                return outcome;
+            }
+
+            var catalog = ctx.Catalog;
+            var hasItems = catalog.Items.Count > 0;
+            var meMeta = catalog.ChampionByKey(g.Me.ChampionKey);
+            var no = run.Games.Count + 1;
+
+            var enemies = g.Enemies.Select(e =>
+            {
+                var m = catalog.ChampionByKey(e.ChampionKey);
+                return new NuzlolEnemy
+                {
+                    Key = e.ChampionKey,
+                    Id = m?.Id,
+                    Name = m?.Name ?? "?",
+                    KillsByMe = e.KillsByMe,
+                    AssistsByMe = e.AssistsByMe,
+                    KilledMe = e.KilledMe,
+                    Items = e.Items.ToList(),
+                    Perks = e.Perks,
+                    Build = NuzlolArchetypes.ClassifyItems(e.Items, catalog) ?? (m is not null ? NuzlolArchetypes.ChampionBuild(m, () => 0) : null),
+                    Position = string.IsNullOrEmpty(e.Position) ? null : e.Position,
+                };
+            }).ToList();
+
+            var rec = new NuzlolGameRecord
+            {
+                No = no,
+                GameId = gid,
+                MatchId = g.MatchId,
+                EndedOn = g.EndedOn,
+                Duration = g.Duration,
+                QueueId = g.QueueId,
+                ChampionKey = g.Me.ChampionKey,
+                ChampionId = meMeta?.Id,
+                ChampionName = meMeta?.Name ?? "?",
+                Win = g.Me.Win,
+                Kills = g.Me.Kills,
+                Deaths = g.Me.Deaths,
+                Assists = g.Me.Assists,
+                Cs = g.Me.Cs,
+                Damage = g.Me.Damage,
+                Vision = g.Me.Vision,
+                Items = g.Me.Items.ToList(),
+                Perks = g.Me.Perks,
+                Position = string.IsNullOrEmpty(g.Me.Position) ? null : g.Me.Position,
+                Enemies = enemies,
+                LpDelta = g.LpDelta,
+                Mvp = g.Mvp,
+            };
+
+            var opp = rec.Position is not null ? enemies.FirstOrDefault(e => e.Position == rec.Position) : null;
+            rec.Opponent = opp is not null ? new NuzlolChampionRef { Key = opp.Key, Id = opp.Id, Name = opp.Name } : null;
+            var killer = enemies.OrderByDescending(e => e.KilledMe).FirstOrDefault();
+            rec.Killer = killer is not null && killer.KilledMe > 0 ? new NuzlolChampionRef { Key = killer.Key, Id = killer.Id, Name = killer.Name } : rec.Opponent;
+            rec.Opponent ??= rec.Killer;
+
+            run.Processed.Add(gid);
+            run.Games.Add(rec);
+
+            // The rank is always followed, even through a game that does not count.
+            ApplyRank(run, g, rec, now, outcome.Toasts);
+
+            // Does the game count? Off the team (banned, taken, on the PC) or the run paused: no.
+            NuzlolChampion? played = null;
+            if (run.Status == "paused")
+            {
+                rec.Valid = false;
+                rec.InvalidReason = "Run en pause";
+            }
+            else
+            {
+                played = TeamChamps(run).FirstOrDefault(c => c.Status == "alive" && c.Key == rec.ChampionKey);
+                if (played is null)
+                {
+                    var inPc = PcChamps(run).FirstOrDefault(c => c.Key == rec.ChampionKey);
+                    rec.Valid = false;
+                    rec.InvalidReason = inPc is not null ? $"{Display(inPc)} est au PC, pas dans l’équipe" : $"{rec.ChampionName} n’est pas dans l’équipe";
+                }
+            }
+
+            if (!rec.Valid || played is null)
+            {
+                Log(run, "warning", $"Game #{no} ne compte pas : {rec.InvalidReason}", now, no, win: rec.Win);
+                outcome.Toasts.Add(Toast("warn", "La game ne compte pas", rec.InvalidReason ?? string.Empty));
+                outcome.Game = rec;
+                return outcome;
+            }
+
+            // ── A game that counts ──
+            rec.Uid = played.Uid;
+            run.ValidGames++;
+            rec.Placement = run.ValidGames <= run.Rules.PlacementGames;
+            if (run.Rounds.Pending > 0)
+            {
+                run.Rounds.Pending--;
+                rec.Capture = true;
+            }
+
+            // What happens in this game: the capture game, or the event planned after the previous one.
+            rec.Event = rec.Capture ? NuzlolRuleBook.CaptureEvent() : CopyEvent(run.NextEvent);
+
+            // A champion at its affinity limit plays with the build it insists on.
+            var capricious = NuzlolRuleBook.IsCapricious(run, played);
+            if (capricious && string.IsNullOrEmpty(played.Whim))
+            {
+                played.Whim = DrawWhim(played, $"{gid}:{played.Uid}");
+            }
+
+            foreach (var e in enemies.Where(e => !run.Faced.Contains(e.Key)))
+            {
+                run.Faced.Add(e.Key);
+            }
+
+            var st = played.Stats;
+            st.Games++;
+            if (rec.Win)
+            {
+                st.Wins++;
+            }
+            else
+            {
+                st.Losses++;
+            }
+
+            st.Kills += rec.Kills;
+            st.Deaths += rec.Deaths;
+            st.Assists += rec.Assists;
+            st.Cs += rec.Cs;
+            st.Damage += rec.Damage;
+            st.Vision += rec.Vision;
+            st.Duration += rec.Duration;
+            st.Lp += rec.LpDelta ?? 0;
+            played.History.Add(no);
+
+            // Imposed build, or the whim of a capricious champion
+            if (hasItems && capricious)
+            {
+                CheckWhim(run, played, rec, catalog, now, outcome.Toasts);
+            }
+            else if (hasItems)
+            {
+                CheckKit(run, played, rec, catalog, now, outcome.Toasts);
+            }
+
+            var penalty = rec.BuildCheck is not null && !rec.BuildCheck.Ok ? run.Rules.BuildPenalty : "none";
+            rec.BuildPenalty = penalty;
+
+            // Experience: a win is one level, plus one in a double XP game and one more for the MVP (3 at most)
+            if (rec.Win && penalty != "noReward" && played.Level < run.Rules.MaxLevel)
+            {
+                var doubleXp = rec.Event?.Kind == "doubleXp";
+                var gain = 1 + (doubleXp ? 1 : 0) + (rec.Mvp ? 1 : 0);
+                var from = played.Level;
+                played.Level = Math.Min(run.Rules.MaxLevel, from + gain);
+                rec.Xp = played.Level - from;
+                rec.LevelUp = played.Level;
+                var perks = new List<string>();
+                for (var lv = from + 1; lv <= played.Level; lv++)
+                {
+                    NuzlolRuleBook.LevelPerks.TryGetValue(lv, out var perk);
+                    if (perk is not null)
+                    {
+                        perks.Add($"niv. {lv} : {perk}");
+                    }
+
+                    Log(run, "level", $"{Short(played)} passe niveau {lv}{(perk is not null ? $" : {perk}" : string.Empty)}", now, no, played.Uid);
+                }
+
+                var why = string.Join(" et ", new[] { doubleXp ? "Double XP" : null, rec.Mvp ? "MVP" : null }.OfType<string>());
+                var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux ({why})" : null;
+                var text = string.Join(" · ", new[] { head }.Concat(perks).OfType<string>());
+                outcome.Toasts.Add(Toast("level", $"{Short(played)} niveau {played.Level}", text.Length > 0 ? text : "Niveau supérieur", played.ChampionId));
+            }
+
+            // Streak and bonuses
+            run.Streak = rec.Win ? run.Streak + 1 : 0;
+            run.BestStreak = Math.Max(run.BestStreak, run.Streak);
+            rec.Streak = run.Streak;
+            if (rec.Win && run.Rules.StreakBonus)
+            {
+                ApplyStreakBonus(run, rec, ctx, outcome.Toasts);
+            }
+
+            if (rec.Win)
+            {
+                run.WinsTotal++;
+            }
+
+            // Team changes: one every N valid games, won or lost
+            var every = Math.Max(1, run.Rules.TeamChangeEvery);
+            if (run.ValidGames % every == 0)
+            {
+                run.TeamChanges++;
+                var plural = run.TeamChanges > 1 ? "s" : string.Empty;
+                Log(run, "team_change", $"{every} games : +1 changement d’équipe ({run.TeamChanges} disponible{plural})", now, no);
+                outcome.Toasts.Add(Toast("info", "Changement d’équipe", $"+1 ({run.TeamChanges} disponible{plural})"));
+            }
+
+            // Gold
+            if (run.Rules.ShopEnabled && penalty != "noReward")
+            {
+                rec.Gold = (rec.Win ? run.Rules.WinGold : run.Rules.LossGold) + (rec.Kills * run.Rules.KillGold);
+                if (rec.Mvp && run.Rules.MvpGold > 0)
+                {
+                    rec.Gold += run.Rules.MvpGold;
+                    Log(run, "mvp", $"MVP de la game avec {Short(played)} : +{run.Rules.MvpGold} or", now, no, played.Uid);
+                    outcome.Toasts.Add(Toast("level", "MVP de la game !", $"+{run.Rules.MvpGold} or pour la boutique", played.ChampionId));
+                }
+
+                run.Gold += rec.Gold;
+            }
+
+            // The game's objective: shop gold when it is met
+            if (rec.Event is { Kind: "objective" } ev)
+            {
+                ev.Done = NuzlolRuleBook.ObjectiveMet(ev, rec, g);
+                if (ev.Done == true && run.Rules.ShopEnabled && penalty != "noReward" && ev.Gold > 0)
+                {
+                    rec.Gold += ev.Gold;
+                    run.Gold += ev.Gold;
+                    Log(run, "objective", $"Objectif réussi : {ev.Label} (+{ev.Gold} or)", now, no, played.Uid);
+                    outcome.Toasts.Add(Toast("capture", "Objectif réussi !", $"{ev.Label} · +{ev.Gold} or", played.ChampionId));
+                }
+                else
+                {
+                    Log(run, "objective", $"Objectif {(ev.Done == true ? "réussi, sans récompense (build non respecté)" : "raté")} : {ev.Label}", now, no, played.Uid);
+                }
+            }
+
+            var kda = $"{rec.Kills}/{rec.Deaths}/{rec.Assists}";
+            Log(run, rec.Win ? "victory" : "defeat", $"{(rec.Win ? "Victoire" : "Défaite")} avec {Short(played)} ({kda})", now, no, played.Uid);
+
+            // Affinity (team only: nothing moves on the PC)
+            UpdateAffinity(run, played, rec, now, outcome.Toasts);
+
+            // A defeat is a death. One life, shiny included.
+            if (!rec.Win && run.Rules.DefeatKills && played.PreEvolution is not null)
+            {
+                // An evolved champion has a second life: it goes back to what it was before evolving, at level 1.
+                Devolve(run, played, rec, now, outcome.Toasts);
+            }
+            else if (!rec.Win && run.Rules.DefeatKills)
+            {
+                rec.Died = true;
+                Bury(run, played, "defeat", no, rec.Killer, kda, now);
+                Log(run, "death", $"{Short(played)} est mort·e", now, no, played.Uid);
+                outcome.Toasts.Add(Toast("death", $"{Short(played)} est tombé·e", rec.Killer is not null ? $"Gap par {rec.Killer.Name}. Direction le mémorial." : "Direction le mémorial.", played.ChampionId));
+            }
+
+            // Kill drops: 2 % per kill, with the exact build of the player killed
+            if (rec.Win || run.Rules.DropOnDefeat)
+            {
+                KillDrops(run, rec, ctx, outcome.Toasts);
+            }
+
+            if (run.LiveSkins?.GameId == rec.GameId)
+            {
+                run.LiveSkins = null;
+            }
+
+            // Capture game: won, a wheel of champions never faced; lost, the round is gone (or retried)
+            if (rec.Capture)
+            {
+                if (rec.Win)
+                {
+                    BuildWheel(run, rec, catalog, outcome.Toasts, now);
+                }
+                else if (run.Rules.CaptureLoss == "retry")
+                {
+                    run.Rounds.Pending++;
+                    rec.CaptureResult = "postponed";
+                    Log(run, "capture_postponed", "Game de capture perdue : on retente à la prochaine game", now, no);
+                }
+                else
+                {
+                    rec.CaptureResult = "lost";
+                    Log(run, "capture_lost", "Game de capture perdue : round perdu", now, no);
+                    outcome.Toasts.Add(Toast("warn", "Game de capture perdue", "Le round est perdu"));
+                }
+            }
+
+            // Rounds: on each win during the placements, then every 100 LP won (losses take nothing back)
+            if (rec.Placement)
+            {
+                if (rec.Win)
+                {
+                    run.Rounds.PlacementWins++;
+                    if (run.Rounds.PlacementWins % Math.Max(1, run.Rules.RoundEveryWins) == 0)
+                    {
+                        OpenRound(run, rec, outcome.Toasts, now, null);
+                    }
+                }
+
+                if (run.ValidGames == run.Rules.PlacementGames)
+                {
+                    Log(run, "info", $"Fin des placements de la run : un round tous les {run.Rules.RoundEveryLP} LP gagnés", now, no);
+                }
+            }
+            else if (rec.Win && (rec.LpDelta ?? 0) > 0)
+            {
+                run.Rounds.Progress += rec.LpDelta!.Value;
+                while (run.Rounds.Progress >= run.Rules.RoundEveryLP)
+                {
+                    run.Rounds.Progress -= run.Rules.RoundEveryLP;
+                    OpenRound(run, rec, outcome.Toasts, now, $"{run.Rules.RoundEveryLP} LP gagnés : round de capture ouvert");
+                }
+            }
+
+            EggsProgress(run, rec, ctx, outcome.Toasts);
+            CheckRunOver(run, now, outcome.Toasts);
+            PlanNextEvent(run);
+            outcome.Game = rec;
+            return outcome;
+        }
+
+        /// <summary>
+        /// A game played in another queue than the run's: ignored, and flagged once.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="gameId">Riot game ID.</param>
+        /// <param name="queueId">Queue.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome IgnoreGame(NuzlolRunState run, string gameId, int? queueId, DateTime now)
+        {
+            var outcome = new NuzlolOutcome();
+            if (run.Processed.Contains(gameId) || run.Ignored.Contains(gameId))
+            {
+                return outcome;
+            }
+
+            run.Ignored.Add(gameId);
+            var where = queueId is not null && NuzlolRuleBook.QueueFr.TryGetValue(queueId.Value, out var name) ? name : $"file {queueId}";
+            var mode = NuzlolRuleBook.ModeLabel(run.Mode);
+            Log(run, "info", $"Game en {where} ignorée : la run se joue en {mode}", now);
+            outcome.Toasts.Add(Toast("info", "Game ignorée", $"{where} : la run se joue en {mode}"));
+            return outcome;
+        }
+
+        /// <summary>
+        /// Brings the run back to the snapshot taken before the last game, and keeps that game from coming back.
+        /// </summary>
+        /// <param name="restored">Run as it stood before the last game.</param>
+        /// <param name="lastGameId">The game being undone.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome AfterUndo(NuzlolRunState restored, string? lastGameId, DateTime now)
+        {
+            if (lastGameId is not null && !restored.Ignored.Contains(lastGameId))
+            {
+                restored.Ignored.Add(lastGameId);
+            }
+
+            Log(restored, "info", "Dernière game annulée (elle ne sera plus synchronisée)", now);
+            return new NuzlolOutcome { Toasts = { Toast("info", "Game annulée", "Elle ne sera plus prise en compte") } };
+        }
+
+        // ───────────────────────── Imposed build ─────────────────────────
+
+        /// <summary>
+        /// Base build found online (the champion's current most played build): it becomes the imposed build
+        /// as long as none is fixed yet.
+        /// </summary>
+        /// <param name="run">Run, to log on.</param>
+        /// <param name="champion">Run champion, when the build is for one.</param>
+        /// <param name="kit">Build.</param>
+        /// <param name="archetype">Archetype the build reads as (Support for the support role), or null to classify.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>True when the build was set.</returns>
+        public static bool SetBaseKit(NuzlolRunState run, NuzlolChampion champion, NuzlolKit kit, string? archetype, DataDragonCatalog catalog, DateTime now)
+        {
+            if (kit.Items.Count == 0 || champion.Kit.Recorded || champion.PendingRecord is not null)
+            {
+                return false;
+            }
+
+            champion.Kit = Recorded(kit);
+            champion.Build = archetype ?? NuzlolArchetypes.ClassifyItems(champion.Kit.Items, catalog) ?? champion.Build;
+            Log(run, "build", $"{Short(champion)} : build de base fixé ({champion.Build}{(kit.Role is not null ? $", {kit.Role}" : string.Empty)})", now, champ: champion.Uid);
+            return true;
+        }
+
+        /// <summary>
+        /// Base build for a starter offered or a wheel result: no log, the champion does not exist yet.
+        /// </summary>
+        /// <param name="kit">Build.</param>
+        /// <param name="archetype">Archetype the build reads as, or null to classify.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <param name="build">Archetype drawn so far.</param>
+        /// <returns>The build to keep and the archetype.</returns>
+        public static (NuzlolKit Kit, string? Build) BaseKitFor(NuzlolKit kit, string? archetype, DataDragonCatalog catalog, string? build)
+        {
+            var recorded = Recorded(kit);
+            return (recorded, archetype ?? NuzlolArchetypes.ClassifyItems(recorded.Items, catalog) ?? build);
+        }
+
+        /// <summary>
+        /// An extra item (one slot per level from 2). Final.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="slot">Slot index.</param>
+        /// <param name="itemId">Item ID.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome SetExtraItem(NuzlolRunState run, string uid, int slot, int itemId, DataDragonCatalog catalog, DateTime now)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            if (c.Status != "alive")
+            {
+                Fail("Ce champion n’est plus là.");
+            }
+
+            if (c.Shiny)
+            {
+                Fail("Un shiny joue déjà ce qu’il veut.");
+            }
+
+            var n = NuzlolRuleBook.ExtraSlotsAt(c.Level);
+            if (slot < 0 || slot >= n)
+            {
+                Fail(n > 0 ? $"Emplacement non débloqué ({n} au niveau {c.Level})." : "Le premier objet en plus se débloque au niveau 2.");
+            }
+
+            while (c.ExtraItems.Count <= slot)
+            {
+                c.ExtraItems.Add(0);
+            }
+
+            if (c.ExtraItems[slot] != 0)
+            {
+                Fail("Cet emplacement est déjà pris (c’est définitif).");
+            }
+
+            if (catalog.Items.Count > 0 && !NuzlolArchetypes.IsFinishedItem(itemId, catalog))
+            {
+                Fail("Choisis un objet fini.");
+            }
+
+            if (c.ExtraItems.Contains(itemId) || c.Kit.Items.Contains(itemId))
+            {
+                Fail("Cet objet est déjà autorisé.");
+            }
+
+            c.ExtraItems[slot] = itemId;
+            Log(run, "build", $"{Short(c)} : {catalog.Item(itemId)?.Name ?? $"objet {itemId}"} autorisé en plus", now, champ: c.Uid);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Level 2: change the imposed keystone (once).
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="keystone">Keystone rune.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome ChangeKeystone(NuzlolRunState run, string uid, int keystone, DateTime now)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            NeedLevel(c, 2, "Le changement de runes");
+            if (c.PerksUsed.Runes)
+            {
+                Fail("Changement de runes : déjà utilisé (c’est définitif).");
+            }
+
+            if (keystone <= 0)
+            {
+                Fail("Rune inconnue.");
+            }
+
+            c.Kit.Keystone = keystone;
+            c.PerksUsed.Runes = true;
+            Log(run, "build", $"{Short(c)} change de rune majeure (définitif)", now, champ: c.Uid);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Level 3: a second keystone allowed (once).
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="keystone">Keystone rune.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome SetExtraKeystone(NuzlolRunState run, string uid, int keystone, DateTime now)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            NeedLevel(c, 3, "La 2e rune majeure");
+            if (c.ExtraKeystone is not null)
+            {
+                Fail("2e rune majeure déjà choisie (c’est définitif).");
+            }
+
+            if (keystone <= 0)
+            {
+                Fail("Rune inconnue.");
+            }
+
+            c.ExtraKeystone = keystone;
+            Log(run, "build", $"{Short(c)} : 2e rune majeure autorisée", now, champ: c.Uid);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Level 5: change the whole build; level 8: a second build. Recorded on the next game with the champion.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="perk">build or second.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome UseBuildPerk(NuzlolRunState run, string uid, string perk, DateTime now)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            if (perk == "build")
+            {
+                NeedLevel(c, 5, "Le changement de build");
+                if (c.PerksUsed.Build)
+                {
+                    Fail("Changement de build : déjà utilisé (c’est définitif).");
+                }
+
+                c.PerksUsed.Build = true;
+            }
+            else if (perk == "second")
+            {
+                NeedLevel(c, 8, "Le 2e build");
+                if (c.PerksUsed.Second)
+                {
+                    Fail("2e build : déjà utilisé (c’est définitif).");
+                }
+
+                c.PerksUsed.Second = true;
+            }
+            else
+            {
+                Fail("Bonus inconnu.");
+            }
+
+            c.PendingRecord = perk;
+            var what = perk == "build" ? "nouveau build" : "2e build";
+            var source = perk == "build" ? "les objets de cette game, runes inchangées" : "objets et rune de cette game";
+            Log(run, "build", $"{Short(c)} : {what} à la prochaine game ({source})", now, champ: c.Uid);
+            return new NuzlolOutcome
+            {
+                Toasts =
+                {
+                    Toast(
+                        "info",
+                        perk == "build" ? "Changement de build" : "2e build",
+                        perk == "build" ? "Ta prochaine game avec lui fixe ses 6 objets. Ses runes et ses objets en plus ne bougent pas." : "Ta prochaine game avec lui fixe ce build : prends-le sur DPM",
+                        c.ChampionId),
+                },
+            };
+        }
+
+        /// <summary>
+        /// Level 10: the champion evolves. It takes a skin the player owns and gains a second life: its next death
+        /// sends it back to what it was before evolving (skin, build, everything), at level 1.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="skin">Skin number chosen, 0 for the base skin.</param>
+        /// <param name="ctx">Engine context, owned skins set.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome Evolve(NuzlolRunState run, string uid, int skin, NuzlolContext ctx)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            if (run.Status is not "active" and not "paused")
+            {
+                Fail("La run est terminée.");
+            }
+
+            if (c.Status != "alive")
+            {
+                Fail("Seul un champion vivant peut évoluer.");
+            }
+
+            if (c.Level < run.Rules.MaxLevel)
+            {
+                Fail($"L’évolution se débloque au niveau {run.Rules.MaxLevel}.");
+            }
+
+            if (c.PreEvolution is not null)
+            {
+                Fail($"{Short(c)} a déjà évolué.");
+            }
+
+            var meta = ctx.Catalog.ChampionByKey(c.Key);
+            string skinName = BaseSkinName;
+            if (skin != 0)
+            {
+                var owned = ctx.OwnedSkins is not null && ctx.OwnedSkins.TryGetValue(c.Key, out var nums) && nums.Contains(skin);
+                var known = meta?.Skins.FirstOrDefault(s => s.Num == skin);
+                if (!owned || known is null)
+                {
+                    Fail("Ce skin n’est pas dans ta collection : lance le pont NuzLoL pour la lire.");
+                }
+
+                skinName = known!.Name;
+            }
+
+            c.PreEvolution = new NuzlolEvolution
+            {
+                SkinNum = c.SkinNum,
+                SkinName = c.SkinName,
+                Build = c.Build,
+                Kit = CopyKit(c.Kit),
+                ExtraItems = c.ExtraItems.ToList(),
+                GameNo = run.Games.Count,
+            };
+            c.SkinNum = skin;
+            c.SkinName = skinName;
+            c.SkinPending = false;
+            Log(run, "evolve", $"{Short(c)} évolue : {skinName}, et une 2e vie", ctx.Now, champ: c.Uid);
+            return new NuzlolOutcome
+            {
+                Toasts = { Toast("level", $"{Short(c)} a évolué !", $"{skinName} · 2e vie : sa prochaine mort le ramène au niveau 1, tel qu’il était avant", c.ChampionId) },
+            };
+        }
+
+        // ───────────────────────── Capture wheel ─────────────────────────
+
+        /// <summary>
+        /// Spins a capture wheel (or rerolls one already spun, with a reroll from the shop).
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="wheelId">Wheel ID.</param>
+        /// <param name="ctx">Engine context.</param>
+        /// <param name="reroll">Whether this is a reroll.</param>
+        /// <returns>The wheel.</returns>
+        public static NuzlolWheel SpinWheel(NuzlolRunState run, string wheelId, NuzlolContext ctx, bool reroll)
+        {
+            var w = GetWheel(run, wheelId);
+            if (reroll)
+            {
+                if (w.Status != "spun")
+                {
+                    Fail("Rien à relancer.");
+                }
+
+                if (Count(run.Inventory, "reroll") < 1)
+                {
+                    Fail("Il te faut une Relance de roue (boutique).");
+                }
+
+                run.Inventory["reroll"] = Count(run.Inventory, "reroll") - 1;
+                w.Rerolls++;
+                Log(run, "item", "Relance de roue utilisée", ctx.Now, w.GameNo);
+            }
+            else if (w.Status != "ready")
+            {
+                Fail("Cette roue n’est pas prête.");
+            }
+
+            var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            var eligible = w.Candidates.Select((c, i) => (c, i)).Where(x => !owned.Contains(x.c.Key)).ToList();
+            if (eligible.Count == 0)
+            {
+                Fail("Aucun champion disponible.");
+            }
+
+            var pick = eligible[ctx.Rng.Next(eligible.Count)];
+            var meta = ctx.Catalog.ChampionByKey(pick.c.Key);
+            var skin = RollSkin(ctx.OwnedSkins, meta, ctx.Rng.NextDouble);
+            w.Winner = pick.i;
+            w.Result = new NuzlolWheelResult
+            {
+                SkinNum = skin.Num,
+                SkinName = skin.Name,
+                SkinPending = skin.Pending,
+                Build = meta is not null ? NuzlolArchetypes.ChampionBuild(meta, ctx.Rng.NextDouble) : null,
+                Shiny = ShinyRoll(run.Rules, ctx.Rng.NextDouble()),
+            };
+            w.Status = "spun";
+            w.SpunOn = ctx.Now;
+            return w;
+        }
+
+        /// <summary>
+        /// Confirms a spun wheel: the champion joins the run.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="wheelId">Wheel ID.</param>
+        /// <param name="nickname">Nickname given.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome ConfirmWheel(NuzlolRunState run, string wheelId, string? nickname, DateTime now)
+        {
+            var w = GetWheel(run, wheelId);
+            if (w.Status != "spun" || w.Winner is null || w.Result is null)
+            {
+                Fail("La roue n’a pas encore tourné.");
+            }
+
+            var cand = w.Candidates[w.Winner!.Value];
+            var r = w.Result!;
+            var ch = MakeChampion(
+                run,
+                new NuzlolStarterOption
+                {
+                    ChampionId = cand.Id,
+                    Key = cand.Key,
+                    Name = cand.Name,
+                    Title = cand.Title,
+                    SkinNum = r.SkinNum,
+                    SkinName = r.SkinName,
+                    SkinPending = r.SkinPending,
+                    Build = r.Build,
+                    Shiny = r.Shiny,
+                    Kit = r.Kit,
+                },
+                "wheel",
+                nickname,
+                now,
+                w.GameNo);
+            var dest = Place(run, ch);
+            w.Status = "done";
+            w.ResultUid = ch.Uid;
+            Log(run, "capture", $"Capture de {Display(ch)}{(ch.Shiny ? " ✦ SHINY" : string.Empty)}{(dest == "pc" ? " (au PC)" : string.Empty)}", now, w.GameNo, ch.Uid);
+            return new NuzlolOutcome
+            {
+                Toasts = { Toast("capture", $"{(ch.Shiny ? "✦ SHINY ! " : string.Empty)}{Short(ch)} capturé·e !", dest == "team" ? "Rejoint l’équipe" : "Rangé·e au PC", ch.ChampionId) },
+            };
+        }
+
+        /// <summary>
+        /// Gives up a capture wheel.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="wheelId">Wheel ID.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome ReleaseWheel(NuzlolRunState run, string wheelId, DateTime now)
+        {
+            var w = GetWheel(run, wheelId);
+            if (w.Status is not "ready" and not "spun")
+            {
+                Fail("Roue déjà terminée.");
+            }
+
+            var cand = w.Winner is not null ? w.Candidates[w.Winner.Value] : null;
+            w.Status = "released";
+            Log(run, "capture_lost", cand is not null ? $"{cand.Name} relâché·e" : "Capture abandonnée", now, w.GameNo);
+            var outcome = new NuzlolOutcome();
+            CheckRunOver(run, now, outcome.Toasts);
+            return outcome;
+        }
+
+        // ───────────────────────── Team / PC ─────────────────────────
+
+        /// <summary>
+        /// Gives a champion a nickname.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="nickname">Nickname.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome RenameChampion(NuzlolRunState run, string uid, string? nickname)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            c.Nickname = CleanNickname(nickname);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Moves a champion: into a team with a free slot is free; out of the team costs a team change.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="to">team or pc.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome MoveChampion(NuzlolRunState run, string uid, string to, DateTime now)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            if (c.Status != "alive")
+            {
+                Fail("Ce champion n’est plus là.");
+            }
+
+            if (to == "team")
+            {
+                if (run.Team.Contains(uid))
+                {
+                    return new NuzlolOutcome();
+                }
+
+                if (TeamChamps(run).Count >= TeamSize(run))
+                {
+                    Fail($"L’équipe est pleine ({TeamSize(run)} places) : envoie d’abord quelqu’un au PC.");
+                }
+
+                run.Pc.Remove(uid);
+                run.Team.Add(uid);
+                Log(run, "move", $"{Short(c)} rejoint l’équipe", now, champ: uid);
+            }
+            else
+            {
+                if (run.Pc.Contains(uid))
+                {
+                    return new NuzlolOutcome();
+                }
+
+                if (run.TeamChanges < 1)
+                {
+                    Fail($"Pas de changement d’équipe disponible : 1 toutes les {run.Rules.TeamChangeEvery} games, ou un Ticket d’équipe en boutique.");
+                }
+
+                run.TeamChanges--;
+                run.Team.Remove(uid);
+                run.Pc.Add(uid);
+                Log(run, "move", $"{Short(c)} part au PC (changement d’équipe utilisé, {run.TeamChanges} restant{(run.TeamChanges > 1 ? "s" : string.Empty)})", now, champ: uid);
+            }
+
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Edits the team: a PC champion takes a team champion's place (one team change).
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="outUid">Team champion leaving.</param>
+        /// <param name="inUid">PC champion joining.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome SwapChampions(NuzlolRunState run, string outUid, string inUid, DateTime now)
+        {
+            var leaving = GetChamp(run, outUid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            var joining = GetChamp(run, inUid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            if (!run.Team.Contains(leaving.Uid))
+            {
+                Fail($"{Short(leaving)} n’est pas dans l’équipe.");
+            }
+
+            if (!run.Pc.Contains(joining.Uid) || joining.Status != "alive")
+            {
+                Fail($"{Short(joining)} n’est pas au PC.");
+            }
+
+            if (run.TeamChanges < 1)
+            {
+                Fail($"Pas de changement d’équipe disponible : 1 toutes les {run.Rules.TeamChangeEvery} games, ou un Ticket d’équipe en boutique.");
+            }
+
+            run.TeamChanges--;
+            run.Team[run.Team.IndexOf(leaving.Uid)] = joining.Uid;
+            run.Pc.Remove(joining.Uid);
+            run.Pc.Add(leaving.Uid);
+            Log(run, "move", $"Changement d’équipe : {Short(joining)} remplace {Short(leaving)} ({run.TeamChanges} restant{(run.TeamChanges > 1 ? "s" : string.Empty)})", now, champ: joining.Uid);
+            return new NuzlolOutcome
+            {
+                Toasts = { Toast("info", "Équipe modifiée", $"{Short(joining)} remplace {Short(leaving)}", joining.ChampionId) },
+            };
+        }
+
+        // ───────────────────────── Shop ─────────────────────────
+
+        /// <summary>
+        /// Buys a shop item.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="itemId">Shop item ID.</param>
+        /// <param name="parents">The parents chosen for an egg, by champion UID.</param>
+        /// <param name="ctx">Engine context.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome BuyItem(NuzlolRunState run, string itemId, IReadOnlyList<string>? parents, NuzlolContext ctx)
+        {
+            if (!run.Rules.ShopEnabled)
+            {
+                Fail("La boutique est désactivée pour cette run.");
+            }
+
+            if (run.Status is not "active" and not "paused")
+            {
+                Fail("La run n’est pas en cours.");
+            }
+
+            var item = NuzlolRuleBook.ShopItems.FirstOrDefault(i => i.Id == itemId) ?? Fail<NuzlolShopItem>("Objet inconnu.");
+            var price = run.Rules.Prices.TryGetValue(itemId, out var p) ? p : item.Price;
+
+            // An egg won through a win streak waits in the bag as a coupon: it is spent before any gold.
+            var coupon = item.Egg is not null && Count(run.Inventory, itemId) > 0;
+            if (!coupon && run.Gold < price)
+            {
+                Fail("Pas assez d’or.");
+            }
+
+            var now = ctx.Now;
+            if (item.Id == "slot")
+            {
+                if (run.SlotsBought >= (item.Max ?? 2) || TeamSize(run) >= 8)
+                {
+                    Fail("Nombre maximum de places atteint.");
+                }
+
+                run.Gold -= price;
+                run.SlotsBought++;
+                Log(run, "item", $"Place en plus achetée : {TeamSize(run)} places dans l’équipe", now);
+                return new NuzlolOutcome { Toasts = { Toast("info", "Place en plus", $"{TeamSize(run)} places dans l’équipe") } };
+            }
+
+            if (item.Egg is not null)
+            {
+                if (run.Eggs.Count(e => e.Status == "incubating") >= run.Rules.MaxEggs)
+                {
+                    Fail($"{run.Rules.MaxEggs} œufs au maximum en même temps.");
+                }
+
+                var egg = NewEgg(run, item, parents, ctx, null);
+                if (coupon)
+                {
+                    run.Inventory[itemId]--;
+                    if (run.Inventory[itemId] <= 0)
+                    {
+                        run.Inventory.Remove(itemId);
+                    }
+                }
+                else
+                {
+                    run.Gold -= price;
+                }
+
+                var names = string.Join(" × ", egg.Parents.Select(x => x.Name));
+                return new NuzlolOutcome { Toasts = { Toast("info", $"{egg.Name} : {names}", string.Join(" · ", egg.Goals.Select(g => g.Label))) } };
+            }
+
+            run.Gold -= price;
+            if (item.Id == "teamTicket")
+            {
+                run.TeamChanges++;
+                Log(run, "item", $"Ticket d’équipe : +1 changement d’équipe ({run.TeamChanges})", now);
+                var plural = run.TeamChanges > 1 ? "s" : string.Empty;
+                return new NuzlolOutcome { Toasts = { Toast("info", "Ticket d’équipe", $"{run.TeamChanges} changement{plural} disponible{plural}") } };
+            }
+
+            run.Inventory[itemId] = Count(run.Inventory, itemId) + 1;
+            Log(run, "item", $"Achat : {item.Name} ({price} or)", now);
+            return new NuzlolOutcome { Toasts = { Toast("info", "Achat", $"{item.Name} ajouté à l’inventaire") } };
+        }
+
+        /// <summary>
+        /// Uses an item from the inventory.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="itemId">Shop item ID.</param>
+        /// <param name="target">Champion UID it is used on.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome UseItem(NuzlolRunState run, string itemId, string? target, DateTime now)
+        {
+            if (Count(run.Inventory, itemId) < 1)
+            {
+                Fail("Tu n’as pas cet objet.");
+            }
+
+            var c = target is not null ? GetChamp(run, target) : null;
+            var outcome = new NuzlolOutcome();
+            switch (itemId)
+            {
+                case "revive":
+                    if (c is null || c.Status != "dead")
+                    {
+                        Fail("Choisis un champion mort au combat.");
+                    }
+
+                    c!.Status = "alive";
+                    c.DiedOn = null;
+                    c.DeathCause = null;
+                    c.Idle = 0;
+                    c.Sad = false;
+                    c.Affinity = run.Rules.AffinityStart;
+                    c.Revived++;
+                    run.Pc.Add(c.Uid);
+                    Log(run, "revive", $"{Short(c)} revient d’entre les morts (au PC)", now, champ: c.Uid);
+                    outcome.Toasts.Add(Toast("capture", "Rappel", $"{Short(c)} est de retour, au PC", c.ChampionId));
+                    if (run.Status == "over")
+                    {
+                        run.Status = "active";
+                        run.EndedOn = null;
+                    }
+
+                    break;
+
+                case "treat":
+                    if (c is null || c.Status != "alive")
+                    {
+                        Fail("Choisis un champion vivant.");
+                    }
+
+                    if (!run.Team.Contains(c!.Uid))
+                    {
+                        Fail("La friandise se donne à un champion de l’équipe : au PC, l’affinité ne bouge pas.");
+                    }
+
+                    c.Idle = 0;
+                    c.Sad = false;
+                    c.Affinity = 2;
+                    c.Whim = null;
+                    Log(run, "item", $"Friandise donnée à {Short(c)} : affinité à 2, oubli remis à zéro", now, champ: c.Uid);
+                    break;
+
+                case "obey":
+                    if (c is null || c.Status != "alive")
+                    {
+                        Fail("Choisis un champion vivant.");
+                    }
+
+                    if (!NuzlolRuleBook.IsCapricious(run, c))
+                    {
+                        Fail($"{Short(c!)} n’est pas capricieux.");
+                    }
+
+                    c!.Affinity = Math.Max(0, NuzlolRuleBook.ObedienceLimitOf(run.Rules, c) - 2);
+                    c.Whim = null;
+                    Log(run, "item", $"Potion de calme pour {Short(c)} : il oublie son caprice et rejoue son build", now, champ: c.Uid);
+                    break;
+
+                default:
+                    Fail("Cet objet s’utilise tout seul.");
+                    break;
+            }
+
+            run.Inventory[itemId] = Count(run.Inventory, itemId) - 1;
+            return outcome;
+        }
+
+        // ───────────────────────── Run: pause, rules ─────────────────────────
+
+        /// <summary>
+        /// Pauses the run: games no longer count, the rank is still followed.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome PauseRun(NuzlolRunState run, DateTime now)
+        {
+            if (run.Status != "active")
+            {
+                Fail("La run n’est pas en cours.");
+            }
+
+            run.Status = "paused";
+            run.Pauses.Add(new NuzlolPause { From = now });
+            Log(run, "pause", "Run mise en pause : les games ne comptent pas", now);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Resumes a paused run.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome ResumeRun(NuzlolRunState run, DateTime now)
+        {
+            if (run.Status != "paused")
+            {
+                Fail("La run n’est pas en pause.");
+            }
+
+            run.Status = "active";
+            var last = run.Pauses.LastOrDefault();
+            if (last is not null && last.To is null)
+            {
+                last.To = now;
+            }
+
+            Log(run, "resume", "Reprise de la run", now);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Archives a run.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome AbandonRun(NuzlolRunState run, DateTime now)
+        {
+            if (run.Status is "over" or "abandoned")
+            {
+                return new NuzlolOutcome();
+            }
+
+            run.Status = "abandoned";
+            run.EndedOn = now;
+            Log(run, "run_over", "Run archivée", now);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Replaces the rules of a run.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="rules">New rules.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome UpdateRules(NuzlolRunState run, NuzlolRules rules, DateTime now)
+        {
+            run.Rules = NuzlolRuleBook.Sanitize(rules, run.Mode);
+            Log(run, "info", "Règles de la run modifiées", now);
+            return new NuzlolOutcome();
+        }
+
+        // ───────────────────────── Private ─────────────────────────
+        private static string Short(NuzlolChampion c) => string.IsNullOrEmpty(c.Nickname) ? c.Name : c.Nickname;
+
+        private static string CleanNickname(string? nickname)
+        {
+            var n = (nickname ?? string.Empty).Trim();
+            return n.Length > 24 ? n[..24] : n;
+        }
+
+        private static int Count(Dictionary<string, int> inventory, string id) => inventory.TryGetValue(id, out var n) ? n : 0;
+
+        private static bool ShinyRoll(NuzlolRules rules, double r) => rules.ShinyOdds > 0 && r < 1.0 / rules.ShinyOdds;
+
+        private static void Fail(string message) => throw new NuzlolEngineException(message);
+
+        private static T Fail<T>(string message) => throw new NuzlolEngineException(message);
+
+        private static void NeedLevel(NuzlolChampion c, int level, string what)
+        {
+            if (c.Shiny)
+            {
+                Fail("Un shiny joue déjà ce qu’il veut.");
+            }
+
+            if (c.Level < level)
+            {
+                Fail($"{what} se débloque au niveau {level}.");
+            }
+        }
+
+        private static NuzlolToast Toast(string kind, string title, string text, string? icon = null)
+            => new NuzlolToast { Kind = kind, Title = title, Text = text, Icon = icon };
+
+        private static NuzlolKit Recorded(NuzlolKit kit) => new NuzlolKit
+        {
+            Items = kit.Items.Take(6).ToList(),
+            Keystone = kit.Keystone,
+            Page = kit.Page,
+            From = kit.From,
+            Role = kit.Role,
+            Victim = kit.Victim,
+            Game = kit.Game,
+            Recorded = true,
+        };
+
+        private static void Log(NuzlolRunState run, string type, string text, DateTime now, int? gameNo = null, string? champ = null, bool? win = null, string? tier = null)
+        {
+            run.Journal.Add(new NuzlolJournalEntry
+            {
+                Id = ++run.EventSeq,
+                On = now,
+                Type = type,
+                Text = text,
+                GameNo = gameNo,
+                Champ = champ,
+                Win = win,
+                Tier = tier,
+            });
+        }
+
+        private static List<NuzlolStarterOption> DrawStarters(NuzlolContext ctx, int n, NuzlolRules rules)
+        {
+            var pool = ctx.Catalog.Champions.ToList();
+            var result = new List<NuzlolStarterOption>();
+            while (result.Count < n && pool.Count > 0)
+            {
+                var i = ctx.Rng.Next(pool.Count);
+                var c = pool[i];
+                pool.RemoveAt(i);
+                var skin = RollSkin(ctx.OwnedSkins, c, ctx.Rng.NextDouble);
+                result.Add(new NuzlolStarterOption
+                {
+                    ChampionId = c.Id,
+                    Key = c.Key,
+                    Name = c.Name,
+                    Title = c.Title,
+                    SkinNum = skin.Num,
+                    SkinName = skin.Name,
+                    SkinPending = skin.Pending,
+                    Build = NuzlolArchetypes.ChampionBuild(c, ctx.Rng.NextDouble),
+                    Shiny = ShinyRoll(rules, ctx.Rng.NextDouble()),
+                });
+            }
+
+            return result;
+        }
+
+        private static NuzlolChampion MakeChampion(NuzlolRunState run, NuzlolStarterOption src, string how, string? nickname, DateTime now, int gameNo)
+        {
+            var shiny = src.Shiny;
+            var ch = new NuzlolChampion
+            {
+                Uid = $"c{++run.Seq}",
+                ChampionId = src.ChampionId,
+                Key = src.Key,
+                Name = src.Name,
+                Title = src.Title,
+                SkinNum = src.SkinNum,
+                SkinName = string.IsNullOrEmpty(src.SkinName) ? BaseSkinName : src.SkinName,
+                SkinPending = src.SkinPending,
+                Shiny = shiny,
+                Build = src.Build,
+
+                // Imposed build: the base build read online, or the one of the player killed; otherwise the
+                // first game with the champion that respects the archetype fixes it.
+                Kit = src.Kit is not null && src.Kit.Items.Count > 0 ? Recorded(src.Kit) : new NuzlolKit { From = "first-game" },
+                Nickname = CleanNickname(nickname),
+                Affinity = shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart,
+                ObtainedOn = now,
+                ObtainedHow = how,
+                ObtainedGame = gameNo,
+            };
+            run.Champions.Add(ch);
+            if (shiny)
+            {
+                Log(run, "shiny", $"✦ {ch.Name} SHINY ! Tous les builds, et l’affinité ne compte pas pour lui", now, gameNo, ch.Uid);
+            }
+
+            return ch;
+        }
+
+        /// <summary>
+        /// A new champion goes into the team if there is room, to the PC otherwise: the player does not choose.
+        /// </summary>
+        private static string Place(NuzlolRunState run, NuzlolChampion ch)
+        {
+            if (TeamChamps(run).Count < TeamSize(run))
+            {
+                run.Team.Add(ch.Uid);
+                return "team";
+            }
+
+            run.Pc.Add(ch.Uid);
+            return "pc";
+        }
+
+        private static void OpenRound(NuzlolRunState run, NuzlolGameRecord? rec, List<NuzlolToast> toasts, DateTime now, string? text)
+        {
+            run.Rounds.Pending++;
+            run.Rounds.Opened++;
+            Log(run, "round_open", text ?? "Round de capture ouvert : la prochaine game est une game de capture", now, rec?.No);
+            toasts.Add(Toast("round", "Round de capture ouvert", "La prochaine game est une game de capture"));
+        }
+
+        private static void GrantBadges(NuzlolRunState run, NuzlolRank rank, DateTime now, bool initial, int? gameNo, List<NuzlolToast>? toasts)
+        {
+            var idx = NuzlolRanks.TierIndex(rank.Tier);
+            for (var i = 0; i <= idx; i++)
+            {
+                var tier = NuzlolRanks.Tiers[i];
+                if (run.Badges.ContainsKey(tier))
+                {
+                    continue;
+                }
+
+                run.Badges[tier] = new NuzlolBadge { On = now, GameNo = gameNo, Initial = initial };
+                if (!initial)
+                {
+                    Log(run, "badge", $"Badge {NuzlolRanks.TierFr[tier]} obtenu", now, gameNo, tier: tier);
+                    toasts?.Add(Toast("badge", $"Badge {NuzlolRanks.TierFr[tier]}", "Nouveau palier atteint sur la montagne"));
+                }
+            }
+        }
+
+        private static void Bury(NuzlolRunState run, NuzlolChampion c, string cause, int gameNo, NuzlolChampionRef? against, string? kda, DateTime now)
+        {
+            c.Status = cause == "defeat" ? "dead" : "gone";
+            c.DiedOn = now;
+            c.DeathGame = gameNo;
+            c.DeathCause = cause;
+            c.DeathAgainst = against;
+            c.DeathKda = kda;
+            run.Team.Remove(c.Uid);
+            run.Pc.Remove(c.Uid);
+            OrphanEggGoals(run, c, now);
+        }
+
+        // A parent that falls cannot be played any more: its goals move to its position, so the egg stays
+        // hatchable. A duo goal keeps the other parent.
+        private static void OrphanEggGoals(NuzlolRunState run, NuzlolChampion c, DateTime now)
+        {
+            foreach (var egg in run.Eggs.Where(e => e.Status == "incubating"))
+            {
+                var parent = egg.Parents.FirstOrDefault(x => x.Uid == c.Uid);
+                if (parent is null)
+                {
+                    continue;
+                }
+
+                foreach (var goal in egg.Goals.Where(g => !g.Done))
+                {
+                    if (goal.Type == "duo" && goal.Keys.Contains(c.Key))
+                    {
+                        var other = egg.Parents.FirstOrDefault(x => x.Uid != c.Uid);
+                        if (other is null || goal.Seen.Contains(other.Key))
+                        {
+                            goal.Done = true;
+                            goal.Progress = goal.Target;
+                        }
+                        else
+                        {
+                            goal.Type = "parent_win";
+                            goal.ParentUid = other.Uid;
+                            goal.Keys = new List<string> { other.Key };
+                            goal.Subject = other.Name;
+                            goal.Target = 1;
+                            goal.Progress = 0;
+                            goal.Seen.Clear();
+                        }
+                    }
+                    else if (goal.ParentUid == c.Uid)
+                    {
+                        var position = NuzlolRuleBook.RiotPosition(parent.Role);
+                        goal.ParentUid = null;
+                        goal.Keys.Clear();
+                        goal.N = null;
+                        goal.Target = 1;
+                        goal.Progress = 0;
+                        if (position is not null)
+                        {
+                            goal.Type = "role_win";
+                            goal.Position = position;
+                            goal.Subject = NuzlolRuleBook.PositionLabel(parent.Role!);
+                        }
+                        else
+                        {
+                            goal.Type = "wins";
+                            goal.N = 1;
+                            goal.Subject = null;
+                        }
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
+                    goal.Label = NuzlolRuleBook.EggGoalLabel(goal);
+                    Log(run, "egg", $"{egg.Name} : {Short(c)} n’est plus là, le défi devient « {goal.Label} »", now, champ: c.Uid);
+                }
+
+                // An egg whose last goal just fell done hatches on the next game that counts.
+            }
+        }
+
+        private static void CheckRunOver(NuzlolRunState run, DateTime now, List<NuzlolToast> toasts)
+        {
+            if (run.Status is not "active" and not "paused")
+            {
+                return;
+            }
+
+            if (run.Champions.Any(c => c.Status == "alive") || run.Wheels.Any(w => w.Status is "ready" or "spun"))
+            {
+                return;
+            }
+
+            run.Status = "over";
+            run.EndedOn = now;
+            Log(run, "run_over", $"Plus aucun champion en vie : fin de la run après {run.ValidGames} games", now);
+            toasts.Add(Toast("death", "Fin de la run", $"Tu as tenu {run.ValidGames} games. Le mémorial garde leur histoire."));
+        }
+
+        /// <summary>
+        /// Champions still obtainable: never faced, and not already in the run.
+        /// </summary>
+        private static List<DataDragonChampion> FreshPool(NuzlolRunState run, DataDragonCatalog catalog)
+        {
+            var taken = run.Faced.Concat(run.Champions.Select(c => c.Key)).ToHashSet();
+            return catalog.Champions.Where(c => !taken.Contains(c.Key)).ToList();
+        }
+
+        private static NuzlolWheel GetWheel(NuzlolRunState run, string wheelId)
+            => run.Wheels.FirstOrDefault(x => x.Id == wheelId) ?? Fail<NuzlolWheel>("Roue introuvable.");
+
+        private static void ApplyRank(NuzlolRunState run, NuzlolNormalizedGame g, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        {
+            var prevAbs = NuzlolRanks.AbsLp(run.Rank);
+            NuzlolRank? rankAfter;
+            if (run.Mode == "normal")
+            {
+                var pts = prevAbs ?? 0;
+                int delta;
+                if (run.Rules.NormalPoints == "flat")
+                {
+                    delta = rec.Win ? NuzlolRuleBook.NormalFlat : -NuzlolRuleBook.NormalFlat;
+                }
+                else
+                {
+                    var mmr = run.Mmr ?? pts;
+                    delta = NuzlolRuleBook.NormalPoints(pts, mmr, rec.Win);
+
+                    // The MMR moves faster on a streak, like Riot's uncertainty.
+                    var s = run.MmrStreak;
+                    var same = rec.Win ? Math.Max(0, s) : Math.Max(0, -s);
+                    var step = NuzlolRuleBook.MmrStep(same);
+                    run.Mmr = Math.Max(0, mmr + (rec.Win ? step : -step));
+                    run.MmrStreak = rec.Win ? (s > 0 ? s + 1 : 1) : (s < 0 ? s - 1 : -1);
+                    rec.MmrAfter = run.Mmr;
+                }
+
+                rankAfter = NuzlolRanks.VirtualRank(pts + delta);
+                rec.LpDelta = (NuzlolRanks.AbsLp(rankAfter) ?? 0) - pts;
+            }
+            else
+            {
+                rankAfter = g.RankAfter is not null && NuzlolRanks.NormTier(g.RankAfter.Tier) is not null ? g.RankAfter : null;
+                if (rankAfter is null && rec.LpDelta is not null && prevAbs is not null)
+                {
+                    rankAfter = NuzlolRanks.FromAbs(prevAbs.Value + rec.LpDelta.Value);
+                }
+            }
+
+            if (rankAfter is not null)
+            {
+                rec.RankAfter = new NuzlolRank { Tier = NuzlolRanks.NormTier(rankAfter.Tier) ?? rankAfter.Tier, Division = rankAfter.Division, Lp = rankAfter.Lp };
+                run.Rank = rec.RankAfter;
+            }
+
+            var curAbs = NuzlolRanks.AbsLp(run.Rank);
+            rec.AbsAfter = curAbs;
+            if (rec.LpDelta is null && prevAbs is not null && curAbs is not null && rankAfter is not null)
+            {
+                rec.LpDelta = curAbs - prevAbs;
+            }
+
+            if (curAbs is not null)
+            {
+                run.PeakAbs = Math.Max(run.PeakAbs ?? curAbs.Value, curAbs.Value);
+            }
+
+            if (rankAfter is not null && rec.RankAfter is not null)
+            {
+                var before = prevAbs is not null ? NuzlolRanks.FromAbs(prevAbs.Value) : null;
+                if (before is not null && NuzlolRanks.NormTier(before.Tier) != rec.RankAfter.Tier && (curAbs ?? 0) > prevAbs)
+                {
+                    rec.RankUp = rec.RankAfter.Tier;
+                }
+
+                GrantBadges(run, run.Rank!, now, prevAbs is null, rec.No, toasts);
+            }
+        }
+
+        /// <summary>
+        /// Affinity: +1 for the champion played, -1 for the rest of the team. At 0, the neglect counter runs.
+        /// </summary>
+        private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        {
+            var r = run.Rules;
+            foreach (var c in TeamChamps(run).Where(c => c.Status == "alive"))
+            {
+                var limit = NuzlolRuleBook.ObedienceLimitOf(r, c);
+                if (c.Uid == played.Uid)
+                {
+                    c.Idle = 0;
+                    c.Sad = false;
+                    if (rec.Whim is not null)
+                    {
+                        // The whim is played out: the champion calms down, one point under its limit.
+                        c.Affinity = Math.Max(0, limit - 1);
+                        c.Whim = null;
+                        Log(run, "rest", $"{Short(c)} a eu son caprice : il se calme (affinité {c.Affinity})", now, rec.No, c.Uid);
+                        continue;
+                    }
+
+                    c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
+                    if (limit > 0 && !c.Shiny && c.Affinity >= limit)
+                    {
+                        c.Whim = DrawWhim(c, $"{rec.GameId}:{c.Uid}");
+                        Log(run, "rest", $"{Short(c)} a atteint {limit} d’affinité : il fait un caprice, build {c.Whim} imposé à sa prochaine game", now, rec.No, c.Uid);
+                        toasts.Add(Toast("warn", $"{Short(c)} fait un caprice", $"Il n’écoute plus : build {c.Whim} imposé s’il rejoue tout de suite. Joue quelqu’un d’autre pour le calmer.", c.ChampionId));
+                    }
+
+                    continue;
+                }
+
+                var before = c.Affinity;
+                c.Affinity = Math.Max(0, before - 1);
+                if (c.Whim is not null && c.Affinity < limit)
+                {
+                    c.Whim = null;
+                }
+
+                // Affinity does not count for a shiny, and the game it drops to 0 does not count either.
+                if (c.Shiny || before > 0)
+                {
+                    continue;
+                }
+
+                c.Idle++;
+                if (r.LeaveAfter > 0 && c.Idle >= r.LeaveAfter && NuzlolRandom.Hash01($"leave:{rec.GameId}:{c.Uid}") * 100 < r.LeaveChance)
+                {
+                    Bury(run, c, "neglect", rec.No, null, null, now);
+                    Log(run, "gone", $"{Short(c)} se sent délaissé·e et quitte l’équipe ({c.Idle} games à 0 d’affinité)", now, rec.No, c.Uid);
+                    toasts.Add(Toast("death", $"{Short(c)} est parti·e", $"{c.Idle} games sans être joué·e à 0 d’affinité", c.ChampionId));
+                    continue;
+                }
+
+                if (r.NeglectAfter > 0 && c.Idle >= r.NeglectAfter && !c.Sad)
+                {
+                    c.Sad = true;
+                    Log(run, "neglect", $"{Short(c)} est triste ({c.Idle} games à 0 d’affinité)", now, rec.No, c.Uid);
+                }
+
+                var risk = NuzlolRuleBook.LeaveRisks(run, c).FirstOrDefault();
+                if (risk is not null && (c.Idle == r.NeglectAfter || c.Idle >= (r.LeaveAfter > 0 ? r.LeaveAfter : 99) - 1))
+                {
+                    toasts.Add(Toast("warn", $"{Short(c)} : {risk.Short.ToLowerInvariant()}", risk.Fix, c.ChampionId));
+                }
+            }
+        }
+
+        private static void ApplyStreakBonus(NuzlolRunState run, NuzlolGameRecord rec, NuzlolContext ctx, List<NuzlolToast> toasts)
+        {
+            var bonus = NuzlolRuleBook.StreakBonus(run.Streak);
+            if (bonus is null)
+            {
+                return;
+            }
+
+            var b = bonus.Value;
+            run.Gold += b.Gold;
+            run.TeamChanges += b.TeamChanges;
+            if (b.Egg is not null)
+            {
+                run.Inventory[b.Egg] = Count(run.Inventory, b.Egg) + 1;
+            }
+
+            rec.StreakBonus = b.Text;
+            Log(run, "streak", $"Série de {run.Streak} victoires : {b.Text}", ctx.Now, rec.No);
+            toasts.Add(Toast("capture", $"Série de {run.Streak} !", $"Bonus : {b.Text}"));
+        }
+
+        /// <summary>
+        /// Level 1: items and runes imposed. The build comes from OP.GG, from the player killed (kill drop), or
+        /// from the first game respecting the archetype, and fills up to six items. A shiny plays what it wants.
+        /// </summary>
+        private static void CheckKit(NuzlolRunState run, NuzlolChampion c, NuzlolGameRecord rec, DataDragonCatalog catalog, DateTime now, List<NuzlolToast> toasts)
+        {
+            if (!run.Rules.CheckBuild || c.Shiny)
+            {
+                return;
+            }
+
+            var done = NuzlolArchetypes.FinishedOf(rec.Items, catalog);
+            var ks = rec.Perks?.Keystone;
+            var label = NuzlolArchetypes.ClassifyItems(rec.Items, catalog);
+
+            void Record(bool second, string what)
+            {
+                var kit = new NuzlolKit { Items = done.Take(6).ToList(), Keystone = ks, Page = rec.Perks, From = "game", Game = rec.No, Recorded = true };
+                if (second)
+                {
+                    c.Kit2 = kit;
+                }
+                else
+                {
+                    c.Kit = kit;
+                    if (label is not null)
+                    {
+                        c.Build = label;
+                    }
+                }
+
+                c.PendingRecord = null;
+                Log(run, "build", $"{Short(c)} : {what} enregistré ({done.Count} objet{(done.Count > 1 ? "s" : string.Empty)}{(ks is not null ? " + rune majeure" : string.Empty)})", now, rec.No, c.Uid);
+            }
+
+            if (c.PendingRecord == "build")
+            {
+                // Level 5: the six items change, the runes and the extra items stay.
+                var items = done.Where(id => !c.ExtraItems.Contains(id)).Take(6).ToList();
+                c.Kit = new NuzlolKit { Items = items, Keystone = c.Kit.Keystone, Page = c.Kit.Page, From = "game", Game = rec.No, Recorded = true };
+                if (label is not null)
+                {
+                    c.Build = label;
+                }
+
+                c.PendingRecord = null;
+                Log(run, "build", $"{Short(c)} : nouveau build enregistré ({items.Count} objet{(items.Count > 1 ? "s" : string.Empty)}, runes inchangées)", now, rec.No, c.Uid);
+                return;
+            }
+
+            if (c.PendingRecord == "second")
+            {
+                Record(true, "2e build");
+                return;
+            }
+
+            var penaltyText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
+            var archOk = NuzlolArchetypes.BuildOk(c.Build, label);
+            if (!c.Kit.Recorded)
+            {
+                // No base build yet (OP.GG unreachable): the archetype is imposed, and the first game respecting it fixes the build.
+                if (archOk == false)
+                {
+                    rec.BuildCheck = new NuzlolBuildCheck { Ok = false, Archetype = c.Build, Actual = label };
+                    Log(run, "warning", $"Build non respecté : archétype {c.Build} imposé, {label} joué{penaltyText}", now, rec.No, c.Uid);
+                    toasts.Add(Toast("warn", "Archétype non respecté", $"{c.Build} imposé, {label} joué{penaltyText}", c.ChampionId));
+                    return;
+                }
+
+                if (done.Count > 0)
+                {
+                    Record(false, "build imposé");
+                }
+
+                return;
+            }
+
+            var kitNow = c.Kit;
+
+            // The build fills up to six items over the first games (only while the archetype is respected).
+            if (kitNow.Items.Count < 6 && archOk != false)
+            {
+                foreach (var id in done)
+                {
+                    if (kitNow.Items.Count < 6 && !kitNow.Items.Contains(id) && !(c.Kit2?.Items.Contains(id) ?? false) && !c.ExtraItems.Contains(id))
+                    {
+                        kitNow.Items.Add(id);
+                    }
+                }
+            }
+
+            kitNow.Keystone ??= ks;
+            var allowedItems = kitNow.Items.Concat(c.Kit2?.Items ?? new List<int>()).Concat(c.ExtraItems.Where(x => x > 0)).ToHashSet();
+            var allowedKeystones = new[] { kitNow.Keystone, c.Kit2?.Keystone, c.ExtraKeystone }.Where(x => x is not null).ToList();
+            var badItems = done.Where(id => !allowedItems.Contains(id)).ToList();
+            int? badKeystone = ks is not null && allowedKeystones.Count > 0 && !allowedKeystones.Contains(ks) ? ks : null;
+            rec.BuildCheck = new NuzlolBuildCheck { Ok = badItems.Count == 0 && badKeystone is null, BadItems = badItems, BadKeystone = badKeystone, Actual = label };
+            if (!rec.BuildCheck.Ok)
+            {
+                var parts = new List<string>();
+                if (badItems.Count > 0)
+                {
+                    parts.Add($"{badItems.Count} objet{(badItems.Count > 1 ? "s" : string.Empty)} hors build ({string.Join(", ", badItems.Select(id => catalog.Item(id)?.Name ?? id.ToString()))})");
+                }
+
+                if (badKeystone is not null)
+                {
+                    parts.Add("rune majeure différente");
+                }
+
+                var what = string.Join(" et ", parts);
+                Log(run, "warning", $"Build non respecté : {what}{penaltyText}", now, rec.No, c.Uid);
+                toasts.Add(Toast("warn", "Build non respecté", $"{what}{penaltyText}", c.ChampionId));
+            }
+        }
+
+        /// <summary>
+        /// Each kill on a champion may drop it, with the exact build of the player killed (items and runes).
+        /// </summary>
+        private static void KillDrops(NuzlolRunState run, NuzlolGameRecord rec, NuzlolContext ctx, List<NuzlolToast> toasts)
+        {
+            if (run.Rules.KillDropChance <= 0)
+            {
+                return;
+            }
+
+            var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            foreach (var e in rec.Enemies)
+            {
+                if (owned.Contains(e.Key) || e.KillsByMe == 0)
+                {
+                    continue;
+                }
+
+                var hit = 0;
+                for (var n = 1; n <= e.KillsByMe && hit == 0; n++)
+                {
+                    if (NuzlolRandom.KillDropRoll(rec.GameId, e.Key, n, run.Rules.KillDropChance))
+                    {
+                        hit = n;
+                    }
+                }
+
+                if (hit == 0)
+                {
+                    continue;
+                }
+
+                var meta = ctx.Catalog.ChampionByKey(e.Key);
+                var skin = CapturedSkin(run, rec, e.Key, meta, ctx.OwnedSkins);
+                var shiny = ShinyRoll(run.Rules, NuzlolRandom.Hash01($"shiny:{rec.GameId}:{e.Key}"));
+                var items = ctx.Catalog.Items.Count > 0 ? NuzlolArchetypes.FinishedOf(e.Items, ctx.Catalog) : e.Items.Where(x => x > 0).ToList();
+                var ch = MakeChampion(
+                    run,
+                    new NuzlolStarterOption
+                    {
+                        ChampionId = e.Id ?? meta?.Id ?? string.Empty,
+                        Key = e.Key,
+                        Name = e.Name,
+                        Title = meta?.Title ?? string.Empty,
+                        SkinNum = skin.Num,
+                        SkinName = skin.Name,
+                        SkinPending = skin.Pending,
+                        Shiny = shiny,
+                        Build = e.Build,
+                        Kit = new NuzlolKit { Items = items.Take(6).ToList(), Keystone = e.Perks?.Keystone, Page = e.Perks, From = "kill", Victim = e.Name },
+                    },
+                    "kill",
+                    null,
+                    ctx.Now,
+                    rec.No);
+                var dest = Place(run, ch);
+                owned.Add(e.Key);
+                rec.Drops.Add(new NuzlolDrop { Uid = ch.Uid, Key = e.Key, Id = ch.ChampionId, Name = e.Name, Shiny = shiny, Kill = hit });
+                Log(run, "drop", $"Drop sur kill : {e.Name}{(shiny ? " ✦ SHINY" : string.Empty)} (build du joueur, {(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, rec.No, ch.Uid);
+                var skinText = skin.Num > 0 ? $" · {skin.Name}" : string.Empty;
+                toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{e.Name} droppé·e !", $"Avec le build exact du joueur{skinText} · {(dest == "team" ? "rejoint l’équipe" : "rangé·e au PC")}", ch.ChampionId));
+            }
+        }
+
+        // The skin of a champion dropped on a kill: the one it wore in that game when the player owns it (only the
+        // client knows it, through the bridge), the base skin otherwise.
+        private static (int Num, string Name, bool Pending) CapturedSkin(NuzlolRunState run, NuzlolGameRecord rec, string key, DataDragonChampion? meta, Dictionary<string, List<int>>? owned)
+        {
+            var live = run.LiveSkins;
+            if (live is null || live.GameId != rec.GameId || !live.Skins.TryGetValue(key, out var num) || num <= 0)
+            {
+                return (0, BaseSkinName, false);
+            }
+
+            var known = meta?.Skins.FirstOrDefault(s => s.Num == num);
+            var mine = owned is not null && owned.TryGetValue(key, out var nums) && nums.Contains(num);
+            return known is not null && mine ? (num, known.Name, false) : (0, BaseSkinName, false);
+        }
+
+        // The event of the next game that counts: the capture game when a round is open, otherwise drawn on the
+        // run and its count of valid games, so a reload or a second tab agree.
+        private static void PlanNextEvent(NuzlolRunState run)
+        {
+            if (run.Status is not "active" and not "paused")
+            {
+                run.NextEvent = null;
+                return;
+            }
+
+            var i = 0;
+            double Rng() => NuzlolRandom.Hash01($"event:{run.Id}:{run.ValidGames}:{i++}");
+            run.NextEvent = run.Rounds.Pending > 0 ? NuzlolRuleBook.CaptureEvent() : NuzlolRuleBook.DrawEvent(run.Rules, Rng);
+        }
+
+        private static NuzlolGameEvent? CopyEvent(NuzlolGameEvent? ev) => ev is null ? null : new NuzlolGameEvent
+        {
+            Kind = ev.Kind,
+            Type = ev.Type,
+            N = ev.N,
+            Label = ev.Label,
+            Gold = ev.Gold,
+        };
+
+        private static NuzlolKit CopyKit(NuzlolKit kit) => new NuzlolKit
+        {
+            Items = kit.Items.ToList(),
+            Keystone = kit.Keystone,
+            Page = kit.Page,
+            From = kit.From,
+            Role = kit.Role,
+            Victim = kit.Victim,
+            Game = kit.Game,
+            Recorded = kit.Recorded,
+        };
+
+        // A capricious champion insists on another archetype than its own.
+        private static string DrawWhim(NuzlolChampion c, string seed)
+        {
+            var pool = NuzlolArchetypes.All.Where(a => a != c.Build).ToList();
+            return pool[Math.Min(pool.Count - 1, (int)Math.Floor(NuzlolRandom.Hash01($"whim:{seed}") * pool.Count))];
+        }
+
+        // A capricious champion is checked on the archetype it insisted on, not on its build.
+        private static void CheckWhim(NuzlolRunState run, NuzlolChampion c, NuzlolGameRecord rec, DataDragonCatalog catalog, DateTime now, List<NuzlolToast> toasts)
+        {
+            var whim = c.Whim!;
+            var label = NuzlolArchetypes.ClassifyItems(rec.Items, catalog);
+            rec.Whim = whim;
+            rec.BuildCheck = new NuzlolBuildCheck { Ok = NuzlolArchetypes.BuildOk(whim, label) != false, Archetype = whim, Actual = label };
+            if (rec.BuildCheck.Ok)
+            {
+                Log(run, "build", $"Caprice respecté : {Short(c)} joué en {whim}", now, rec.No, c.Uid);
+                return;
+            }
+
+            var penaltyText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
+            Log(run, "warning", $"Caprice non respecté : {whim} imposé, {label ?? "autre chose"} joué{penaltyText}", now, rec.No, c.Uid);
+            toasts.Add(Toast("warn", "Caprice non respecté", $"{whim} imposé, {label ?? "autre chose"} joué{penaltyText}", c.ChampionId));
+        }
+
+        // The second life of an evolved champion: back to what it was before evolving, at level 1.
+        private static void Devolve(NuzlolRunState run, NuzlolChampion c, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        {
+            var pre = c.PreEvolution!;
+            c.SkinNum = pre.SkinNum;
+            c.SkinName = pre.SkinName;
+            c.SkinPending = false;
+            c.Build = pre.Build;
+            c.Kit = CopyKit(pre.Kit);
+            c.Kit2 = null;
+            c.ExtraItems = new List<int>();
+            c.ExtraKeystone = null;
+            c.PerksUsed = new NuzlolPerksUsed();
+            c.PendingRecord = null;
+            c.Whim = null;
+            c.Level = 1;
+            c.Affinity = c.Shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart;
+            c.PreEvolution = null;
+            rec.Devolved = true;
+            Log(run, "devolve", $"{Short(c)} tombe mais perd son évolution : retour au niveau 1, ancien skin, ancien build", now, rec.No, c.Uid);
+            toasts.Add(Toast("death", $"{Short(c)} perd son évolution", "Sa 2e vie est consommée : retour au niveau 1, tel qu’il était avant d’évoluer.", c.ChampionId));
+        }
+
+        private static void BuildWheel(NuzlolRunState run, NuzlolGameRecord rec, DataDragonCatalog catalog, List<NuzlolToast> toasts, DateTime now)
+        {
+            // Every champion never faced is already in the run: the wheel falls back to every champion not in it.
+            var pool = FreshPool(run, catalog);
+            var any = pool.Count == 0;
+            if (any)
+            {
+                var inRun = run.Champions.Select(c => c.Key).ToHashSet();
+                pool = catalog.Champions.Where(c => !inRun.Contains(c.Key)).ToList();
+            }
+
+            if (pool.Count == 0)
+            {
+                rec.CaptureResult = "none";
+                Log(run, "capture_lost", "Game de capture gagnée, mais tous les champions sont déjà dans la run", now, rec.No);
+                return;
+            }
+
+            run.Wheels.Add(new NuzlolWheel
+            {
+                Id = $"w{++run.Seq}",
+                Kind = any ? "any" : "capture",
+                GameNo = rec.No,
+                CreatedOn = now,
+                Status = "ready",
+                Candidates = pool.Select(c => new NuzlolWheelCandidate { Key = c.Key, Id = c.Id, Name = c.Name, Title = c.Title }).ToList(),
+            });
+            rec.CaptureResult = "wheel";
+            var plural = pool.Count > 1 ? "s" : string.Empty;
+            var n = any ? $"{pool.Count} champion{plural} pas encore dans la run (tous ceux jamais affrontés y sont déjà)" : $"{pool.Count} champion{plural} jamais affronté{plural}";
+            Log(run, "capture_ready", $"Game de capture gagnée : roue de {n}", now, rec.No);
+            toasts.Add(Toast("capture", "Game de capture gagnée !", $"La roue t’attend : {n}"));
+        }
+
+        private static NuzlolEgg NewEgg(NuzlolRunState run, NuzlolShopItem item, IReadOnlyList<string>? chosenUids, NuzlolContext ctx, int? gameNo)
+        {
+            var traits = ctx.Traits ?? throw new NuzlolEngineException("Les postes et régions des champions sont indisponibles pour l’instant : réessaie dans un moment.", 503);
+            var cooldown = run.Rules.EggCooldown;
+            var available = run.Champions.Where(c => c.Status == "alive" && run.ValidGames >= c.EggCooldownUntil).ToList();
+
+            // The parents: the chosen ones first, then a draw among the run's other available champions.
+            var chosen = (chosenUids ?? Array.Empty<string>()).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToList();
+            if (chosen.Count != item.ChosenParents)
+            {
+                Fail(item.ChosenParents switch
+                {
+                    0 => "Les parents de cet œuf sont tirés au sort : n’en choisis aucun.",
+                    1 => "Choisis un parent : l’autre sera tiré au sort.",
+                    _ => "Choisis les deux parents.",
+                });
+            }
+
+            var picked = new List<(NuzlolChampion Champion, string How)>();
+            foreach (var uid in chosen)
+            {
+                var c = available.FirstOrDefault(x => x.Uid == uid);
+                if (c is null)
+                {
+                    var known = GetChamp(run, uid);
+                    Fail(known is null || known.Status != "alive"
+                        ? "Un parent doit être un champion en vie de ta run."
+                        : $"{Short(known)} est déjà parent d’un œuf récent : encore {known.EggCooldownUntil - run.ValidGames} game(s) à attendre.");
+                }
+
+                picked.Add((c!, "chosen"));
+            }
+
+            while (picked.Count < 2)
+            {
+                var rest = available.Where(c => picked.All(x => x.Champion.Uid != c.Uid)).ToList();
+                if (rest.Count == 0)
+                {
+                    Fail($"Il faut deux champions en vie qui n’ont pas été parents d’un œuf depuis {cooldown} games.");
+                }
+
+                picked.Add((rest[ctx.Rng.Next(rest.Count)], "random"));
+            }
+
+            var parents = picked.Select(x =>
+            {
+                var region = traits.RegionOf(x.Champion.Key);
+                return new NuzlolEggParent
+                {
+                    Uid = x.Champion.Uid,
+                    Key = x.Champion.Key,
+                    ChampionId = x.Champion.ChampionId,
+                    Name = x.Champion.Name,
+                    Role = traits.RoleOf(x.Champion.Key),
+                    Region = region,
+                    RegionName = region is null ? null : traits.RegionName(region),
+                    How = x.How,
+                };
+            }).ToList();
+
+            // What may hatch: any champion not yet in the run that shares a parent's main position or region.
+            var roles = parents.Select(x => x.Role).OfType<string>().Distinct().ToList();
+            var regions = parents.Select(x => x.Region).OfType<string>().Distinct().ToList();
+            var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            var pool = ctx.Catalog.Champions
+                .Where(c => !owned.Contains(c.Key))
+                .Where(c => (traits.RoleOf(c.Key) is string r && roles.Contains(r)) || (traits.RegionOf(c.Key) is string g && regions.Contains(g)))
+                .Select(c => c.Key)
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToList();
+            if (pool.Count == 0)
+            {
+                Fail($"Aucun champion hors de ta run ne partage le poste ou la région de {parents[0].Name} et {parents[1].Name}.");
+            }
+
+            var egg = new NuzlolEgg
+            {
+                Id = $"e{++run.Seq}",
+                Rarity = item.Egg ?? "common",
+                Name = item.Name,
+                Parents = parents,
+                Roles = roles,
+                Regions = regions.Select(traits.RegionName).ToList(),
+                Pool = pool,
+                Goals = EggGoals(parents, traits, ctx),
+                Status = "incubating",
+                CreatedOn = ctx.Now,
+                CreatedGame = gameNo,
+            };
+
+            foreach (var (champion, _) in picked)
+            {
+                champion.EggCooldownUntil = run.ValidGames + cooldown;
+            }
+
+            run.Eggs.Add(egg);
+            var names = string.Join(" × ", parents.Select(x => x.Name));
+            Log(run, "egg", $"{egg.Name} ({names}) mis à couver : {string.Join(" · ", egg.Goals.Select(g => g.Label))}", ctx.Now);
+            return egg;
+        }
+
+        // Two goals, one about each parent: playing it, its region or its position. Now and then the second
+        // one asks for a win with each of them instead.
+        private static List<NuzlolEggGoal> EggGoals(List<NuzlolEggParent> parents, NuzlolTraits traits, NuzlolContext ctx)
+        {
+            var goals = new List<NuzlolEggGoal>();
+            foreach (var parent in parents)
+            {
+                var options = new List<NuzlolEggGoal>
+                {
+                    new NuzlolEggGoal { Type = "parent_win", ParentUid = parent.Uid, Keys = new List<string> { parent.Key }, Subject = parent.Name },
+                    new NuzlolEggGoal { Type = "parent_kills", N = 7, ParentUid = parent.Uid, Keys = new List<string> { parent.Key }, Subject = parent.Name },
+                    new NuzlolEggGoal { Type = "parent_kda", N = 4, ParentUid = parent.Uid, Keys = new List<string> { parent.Key }, Subject = parent.Name },
+                };
+                if (parent.Region is not null)
+                {
+                    var keys = traits.Regions.Where(x => x.Value == parent.Region).Select(x => x.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+                    options.Add(new NuzlolEggGoal { Type = "region_win", Target = 2, Keys = keys, Subject = parent.RegionName });
+                }
+
+                var position = NuzlolRuleBook.RiotPosition(parent.Role);
+                if (position is not null)
+                {
+                    options.Add(new NuzlolEggGoal { Type = "role_win", Target = 2, Position = position, Subject = NuzlolRuleBook.PositionLabel(parent.Role!) });
+                }
+
+                // Not twice the same kind of goal (nor twice the same region or position) on one egg.
+                var fresh = options.Where(o => goals.All(g => g.Type != o.Type)).ToList();
+                goals.Add((fresh.Count > 0 ? fresh : options)[ctx.Rng.Next((fresh.Count > 0 ? fresh : options).Count)]);
+            }
+
+            if (parents.Count == 2 && parents[0].Key != parents[1].Key && ctx.Rng.NextDouble() < 0.25)
+            {
+                goals[1] = new NuzlolEggGoal
+                {
+                    Type = "duo",
+                    Target = 2,
+                    Keys = parents.Select(x => x.Key).ToList(),
+                    Subject = $"{parents[0].Name} et {parents[1].Name}",
+                };
+            }
+
+            foreach (var goal in goals)
+            {
+                goal.Label = NuzlolRuleBook.EggGoalLabel(goal);
+            }
+
+            return goals;
+        }
+
+        private static void EggsProgress(NuzlolRunState run, NuzlolGameRecord rec, NuzlolContext ctx, List<NuzlolToast> toasts)
+        {
+            foreach (var egg in run.Eggs.ToList())
+            {
+                if (egg.Status != "incubating" || egg.CreatedGame == rec.No)
+                {
+                    continue;
+                }
+
+                var kda = (rec.Kills + rec.Assists) / (double)Math.Max(1, rec.Deaths);
+                var minutes = rec.Duration / 60.0;
+                foreach (var g in egg.Goals.Where(g => !g.Done))
+                {
+                    var n = g.N ?? 0;
+                    switch (g.Type)
+                    {
+                        case "wins":
+                            if (rec.Win)
+                            {
+                                g.Progress++;
+                            }
+
+                            break;
+                        case "streak":
+                            g.Progress = rec.Win ? g.Progress + 1 : 0;
+                            break;
+                        case "diff":
+                            if (rec.Win && !g.Seen.Contains(rec.ChampionKey))
+                            {
+                                g.Seen.Add(rec.ChampionKey);
+                                g.Progress = g.Seen.Count;
+                            }
+
+                            break;
+                        case "kills":
+                            g.Progress = rec.Win && rec.Kills >= n ? 1 : g.Progress;
+                            break;
+                        case "deathless":
+                            g.Progress = rec.Win && rec.Deaths == 0 ? 1 : g.Progress;
+                            break;
+                        case "kda":
+                            g.Progress = rec.Win && kda >= n ? 1 : g.Progress;
+                            break;
+                        case "vision":
+                            g.Progress = rec.Win && rec.Vision >= n ? 1 : g.Progress;
+                            break;
+                        case "damage":
+                            g.Progress = rec.Win && rec.Damage >= n ? 1 : g.Progress;
+                            break;
+                        case "fast":
+                            g.Progress = rec.Win && minutes > 0 && minutes < n ? 1 : g.Progress;
+                            break;
+                        case "cs":
+                            g.Progress = rec.Win && minutes > 0 && rec.Cs / minutes >= n ? 1 : g.Progress;
+                            break;
+                        case "item":
+                            g.Progress = rec.Win && g.Item is not null && rec.Items.Contains(g.Item.Value) ? 1 : g.Progress;
+                            break;
+                        case "parent_win":
+                            g.Progress = rec.Win && g.Keys.Contains(rec.ChampionKey) ? 1 : g.Progress;
+                            break;
+                        case "parent_kills":
+                            g.Progress = rec.Win && g.Keys.Contains(rec.ChampionKey) && rec.Kills >= n ? 1 : g.Progress;
+                            break;
+                        case "parent_kda":
+                            g.Progress = rec.Win && g.Keys.Contains(rec.ChampionKey) && kda >= n ? 1 : g.Progress;
+                            break;
+                        case "region_win":
+                            if (rec.Win && g.Keys.Contains(rec.ChampionKey))
+                            {
+                                g.Progress++;
+                            }
+
+                            break;
+                        case "role_win":
+                            if (rec.Win && g.Position is not null && rec.Position == g.Position)
+                            {
+                                g.Progress++;
+                            }
+
+                            break;
+                        case "duo":
+                            if (rec.Win && g.Keys.Contains(rec.ChampionKey) && !g.Seen.Contains(rec.ChampionKey))
+                            {
+                                g.Seen.Add(rec.ChampionKey);
+                                g.Progress = g.Seen.Count;
+                            }
+
+                            break;
+                    }
+
+                    if (g.Progress >= g.Target)
+                    {
+                        g.Done = true;
+                        Log(run, "egg", $"{egg.Name} : objectif rempli ({g.Label})", ctx.Now, rec.No);
+                    }
+                }
+
+                if (egg.Goals.All(g => g.Done))
+                {
+                    Hatch(run, egg, ctx, toasts, rec.No);
+                }
+            }
+        }
+
+        private static void Hatch(NuzlolRunState run, NuzlolEgg egg, NuzlolContext ctx, List<NuzlolToast> toasts, int gameNo)
+        {
+            // A fusion egg hatches from the pool it was laid with, minus whoever joined the run since.
+            var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            var pool = egg.Pool.Count > 0
+                ? egg.Pool.Where(k => !owned.Contains(k)).Select(ctx.Catalog.ChampionByKey).OfType<DataDragonChampion>().ToList()
+                : FreshPool(run, ctx.Catalog);
+            egg.Status = "hatched";
+            egg.HatchedOn = ctx.Now;
+            if (pool.Count == 0)
+            {
+                run.Gold += 300;
+                Log(run, "egg", $"{egg.Name} éclos… vide : tous ses champions possibles sont déjà dans la run (+300 or)", ctx.Now);
+                return;
+            }
+
+            var meta = pool[ctx.Rng.Next(pool.Count)];
+            var skin = RollSkin(ctx.OwnedSkins, meta, ctx.Rng.NextDouble);
+            var shiny = ShinyRoll(run.Rules, ctx.Rng.NextDouble());
+            var ch = MakeChampion(
+                run,
+                new NuzlolStarterOption
+                {
+                    ChampionId = meta.Id,
+                    Key = meta.Key,
+                    Name = meta.Name,
+                    Title = meta.Title,
+                    SkinNum = skin.Num,
+                    SkinName = skin.Name,
+                    SkinPending = skin.Pending,
+                    Build = NuzlolArchetypes.ChampionBuild(meta, ctx.Rng.NextDouble),
+                    Shiny = shiny,
+                },
+                "egg",
+                null,
+                ctx.Now,
+                gameNo);
+            var dest = Place(run, ch);
+            egg.ResultUid = ch.Uid;
+            Log(run, "hatch", $"{egg.Name} éclos : {ch.Name}{(shiny ? " ✦ SHINY" : string.Empty)} ({(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, gameNo, ch.Uid);
+            toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{egg.Name} éclos !", $"{ch.Name} {(dest == "team" ? "rejoint l’équipe" : "est rangé·e au PC")}", ch.ChampionId));
+        }
+    }
+}

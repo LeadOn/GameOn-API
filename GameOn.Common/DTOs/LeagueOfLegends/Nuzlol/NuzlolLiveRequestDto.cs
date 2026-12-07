@@ -1,0 +1,35 @@
+// <copyright file="NuzlolLiveRequestDto.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System;
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// A game in progress, as the local bridge reads it from the League client.
+    /// </summary>
+    public class NuzlolLiveRequestDto
+    {
+        /// <summary>
+        /// Gets or sets Riot's numeric game ID.
+        /// </summary>
+        public string GameId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the champion the player is playing (Data Dragon ID).
+        /// </summary>
+        public string ChampionId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the game time, in seconds.
+        /// </summary>
+        public int GameTime { get; set; }
+
+        /// <summary>
+        /// Gets or sets the enemies.
+        /// </summary>
+        public List<NuzlolLiveEnemyDto> Enemies { get; set; } = new List<NuzlolLiveEnemyDto>();
+    }
+}

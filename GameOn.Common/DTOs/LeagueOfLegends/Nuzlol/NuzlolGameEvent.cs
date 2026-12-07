@@ -1,0 +1,42 @@
+// <copyright file="NuzlolGameEvent.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    /// <summary>
+    /// What a game is worth beyond its result: a capture game, an objective that pays shop gold, or double experience.
+    /// </summary>
+    public class NuzlolGameEvent
+    {
+        /// <summary>
+        /// Gets or sets the kind: capture, objective or doubleXp.
+        /// </summary>
+        public string Kind { get; set; } = "objective";
+
+        /// <summary>
+        /// Gets or sets the objective type (kills, deathless, kda, soul, baron, firstBlood, vision, cs, damage, fast, kp), null for the other kinds.
+        /// </summary>
+        public string? Type { get; set; }
+
+        /// <summary>
+        /// Gets or sets the objective threshold.
+        /// </summary>
+        public double? N { get; set; }
+
+        /// <summary>
+        /// Gets or sets the French label.
+        /// </summary>
+        public string Label { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the shop gold an objective pays.
+        /// </summary>
+        public int Gold { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the objective was met, once the game is played; null before.
+        /// </summary>
+        public bool? Done { get; set; }
+    }
+}

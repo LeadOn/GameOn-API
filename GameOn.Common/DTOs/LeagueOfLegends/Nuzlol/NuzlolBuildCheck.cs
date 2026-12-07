@@ -1,0 +1,40 @@
+// <copyright file="NuzlolBuildCheck.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System;
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// The end-of-game check of the imposed build.
+    /// </summary>
+    public class NuzlolBuildCheck
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the build was respected.
+        /// </summary>
+        public bool Ok { get; set; }
+
+        /// <summary>
+        /// Gets or sets the finished items outside the build.
+        /// </summary>
+        public List<int> BadItems { get; set; } = new List<int>();
+
+        /// <summary>
+        /// Gets or sets the keystone played when it was not allowed.
+        /// </summary>
+        public int? BadKeystone { get; set; }
+
+        /// <summary>
+        /// Gets or sets the archetype imposed, when the archetype itself failed.
+        /// </summary>
+        public string? Archetype { get; set; }
+
+        /// <summary>
+        /// Gets or sets the archetype actually played.
+        /// </summary>
+        public string? Actual { get; set; }
+    }
+}
