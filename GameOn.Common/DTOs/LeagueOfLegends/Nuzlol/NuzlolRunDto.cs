@@ -66,5 +66,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the skins the run's player owns, by numeric champion key; empty until the local bridge has read them.
         /// </summary>
         public Dictionary<string, List<NuzlolSkinDto>> OwnedSkins { get; set; } = new Dictionary<string, List<NuzlolSkinDto>>();
+
+        /// <summary>
+        /// Gets or sets the other crew runs that played the same games, by match ID; empty when the run played alone.
+        /// </summary>
+        public Dictionary<string, List<NuzlolMateDto>> Mates { get; set; } = new Dictionary<string, List<NuzlolMateDto>>();
     }
 }

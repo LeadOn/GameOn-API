@@ -37,7 +37,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         /// </summary>
         /// <param name="json">JSON.</param>
         /// <returns>The run.</returns>
-        public static NuzlolRunState ReadRun(string json) => JsonSerializer.Deserialize<NuzlolRunState>(json, Options) ?? new NuzlolRunState();
+        public static NuzlolRunState ReadRun(string json)
+        {
+            var run = JsonSerializer.Deserialize<NuzlolRunState>(json, Options) ?? new NuzlolRunState();
+            Engine.NuzlolEngine.RepairDeaths(run);
+            return run;
+        }
 
         /// <summary>
         /// Reads a value, or its default when the JSON is empty or unreadable.

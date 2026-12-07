@@ -49,7 +49,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// <summary>
         /// Gets or sets the shiny odds: one new champion in N (0 for never). Same odds everywhere.
         /// </summary>
-        public int ShinyOdds { get; set; } = 400;
+        public int ShinyOdds { get; set; } = 1000;
 
         /// <summary>
         /// Gets or sets the team size.
@@ -95,6 +95,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets after how many games at 0 affinity a champion may leave (0 for never).
         /// </summary>
         public int LeaveAfter { get; set; } = 8;
+
+        /// <summary>
+        /// Gets or sets after how many games without being played a champion on the PC leaves, at the next one (0 for never).
+        /// </summary>
+        public int PcLeaveAfter { get; set; } = 20;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that a neglected champion leaves on each game.

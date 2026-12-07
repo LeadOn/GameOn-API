@@ -33,6 +33,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="LeagueOfLegends\Nuzlol\Services\NuzlolBuildSnapshot.json" LogicalName="NuzlolBuildSnapshot.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\images\gameon-icon.png">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>

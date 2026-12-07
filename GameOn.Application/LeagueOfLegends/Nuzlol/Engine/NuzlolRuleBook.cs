@@ -24,8 +24,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// </summary>
         public static readonly IReadOnlyList<NuzlolShopItem> ShopItems = new List<NuzlolShopItem>
         {
-            new NuzlolShopItem { Id = "revive", Name = "Rappel", Price = 800, Description = "Ramène un champion mort au combat. Il revient au PC, niveau conservé.", Target = "dead" },
+            new NuzlolShopItem { Id = "revive", Name = "Rappel", Price = 2000, Description = "Ramène un champion mort au combat. Il revient au PC, niveau conservé.", Target = "dead" },
             new NuzlolShopItem { Id = "treat", Name = "Friandise", Price = 150, Description = "Un champion de l’équipe n’est plus triste : affinité à 2, oubli remis à zéro.", Target = "team" },
+            new NuzlolShopItem { Id = "bond", Name = "Lien d’amitié", Price = 350, Description = "Un champion de l’équipe gagne 3 d’affinité (sans aller jusqu’au caprice), oubli remis à zéro.", Target = "team" },
             new NuzlolShopItem { Id = "obey", Name = "Potion de calme", Price = 200, Description = "Un champion capricieux (affinité au maximum) se calme : il rejoue son build imposé.", Target = "team" },
             new NuzlolShopItem { Id = "teamTicket", Name = "Ticket d’équipe", Price = 250, Description = "+1 changement d’équipe (sinon, 1 toutes les 10 games).", Instant = true },
             new NuzlolShopItem { Id = "reroll", Name = "Relance de roue", Price = 300, Description = "Relance une roue de capture déjà tournée, avant de valider." },
@@ -125,6 +126,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             r.AffinityShiny = Clamp(r.AffinityShiny, 0, 10);
             r.NeglectAfter = Clamp(r.NeglectAfter, 0, 50);
             r.LeaveAfter = Clamp(r.LeaveAfter, 0, 50);
+            r.PcLeaveAfter = Clamp(r.PcLeaveAfter, 0, 100);
             r.LeaveChance = Clamp(r.LeaveChance, 0, 100);
             r.BuildPenalty = r.BuildPenalty == "none" ? "none" : "noReward";
             r.MaxEggs = Clamp(r.MaxEggs, 1, 6);
@@ -351,12 +353,31 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static List<NuzlolLeaveRisk> LeaveRisks(NuzlolRunState run, NuzlolChampion champion)
         {
             var risks = new List<NuzlolLeaveRisk>();
+            var r = run.Rules;
+            if (champion.Status == "alive" && !champion.Shiny && run.Pc.Contains(champion.Uid))
+            {
+                // On the PC: after N games without being played, it leaves at the next one.
+                var pcLeft = r.PcLeaveAfter - champion.PcIdle;
+                if (r.PcLeaveAfter > 0 && pcLeft <= 5)
+                {
+                    risks.Add(new NuzlolLeaveRisk
+                    {
+                        Kind = "pc",
+                        Level = pcLeft <= 1 ? "critical" : "warn",
+                        Short = pcLeft <= 0 ? "PART À LA PROCHAINE GAME" : $"PART DANS {pcLeft + 1} GAMES",
+                        Reason = $"Pas joué depuis {champion.PcIdle} games. Au bout de {r.PcLeaveAfter} games sans être joué, il quitte le PC à la suivante.",
+                        Fix = "Mets-le dans l’équipe et joue-le.",
+                    });
+                }
+
+                return risks;
+            }
+
             if (champion.Status != "alive" || champion.Shiny || !run.Team.Contains(champion.Uid) || champion.Affinity > 0)
             {
                 return risks;
             }
 
-            var r = run.Rules;
             var idle = champion.Idle;
             const string Fix = "Joue-le à la prochaine game (affinité +1) ou donne-lui une friandise. Au PC, il ne risque rien.";
             if (r.LeaveAfter > 0 && idle >= r.LeaveAfter)

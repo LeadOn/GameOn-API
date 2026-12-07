@@ -20,6 +20,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static readonly IReadOnlyList<string> All = new[] { "Support", "AP", "Critique", "Létalité", "On-hit", "Bruiser", "Tank" };
 
         // Support quest items, in case Data Dragon's tags miss them.
+        // Items that transform in game: Data Dragon does not link them to their starting form.
+        private static readonly Dictionary<int, int> Transforms = new Dictionary<int, int> { [3042] = 3004, [3040] = 3003, [3121] = 3119 };
+
         private static readonly HashSet<int> SupportItems = new HashSet<int> { 3865, 3866, 3867, 3869, 3870, 3871, 3876, 3877 };
 
         private static readonly Dictionary<string, string> Family = new Dictionary<string, string>
@@ -28,7 +31,25 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         };
 
         /// <summary>
-        /// Whether an item is a finished one, which the imposed build checks: no consumable, trinket or component.
+        /// Whether an item respects a build: one of its items, a component of one, or its upgrade (Muramana,
+        /// Seraph's, tier-3 boots…).
+        /// </summary>
+        /// <param name="id">Item ID.</param>
+        /// <param name="allowed">Items of the build.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>True when it respects the build.</returns>
+        public static bool InBuildTree(int id, IReadOnlySet<int> allowed, DataDragonCatalog catalog)
+        {
+            if (allowed.Contains(id) || ComponentsOf(id, catalog).Overlaps(allowed))
+            {
+                return true;
+            }
+
+            return allowed.Any(a => ComponentsOf(a, catalog).Contains(id));
+        }
+
+        /// <summary>
+        /// Whether an item is finished (checked by the imposed build): neither a consumable, a trinket nor a component.
         /// </summary>
         /// <param name="id">Item ID.</param>
         /// <param name="catalog">Data Dragon catalog.</param>
@@ -71,6 +92,69 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <param name="catalog">Data Dragon catalog.</param>
         /// <returns>The archetype, or null when nothing tells.</returns>
         public static string? ClassifyItems(IEnumerable<int> itemIds, DataDragonCatalog catalog)
+            => Classify(itemIds, catalog);
+
+        /// <summary>
+        /// The archetype a game reads as, with leniency: until the player is full items (six finished ones), a
+        /// support item does not count — a game ended early where they had to go support does not betray them.
+        /// </summary>
+        /// <param name="itemIds">Items of the game.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>The archetype, or null.</returns>
+        public static string? FairLabel(IReadOnlyCollection<int> itemIds, DataDragonCatalog catalog)
+        {
+            var full = FinishedOf(itemIds, catalog).Count >= 6;
+            return Classify(full ? itemIds : itemIds.Where(id => !SupportItems.Contains(id) && !(catalog.Item(id)?.Tags.Contains("GoldPer") ?? false)), catalog);
+        }
+
+        /// <summary>
+        /// A coherent archetype for a champion without items (starter, wheel, egg), from Riot's classes.
+        /// </summary>
+        /// <param name="champion">Champion.</param>
+        /// <param name="rng">Random source in [0, 1).</param>
+        /// <returns>The archetype.</returns>
+        public static string ChampionBuild(DataDragonChampion champion, Func<double> rng)
+        {
+            var magic = champion.Magic > champion.Attack;
+            return champion.Tags.FirstOrDefault() switch
+            {
+                "Support" => "Support",
+                "Mage" => "AP",
+                "Marksman" => magic ? "AP" : (rng() < 0.8 ? "Critique" : "On-hit"),
+                "Assassin" => magic ? "AP" : "Létalité",
+                "Fighter" => magic ? "AP" : (rng() < 0.65 ? "Bruiser" : "Létalité"),
+                "Tank" => magic && champion.Tags.Contains("Mage") ? "AP" : "Tank",
+                _ => magic ? "AP" : "AD",
+            };
+        }
+
+        /// <summary>
+        /// Whether the archetype played respects the one imposed.
+        /// </summary>
+        /// <param name="expected">Archetype imposed.</param>
+        /// <param name="actual">Archetype played.</param>
+        /// <returns>True when respected, false when not, null when it cannot tell.</returns>
+        public static bool? BuildOk(string? expected, string? actual)
+        {
+            if (expected is null || actual is null)
+            {
+                return null;
+            }
+
+            if (expected == actual)
+            {
+                return true;
+            }
+
+            if (actual == "AD" && Family.TryGetValue(expected, out var family) && family == "AD")
+            {
+                return true;
+            }
+
+            return expected == "Bruiser" && actual == "AD";
+        }
+
+        private static string? Classify(IEnumerable<int> itemIds, DataDragonCatalog catalog)
         {
             int support = 0, ap = 0, ad = 0, crit = 0, leth = 0, attackSpeed = 0, onHit = 0, tank = 0, hp = 0, counted = 0;
 
@@ -213,51 +297,28 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             return ad >= 1 ? "AD" : null;
         }
 
-        /// <summary>
-        /// A coherent archetype for a champion without items (starter, wheel, egg), from Riot's classes.
-        /// </summary>
-        /// <param name="champion">Champion.</param>
-        /// <param name="rng">Random source in [0, 1).</param>
-        /// <returns>The archetype.</returns>
-        public static string ChampionBuild(DataDragonChampion champion, Func<double> rng)
+        // Every component of an item, at any depth (and the starting form of a transformed item).
+        private static HashSet<int> ComponentsOf(int id, DataDragonCatalog catalog)
         {
-            var magic = champion.Magic > champion.Attack;
-            return champion.Tags.FirstOrDefault() switch
+            var seen = new HashSet<int>();
+            var stack = new Stack<int>();
+            stack.Push(id);
+            while (stack.Count > 0)
             {
-                "Support" => "Support",
-                "Mage" => "AP",
-                "Marksman" => magic ? "AP" : (rng() < 0.8 ? "Critique" : "On-hit"),
-                "Assassin" => magic ? "AP" : "Létalité",
-                "Fighter" => magic ? "AP" : (rng() < 0.65 ? "Bruiser" : "Létalité"),
-                "Tank" => magic && champion.Tags.Contains("Mage") ? "AP" : "Tank",
-                _ => magic ? "AP" : "AD",
-            };
-        }
+                var current = stack.Pop();
+                var parents = (catalog.Item(current)?.From ?? new List<int>()).ToList();
+                if (Transforms.TryGetValue(current, out var start))
+                {
+                    parents.Add(start);
+                }
 
-        /// <summary>
-        /// Whether the archetype played respects the one imposed.
-        /// </summary>
-        /// <param name="expected">Archetype imposed.</param>
-        /// <param name="actual">Archetype played.</param>
-        /// <returns>True when respected, false when not, null when it cannot tell.</returns>
-        public static bool? BuildOk(string? expected, string? actual)
-        {
-            if (expected is null || actual is null)
-            {
-                return null;
+                foreach (var parent in parents.Where(seen.Add))
+                {
+                    stack.Push(parent);
+                }
             }
 
-            if (expected == actual)
-            {
-                return true;
-            }
-
-            if (actual == "AD" && Family.TryGetValue(expected, out var family) && family == "AD")
-            {
-                return true;
-            }
-
-            return expected == "Bruiser" && actual == "AD";
+            return seen;
         }
     }
 }

@@ -118,6 +118,16 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int Idle { get; set; }
 
         /// <summary>
+        /// Gets or sets how many counted games it spent on the PC since it was last played.
+        /// </summary>
+        public int PcIdle { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether it may still be given a nickname: on arrival (until its first game) or on evolving.
+        /// </summary>
+        public bool RenameOpen { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the champion is sad (neglected).
         /// </summary>
         public bool Sad { get; set; }

@@ -9,8 +9,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 
     /// <summary>
     /// Gives champions their base build: the build currently most played at the role that fits their
-    /// archetype, read on OP.GG. Best effort: without OP.GG, the archetype stays imposed and the first game
-    /// that respects it fixes the build.
+    /// archetype, read on OP.GG. A build is guaranteed BEFORE the first game without OP.GG: the last one read, or the
+    /// snapshot shipped with the API (every champion), or at worst the archetype alone; OP.GG replaces it while the
+    /// champion has not played.
     /// </summary>
     public interface INuzlolBaseKitProvider
     {
@@ -23,5 +24,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         /// <param name="cancellationToken">Cancellation token.</param>
         /// <returns>True when a build was set.</returns>
         Task<bool> Fill(NuzlolRunState run, NuzlolContext ctx, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Gives every champion a build at once, without the network (memorised builds only).
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="ctx">Engine context.</param>
+        /// <returns>True when a build was set.</returns>
+        bool Ensure(NuzlolRunState run, NuzlolContext ctx);
     }
 }

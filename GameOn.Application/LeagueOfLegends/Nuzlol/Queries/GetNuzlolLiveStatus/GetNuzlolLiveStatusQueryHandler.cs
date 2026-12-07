@@ -83,6 +83,17 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                 }
             }
 
+            // A game of another queue (Flex in a Solo/Duo run…) does not count: no drop, no capture.
+            if (live.QueueId is > 0 && run.Rules.Queues.Count > 0 && !run.Rules.Queues.Contains(live.QueueId.Value))
+            {
+                return new NuzlolLiveStatusDto { Reason = "Cette partie n’est pas dans la file de ta run : elle ne comptera pas." };
+            }
+
+            if (played is not null && run.Rules.CheckBuild && !played.Shiny && !played.Kit.Recorded)
+            {
+                return new NuzlolLiveStatusDto { Reason = $"Le build de {NuzlolEngine.Display(played)} n’est pas encore fixé : la game ne comptera pas." };
+            }
+
             if (me is null || played is null)
             {
                 return new NuzlolLiveStatusDto

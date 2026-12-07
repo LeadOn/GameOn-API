@@ -4,6 +4,8 @@
 
 namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 {
+    using System.Collections.Concurrent;
+    using System.Text.Json;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
     using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
     using GameOn.External.DataDragon.Models;
@@ -38,6 +40,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             ["SUPPORT"] = "Support",
         };
 
+        // The OP.GG builds of every champion, shipped with the API: a build always exists, even when OP.GG is down.
+        private static readonly Lazy<Dictionary<string, NuzlolKit>> Snapshot = new Lazy<Dictionary<string, NuzlolKit>>(ReadSnapshot);
+
+        // The builds OP.GG gave since the API started: fresher than the snapshot.
+        private static readonly ConcurrentDictionary<string, NuzlolKit> Learned = new ConcurrentDictionary<string, NuzlolKit>();
+
         // After a failure, OP.GG is left alone for a while: every sync would otherwise pay its timeout again.
         private static DateTime failedUntil = DateTime.MinValue;
 
@@ -56,15 +64,17 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         }
 
         /// <inheritdoc/>
+        public bool Ensure(NuzlolRunState run, NuzlolContext ctx) => NuzlolEngine.EnsureKits(run, Known, ctx.Catalog);
+
+        /// <inheritdoc/>
         public async Task<bool> Fill(NuzlolRunState run, NuzlolContext ctx, CancellationToken cancellationToken)
         {
+            var catalog = ctx.Catalog;
+            var changed = this.Ensure(run, ctx);
             if (DateTime.UtcNow < failedUntil)
             {
-                return false;
+                return changed;
             }
-
-            var catalog = ctx.Catalog;
-            var changed = false;
 
             // Bounded as a whole: a slow OP.GG must not hold the run's lock for long.
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -72,7 +82,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 
             try
             {
-                foreach (var option in run.StarterOptions.Where(o => o.Kit is null || o.Kit.Items.Count == 0))
+                foreach (var option in run.StarterOptions.Where(o => !o.Shiny && NuzlolEngine.ProvisionalKit(o.Kit, 0)))
                 {
                     var found = await this.BaseKit(option.Key, option.Build, catalog, budget.Token);
                     if (found is not null)
@@ -82,7 +92,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                     }
                 }
 
-                foreach (var wheel in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null && (w.Result.Kit is null || w.Result.Kit.Items.Count == 0)))
+                foreach (var wheel in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null && !w.Result.Shiny && NuzlolEngine.ProvisionalKit(w.Result.Kit, 0)))
                 {
                     var result = wheel.Result!;
                     var key = wheel.Candidates[wheel.Winner!.Value].Key;
@@ -94,7 +104,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                     }
                 }
 
-                foreach (var champion in run.Champions.Where(c => c.Status == "alive" && !c.Kit.Recorded && c.PendingRecord is null))
+                foreach (var champion in run.Champions.Where(c => c.Status == "alive" && !c.Shiny && c.PendingRecord is null && NuzlolEngine.ProvisionalKit(c.Kit, c.Stats.Games)))
                 {
                     var found = await this.BaseKit(champion.Key, champion.Build, catalog, budget.Token);
                     if (found is not null && NuzlolEngine.SetBaseKit(run, champion, found.Value.Kit, found.Value.Archetype, catalog, ctx.Now))
@@ -105,13 +115,27 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // Best effort by design: the imposed archetype still applies, and the first game respecting it
-                // fixes the build. Whatever was found before the failure is kept.
-                failedUntil = DateTime.UtcNow.AddMinutes(10);
-                this.logger.LogWarning(ex, "NuzLoL: OP.GG base builds unavailable, retrying in 10 minutes.");
+                // Best effort: every champion already has a memorised build (Ensure). Whatever was found before the
+                // failure is kept.
+                failedUntil = DateTime.UtcNow.AddMinutes(2);
+                this.logger.LogWarning(ex, "NuzLoL: OP.GG base builds unavailable, retrying in 2 minutes.");
             }
 
             return changed;
+        }
+
+        private static NuzlolKit? Known(string key) => Learned.TryGetValue(key, out var kit) ? kit : Snapshot.Value.GetValueOrDefault(key);
+
+        private static Dictionary<string, NuzlolKit> ReadSnapshot()
+        {
+            using var stream = typeof(NuzlolBaseKitProvider).Assembly.GetManifestResourceStream("NuzlolBuildSnapshot.json");
+            if (stream is null)
+            {
+                return new Dictionary<string, NuzlolKit>();
+            }
+
+            var doc = JsonSerializer.Deserialize<SnapshotFile>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            return doc?.Kits ?? new Dictionary<string, NuzlolKit>();
         }
 
         private async Task<(NuzlolKit Kit, string? Archetype)?> BaseKit(string championKey, string? archetype, DataDragonCatalog catalog, CancellationToken cancellationToken)
@@ -151,7 +175,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 Role = RoleFr.TryGetValue(role, out var fr) ? fr : role,
             };
 
+            Learned[championKey] = kit;
             return (kit, role == "SUPPORT" ? "Support" : null);
+        }
+
+        private sealed class SnapshotFile
+        {
+            public Dictionary<string, NuzlolKit> Kits { get; set; } = new Dictionary<string, NuzlolKit>();
         }
     }
 }

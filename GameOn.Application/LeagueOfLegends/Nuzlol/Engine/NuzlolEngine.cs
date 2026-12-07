@@ -383,6 +383,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     rec.Valid = false;
                     rec.InvalidReason = inPc is not null ? $"{Display(inPc)} est au PC, pas dans l’équipe" : $"{rec.ChampionName} n’est pas dans l’équipe";
                 }
+                else if (run.Rules.CheckBuild && !played.Shiny && !played.Kit.Recorded)
+                {
+                    // The imposed build must be known BEFORE the game: without it nothing is judged and the game does not count.
+                    rec.Valid = false;
+                    rec.InvalidReason = $"le build de {Display(played)} n’était pas encore fixé";
+                    played = null;
+                }
             }
 
             if (!rec.Valid || played is null)
@@ -418,6 +425,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 run.Faced.Add(e.Key);
             }
 
+            played.RenameOpen = false;
+            played.PcIdle = 0;
             var st = played.Stats;
             st.Games++;
             if (rec.Win)
@@ -539,6 +548,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             // Affinity (team only: nothing moves on the PC)
             UpdateAffinity(run, played, rec, now, outcome.Toasts);
+            PcNeglect(run, rec, now, outcome.Toasts);
 
             // A defeat is a death. One life, shiny included.
             if (!rec.Win && run.Rules.DefeatKills && played.PreEvolution is not null)
@@ -549,9 +559,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             else if (!rec.Win && run.Rules.DefeatKills)
             {
                 rec.Died = true;
-                Bury(run, played, "defeat", no, rec.Killer, kda, now);
+
+                // Died against the lane opponent at the position actually played, not whoever killed the most: a
+                // ganking jungler is not the matchup.
+                var against = rec.Opponent ?? rec.Killer;
+                Bury(run, played, "defeat", no, against, kda, now);
                 Log(run, "death", $"{Short(played)} est mort·e", now, no, played.Uid);
-                outcome.Toasts.Add(Toast("death", $"{Short(played)} est tombé·e", rec.Killer is not null ? $"Gap par {rec.Killer.Name}. Direction le mémorial." : "Direction le mémorial.", played.ChampionId));
+                outcome.Toasts.Add(Toast("death", $"{Short(played)} est tombé·e", against is not null ? $"Gap par {against.Name}. Direction le mémorial." : "Direction le mémorial.", played.ChampionId));
             }
 
             // Kill drops: 2 % per kill, with the exact build of the player killed
@@ -665,6 +679,23 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         // ───────────────────────── Imposed build ─────────────────────────
 
         /// <summary>
+        /// Runs written before read a death against whoever killed the most: it is read again against the lane
+        /// opponent of the game it happened in. Idempotent.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        public static void RepairDeaths(NuzlolRunState run)
+        {
+            foreach (var c in run.Champions.Where(c => c.DeathCause == "defeat" && c.DeathGame is not null))
+            {
+                var opponent = run.Games.FirstOrDefault(g => g.No == c.DeathGame)?.Opponent;
+                if (opponent is not null)
+                {
+                    c.DeathAgainst = opponent;
+                }
+            }
+        }
+
+        /// <summary>
         /// Base build found online (the champion's current most played build): it becomes the imposed build
         /// as long as none is fixed yet.
         /// </summary>
@@ -677,15 +708,87 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <returns>True when the build was set.</returns>
         public static bool SetBaseKit(NuzlolRunState run, NuzlolChampion champion, NuzlolKit kit, string? archetype, DataDragonCatalog catalog, DateTime now)
         {
-            if (kit.Items.Count == 0 || champion.Kit.Recorded || champion.PendingRecord is not null)
+            if (kit.Items.Count == 0 || !ProvisionalKit(champion.Kit, champion.Stats.Games) || champion.PendingRecord is not null)
             {
                 return false;
             }
 
             champion.Kit = Recorded(kit);
             champion.Build = archetype ?? NuzlolArchetypes.ClassifyItems(champion.Kit.Items, catalog) ?? champion.Build;
-            Log(run, "build", $"{Short(champion)} : build de base fixé ({champion.Build}{(kit.Role is not null ? $", {kit.Role}" : string.Empty)})", now, champ: champion.Uid);
+            Log(run, "build", $"{Short(champion)} : build de base fixé ({champion.Build}), joue-le au poste que tu veux", now, champ: champion.Uid);
             return true;
+        }
+
+        /// <summary>
+        /// A provisional build (the memorised one, or the archetype alone): OP.GG may still replace it while the
+        /// champion has not played.
+        /// </summary>
+        /// <param name="kit">Build.</param>
+        /// <param name="games">Games the champion played.</param>
+        /// <returns>Whether OP.GG may replace it.</returns>
+        public static bool ProvisionalKit(NuzlolKit? kit, int games) => kit is null || !kit.Recorded || kit.Items.Count == 0 || (kit.From is "snapshot" or "archetype" && games == 0);
+
+        /// <summary>
+        /// Guarantee: every champion (and every starter or wheel result offered) has a build fixed BEFORE its first
+        /// game, without the network. The memorised build first; failing it, the archetype alone, whose items fill in
+        /// as it plays.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="known">Memorised build of a champion key, or null.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>Whether anything changed.</returns>
+        public static bool EnsureKits(NuzlolRunState run, Func<string, NuzlolKit?> known, DataDragonCatalog catalog)
+        {
+            var changed = false;
+            NuzlolKit? Fix(NuzlolKit? kit, string? key, bool shiny, int games, ref string? build)
+            {
+                var upgradable = kit is not null && kit.From == "archetype" && kit.Items.Count == 0 && games == 0;
+                if (shiny || (kit is not null && (kit.Recorded || kit.Items.Count > 0) && !upgradable))
+                {
+                    return kit;
+                }
+
+                var found = key is null ? null : known(key);
+                if (found is not null && found.Items.Count > 0)
+                {
+                    changed = true;
+                    var fixedKit = Recorded(found);
+                    fixedKit.From = "snapshot";
+                    build = NuzlolArchetypes.ClassifyItems(fixedKit.Items, catalog) ?? build;
+                    return fixedKit;
+                }
+
+                if (upgradable)
+                {
+                    return kit;
+                }
+
+                changed = true;
+                return new NuzlolKit { From = "archetype", Recorded = true };
+            }
+
+            foreach (var o in run.StarterOptions)
+            {
+                var build = o.Build;
+                o.Kit = Fix(o.Kit, o.Key, o.Shiny, 0, ref build);
+                o.Build = build;
+            }
+
+            foreach (var w in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null))
+            {
+                var build = w.Result!.Build;
+                w.Result.Kit = Fix(w.Result.Kit, w.Candidates[w.Winner!.Value].Key, w.Result.Shiny, 0, ref build);
+                w.Result.Build = build;
+            }
+
+            foreach (var c in run.Champions.Where(c => c.Status == "alive" && c.PendingRecord is null))
+            {
+                var build = c.Build;
+                c.Kit = Fix(c.Kit, c.Key, c.Shiny, c.Stats.Games, ref build) ?? c.Kit;
+                c.Build = build;
+            }
+
+            return changed;
         }
 
         /// <summary>
@@ -922,6 +1025,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             c.SkinNum = skin;
             c.SkinName = skinName;
             c.SkinPending = false;
+            c.RenameOpen = true;
             Log(run, "evolve", $"{Short(c)} évolue : {skinName}, et une 2e vie", ctx.Now, champ: c.Uid);
             return new NuzlolOutcome
             {
@@ -1069,7 +1173,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static NuzlolOutcome RenameChampion(NuzlolRunState run, string uid, string? nickname)
         {
             var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            if (!c.RenameOpen)
+            {
+                Fail("Comme dans Pokémon : un surnom se donne à son arrivée (avant sa 1re game) ou à son évolution.");
+            }
+
             c.Nickname = CleanNickname(nickname);
+            c.RenameOpen = false;
             return new NuzlolOutcome();
         }
 
@@ -1310,6 +1420,38 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     Log(run, "item", $"Friandise donnée à {Short(c)} : affinité à 2, oubli remis à zéro", now, champ: c.Uid);
                     break;
 
+                case "bond":
+                    {
+                        if (c is null || c.Status != "alive")
+                        {
+                            Fail("Choisis un champion vivant.");
+                        }
+
+                        if (c!.Shiny)
+                        {
+                            Fail("L’affinité ne compte pas pour un shiny.");
+                        }
+
+                        if (!run.Team.Contains(c.Uid))
+                        {
+                            Fail("Le lien se noue avec un champion de l’équipe.");
+                        }
+
+                        var limit = NuzlolRuleBook.ObedienceLimitOf(run.Rules, c);
+                        var before = c.Affinity;
+                        c.Affinity = limit > 0 ? Math.Min(limit - 1, before + 3) : before + 3;
+                        if (c.Affinity <= before)
+                        {
+                            c.Affinity = before;
+                            Fail($"{Short(c)} est déjà au plus haut sans faire de caprice.");
+                        }
+
+                        c.Idle = 0;
+                        c.Sad = false;
+                        Log(run, "item", $"Lien d’amitié avec {Short(c)} : affinité {before} → {c.Affinity}", now, champ: c.Uid);
+                        break;
+                    }
+
                 case "obey":
                     if (c is null || c.Status != "alive")
                     {
@@ -1518,8 +1660,10 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
                 // Imposed build: the base build read online, or the one of the player killed; otherwise the
                 // first game with the champion that respects the archetype fixes it.
-                Kit = src.Kit is not null && src.Kit.Items.Count > 0 ? Recorded(src.Kit) : new NuzlolKit { From = "first-game" },
+                // Always a build fixed on arrival: failing a known one, the archetype, whose items fill in as it plays.
+                Kit = src.Kit is not null && (src.Kit.Recorded || src.Kit.Items.Count > 0) ? Recorded(src.Kit) : new NuzlolKit { From = "archetype", Recorded = true },
                 Nickname = CleanNickname(nickname),
+                RenameOpen = string.IsNullOrWhiteSpace(nickname),
                 Affinity = shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart,
                 ObtainedOn = now,
                 ObtainedHow = how,
@@ -1824,6 +1968,32 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
         }
 
+        // On the PC: every counted game without it pushes it away. After N games without being played, it leaves at the next one.
+        private static void PcNeglect(NuzlolRunState run, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        {
+            var limit = run.Rules.PcLeaveAfter;
+            if (limit <= 0)
+            {
+                return;
+            }
+
+            foreach (var c in PcChamps(run).Where(c => c.Status == "alive" && !c.Shiny).ToList())
+            {
+                c.PcIdle++;
+                if (c.PcIdle > limit)
+                {
+                    Bury(run, c, "pc", rec.No, null, null, now);
+                    Log(run, "gone", $"{Short(c)} quitte le PC pour de bon : {limit} games sans être joué·e", now, rec.No, c.Uid);
+                    toasts.Add(Toast("death", $"{Short(c)} est parti·e", $"{limit} games au PC sans être joué·e", c.ChampionId));
+                }
+                else if (c.PcIdle >= limit - 2)
+                {
+                    var left = limit - c.PcIdle + 1;
+                    toasts.Add(Toast("warn", $"{Short(c)} s’ennuie au PC", $"Il part dans {left} game{(left > 1 ? "s" : string.Empty)} s’il n’est pas joué.", c.ChampionId));
+                }
+            }
+        }
+
         private static void ApplyStreakBonus(NuzlolRunState run, NuzlolGameRecord rec, NuzlolContext ctx, List<NuzlolToast> toasts)
         {
             var bonus = NuzlolRuleBook.StreakBonus(run.Streak);
@@ -1858,7 +2028,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             var done = NuzlolArchetypes.FinishedOf(rec.Items, catalog);
             var ks = rec.Perks?.Keystone;
-            var label = NuzlolArchetypes.ClassifyItems(rec.Items, catalog);
+            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog);
 
             void Record(bool second, string what)
             {
@@ -1929,7 +2099,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             {
                 foreach (var id in done)
                 {
-                    if (kitNow.Items.Count < 6 && !kitNow.Items.Contains(id) && !(c.Kit2?.Items.Contains(id) ?? false) && !c.ExtraItems.Contains(id))
+                    var known = kitNow.Items.Concat(c.Kit2?.Items ?? new List<int>()).Concat(c.ExtraItems.Where(x => x > 0)).ToHashSet();
+                    if (kitNow.Items.Count < 6 && !NuzlolArchetypes.InBuildTree(id, known, catalog))
                     {
                         kitNow.Items.Add(id);
                     }
@@ -1939,7 +2110,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             kitNow.Keystone ??= ks;
             var allowedItems = kitNow.Items.Concat(c.Kit2?.Items ?? new List<int>()).Concat(c.ExtraItems.Where(x => x > 0)).ToHashSet();
             var allowedKeystones = new[] { kitNow.Keystone, c.Kit2?.Keystone, c.ExtraKeystone }.Where(x => x is not null).ToList();
-            var badItems = done.Where(id => !allowedItems.Contains(id)).ToList();
+
+            // Part of the build is enough; a component or an upgrade of one of its items respects it too. The order of
+            // the items does not matter, and once every imposed item is built, extra ones (a long game) are allowed.
+            bool Built(List<int> list) => list.Count > 0 && list.All(a => done.Any(d => NuzlolArchetypes.InBuildTree(d, new HashSet<int> { a }, catalog)));
+            var complete = Built(kitNow.Items) || (c.Kit2 is not null && Built(c.Kit2.Items));
+            var badItems = complete ? new List<int>() : done.Where(id => !NuzlolArchetypes.InBuildTree(id, allowedItems, catalog)).ToList();
             int? badKeystone = ks is not null && allowedKeystones.Count > 0 && !allowedKeystones.Contains(ks) ? ks : null;
             rec.BuildCheck = new NuzlolBuildCheck { Ok = badItems.Count == 0 && badKeystone is null, BadItems = badItems, BadKeystone = badKeystone, Actual = label };
             if (!rec.BuildCheck.Ok)
@@ -2087,7 +2263,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         private static void CheckWhim(NuzlolRunState run, NuzlolChampion c, NuzlolGameRecord rec, DataDragonCatalog catalog, DateTime now, List<NuzlolToast> toasts)
         {
             var whim = c.Whim!;
-            var label = NuzlolArchetypes.ClassifyItems(rec.Items, catalog);
+            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog);
             rec.Whim = whim;
             rec.BuildCheck = new NuzlolBuildCheck { Ok = NuzlolArchetypes.BuildOk(whim, label) != false, Archetype = whim, Actual = label };
             if (rec.BuildCheck.Ok)

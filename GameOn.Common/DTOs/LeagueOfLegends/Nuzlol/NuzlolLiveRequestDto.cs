@@ -28,6 +28,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int GameTime { get; set; }
 
         /// <summary>
+        /// Gets or sets the queue of the game in progress, when the client tells it.
+        /// </summary>
+        public int? QueueId { get; set; }
+
+        /// <summary>
         /// Gets or sets the enemies.
         /// </summary>
         public List<NuzlolLiveEnemyDto> Enemies { get; set; } = new List<NuzlolLiveEnemyDto>();

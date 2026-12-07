@@ -109,7 +109,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 NuzlolRunViews.WriteColumns(entity, run, ctx.Now);
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                return new NuzlolActionResultDto { Run = NuzlolRunViews.Dto(entity, run, entity.Player, playerId, ctx.Now, ctx), Toasts = outcome.Toasts };
+                return new NuzlolActionResultDto { Run = await this.WithMates(NuzlolRunViews.Dto(entity, run, entity.Player, playerId, ctx.Now, ctx), cancellationToken), Toasts = outcome.Toasts };
             }
         }
 
@@ -134,7 +134,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 NuzlolRunViews.WriteColumns(entity, restored, now);
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                return new NuzlolActionResultDto { Run = NuzlolRunViews.Dto(entity, restored, entity.Player, playerId, now), Toasts = outcome.Toasts };
+                return new NuzlolActionResultDto { Run = await this.WithMates(NuzlolRunViews.Dto(entity, restored, entity.Player, playerId, now), cancellationToken), Toasts = outcome.Toasts };
             }
         }
 
@@ -178,6 +178,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                     ctx = await this.CreateContext(entity.PlayerId, run.Account.Puuid, cancellationToken);
                     await this.AdoptRank(run, entity.PlayerId, now, cancellationToken);
 
+                    // A build is fixed before any game is judged.
+                    this.baseKits.Ensure(run, ctx);
                     var (message, undo) = await this.ApplyNewGames(run, ctx, toasts, cancellationToken);
                     await this.baseKits.Fill(run, ctx, cancellationToken);
 
@@ -193,7 +195,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 entity.LastSyncOn = now;
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                return new NuzlolActionResultDto { Run = NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), Toasts = toasts };
+                return new NuzlolActionResultDto { Run = await this.WithMates(NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), cancellationToken), Toasts = toasts };
             }
         }
 
@@ -208,7 +210,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 
             var run = Read(entity);
             var ctx = run.Status is "starter" or "active" or "paused" ? await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken) : null;
-            return NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, DateTime.UtcNow, ctx);
+            return await this.WithMates(NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, DateTime.UtcNow, ctx), cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -246,6 +248,89 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 
         private static NuzlolRank ToRank(LeagueOfLegendsRankHistory snapshot)
             => new NuzlolRank { Tier = snapshot.Tier, Division = snapshot.Rank, Lp = snapshot.LeaguePoints };
+
+        /// <summary>
+        /// Finds the other crew runs that played this run's recent games: a game shared by two Nuzlockers shows both runs.
+        /// Computed on read, so a mate whose run syncs later still appears; nothing is stored.
+        /// </summary>
+        private async Task<NuzlolRunDto> WithMates(NuzlolRunDto dto, CancellationToken cancellationToken)
+        {
+            var run = dto.Run;
+            var puuid = run.Account?.Puuid;
+            var matchIds = run.Games.Where(g => !string.IsNullOrEmpty(g.MatchId)).TakeLast(40).Select(g => g.MatchId).Distinct().ToList();
+            if (string.IsNullOrEmpty(puuid) || matchIds.Count == 0)
+            {
+                return dto;
+            }
+
+            // Only tracked accounts (a player ID) can own a run; the query is the cheap filter before any run is read.
+            var seen = await this.context.LeagueOfLegendsGameParticipants
+                .AsNoTracking()
+                .Where(p => matchIds.Contains(p.MatchId) && (p.PlayerId != null || p.Puuid == puuid))
+                .Select(p => new { p.MatchId, p.Puuid, p.TeamId })
+                .ToListAsync(cancellationToken);
+            var others = seen.Where(p => p.Puuid != puuid).ToList();
+            if (others.Count == 0)
+            {
+                return dto;
+            }
+
+            var myTeam = seen.Where(p => p.Puuid == puuid).GroupBy(p => p.MatchId).ToDictionary(x => x.Key, x => x.First().TeamId);
+            var from = run.Games.Where(g => matchIds.Contains(g.MatchId)).Min(g => g.EndedOn).AddHours(-2);
+            var candidates = await this.context.NuzlolRuns
+                .AsNoTracking()
+                .Include(x => x.Player)
+                .Where(x => x.Id != run.Id && x.StartedOn != null && (x.EndedOn == null || x.EndedOn >= from))
+                .ToListAsync(cancellationToken);
+            var puuids = others.Select(p => p.Puuid).ToHashSet();
+            foreach (var entity in candidates)
+            {
+                var other = Read(entity);
+                var account = other.Account?.Puuid;
+                if (account is null || !puuids.Contains(account))
+                {
+                    continue;
+                }
+
+                foreach (var game in other.Games.Where(g => matchIds.Contains(g.MatchId)))
+                {
+                    var ally = others.FirstOrDefault(p => p.MatchId == game.MatchId && p.Puuid == account);
+                    if (ally is null)
+                    {
+                        continue;
+                    }
+
+                    if (!dto.Mates.TryGetValue(game.MatchId, out var list))
+                    {
+                        dto.Mates[game.MatchId] = list = new List<NuzlolMateDto>();
+                    }
+
+                    list.Add(new NuzlolMateDto
+                    {
+                        RunId = entity.Id,
+                        Number = other.Number,
+                        Mode = other.Mode,
+                        Status = other.Status,
+                        Player = NuzlolRunViews.PlayerRef(entity.Player),
+                        Ally = myTeam.TryGetValue(game.MatchId, out var team) && team == ally.TeamId,
+                        ChampionId = game.ChampionId,
+                        ChampionName = game.ChampionName,
+                        Valid = game.Valid,
+                        Win = game.Win,
+                        Died = game.Died,
+                        No = game.No,
+                        Rank = other.Rank,
+                        Team = other.Team
+                            .Select(uid => other.Champions.FirstOrDefault(c => c.Uid == uid))
+                            .Where(c => c is not null)
+                            .Select(c => new NuzlolMateChampionDto { ChampionId = c!.ChampionId, Name = c.Name, Nickname = c.Nickname, SkinNum = c.SkinNum, Level = c.Level, Shiny = c.Shiny })
+                            .ToList(),
+                    });
+                }
+            }
+
+            return dto;
+        }
 
         private async Task<NuzlolRun> Load(int runId, CancellationToken cancellationToken)
             => await this.context.NuzlolRuns.Include(x => x.Player).FirstOrDefaultAsync(x => x.Id == runId, cancellationToken)
