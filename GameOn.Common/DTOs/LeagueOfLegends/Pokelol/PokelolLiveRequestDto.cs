@@ -28,6 +28,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int GameTime { get; set; }
 
         /// <summary>
+        /// Gets or sets the queue of the game in progress, when the client tells it.
+        /// </summary>
+        public int? QueueId { get; set; }
+
+        /// <summary>
         /// Gets or sets the enemies.
         /// </summary>
         public List<PokelolLiveEnemyDto> Enemies { get; set; } = new List<PokelolLiveEnemyDto>();

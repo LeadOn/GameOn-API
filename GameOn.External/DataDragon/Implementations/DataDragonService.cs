@@ -155,6 +155,7 @@ namespace GameOn.External.DataDragon.Implementations
                     Tags = it["tags"]?.Values<string>().OfType<string>().ToList() ?? new List<string>(),
                     Stats = stats,
                     Into = (it["into"] as JArray)?.Count ?? 0,
+                    From = (it["from"] as JArray)?.Select(x => int.TryParse((string?)x, out var f) ? f : 0).Where(f => f > 0).ToList() ?? new List<int>(),
                     Depth = (int?)it["depth"] ?? 1,
                     OnSummonersRift = (bool?)it["maps"]?["11"] ?? true,
                     Purchasable = (bool?)it["gold"]?["purchasable"] ?? true,

@@ -37,7 +37,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// </summary>
         /// <param name="json">JSON.</param>
         /// <returns>The run.</returns>
-        public static PokelolRunState ReadRun(string json) => JsonSerializer.Deserialize<PokelolRunState>(json, Options) ?? new PokelolRunState();
+        public static PokelolRunState ReadRun(string json)
+        {
+            var run = JsonSerializer.Deserialize<PokelolRunState>(json, Options) ?? new PokelolRunState();
+            Engine.PokelolEngine.RepairDeaths(run);
+            return run;
+        }
 
         /// <summary>
         /// Reads a value, or its default when the JSON is empty or unreadable.

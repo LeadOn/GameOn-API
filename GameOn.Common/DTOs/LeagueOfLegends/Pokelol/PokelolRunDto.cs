@@ -66,5 +66,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the skins the run's player owns, by numeric champion key; empty until the local bridge has read them.
         /// </summary>
         public Dictionary<string, List<PokelolSkinDto>> OwnedSkins { get; set; } = new Dictionary<string, List<PokelolSkinDto>>();
+
+        /// <summary>
+        /// Gets or sets the other crew runs that played the same games, by match ID; empty when the run played alone.
+        /// </summary>
+        public Dictionary<string, List<PokelolMateDto>> Mates { get; set; } = new Dictionary<string, List<PokelolMateDto>>();
     }
 }

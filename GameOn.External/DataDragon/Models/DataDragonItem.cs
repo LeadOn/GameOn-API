@@ -42,6 +42,11 @@ namespace GameOn.External.DataDragon.Models
         public int Into { get; set; }
 
         /// <summary>
+        /// Gets or sets the items this one is built from.
+        /// </summary>
+        public List<int> From { get; set; } = new List<int>();
+
+        /// <summary>
         /// Gets or sets the build depth (1 for a basic component).
         /// </summary>
         public int Depth { get; set; } = 1;
