@@ -33,8 +33,8 @@ namespace GameOn.Application.Common.Highlights.Commands.CreateHighlight
         public async Task<Highlight> Handle(CreateHighlightCommand request, CancellationToken cancellationToken)
         {
             var playerInDb = await this.mediator.Send(
-                new GetPlayerByIdQuery
-                { PlayerId = request.Highlight.CreatedById }, cancellationToken);
+                new GetPlayerByIdQuery { PlayerId = request.Highlight.CreatedById },
+                cancellationToken);
 
             if (playerInDb is null)
             {

@@ -1,0 +1,144 @@
+// <copyright file="PokelolController.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Presentation.Controllers.LeagueOfLegends
+{
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboard;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatus;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMeta;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolPlayerRuns;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolRun;
+    using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
+    using GameOn.Presentation.Classes;
+    using MediatR;
+    using Microsoft.AspNetCore.Authorization;
+    using Microsoft.AspNetCore.Mvc;
+    using Swashbuckle.AspNetCore.Annotations;
+
+    /// <summary>
+    /// PokeLoL: a League Nuzlocke played on the crew's real games. Runs are readable by anyone, played by their owner.
+    /// </summary>
+    [ApiController]
+    [Route("lol/[controller]")]
+    [PokelolErrors]
+    public class PokelolController : ControllerBase
+    {
+        private readonly ISender mediator;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="PokelolController"/> class.
+        /// </summary>
+        /// <param name="mediator">Mediator.</param>
+        public PokelolController(ISender mediator)
+        {
+            this.mediator = mediator;
+        }
+
+        /// <summary>
+        /// Gets the patch data and rules PokeLoL renders.
+        /// </summary>
+        /// <returns>The meta.</returns>
+        [HttpGet("meta")]
+        [SwaggerOperation(Summary = "Champions, items, keystones, shop and default rules.")]
+        public async Task<ActionResult<PokelolMetaDto>> GetMeta()
+            => this.Ok(await this.mediator.Send(new GetPokelolMetaQuery()));
+
+        /// <summary>
+        /// Gets the signed-in player's PokeLoL state.
+        /// </summary>
+        /// <returns>The player's runs and defaults.</returns>
+        [HttpGet("me")]
+        [Authorize]
+        public async Task<ActionResult<PokelolMeDto>> GetMe()
+            => this.Ok(await this.mediator.Send(new GetPokelolMeQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin") }));
+
+        /// <summary>
+        /// Stores the skins the signed-in player owns, read from the League client by the local bridge.
+        /// </summary>
+        /// <param name="request">Skins.</param>
+        /// <returns>The player's PokeLoL state.</returns>
+        [HttpPost("me/skins")]
+        [Authorize]
+        public async Task<ActionResult<PokelolMeDto>> SetSkins([FromBody] PokelolOwnedSkinsRequest request)
+            => this.Ok(await this.mediator.Send(new SetPokelolOwnedSkinsCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), Request = request }));
+
+        /// <summary>
+        /// What the game in progress means for the signed-in player's run.
+        /// </summary>
+        /// <param name="request">Game in progress.</param>
+        /// <returns>Whether it counts, and the drops already earned.</returns>
+        [HttpPost("me/live")]
+        [Authorize]
+        public async Task<ActionResult<PokelolLiveStatusDto>> Live([FromBody] PokelolLiveRequestDto request)
+            => this.Ok(await this.mediator.Send(new GetPokelolLiveStatusQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), Live = request }));
+
+        /// <summary>
+        /// Gets the crew's survival leaderboard.
+        /// </summary>
+        /// <returns>The leaderboard.</returns>
+        [HttpGet("leaderboard")]
+        public async Task<ActionResult<List<PokelolLeaderboardEntryDto>>> GetLeaderboard()
+            => this.Ok(await this.mediator.Send(new GetPokelolLeaderboardQuery()));
+
+        /// <summary>
+        /// Gets a player's runs.
+        /// </summary>
+        /// <param name="playerId">Player ID.</param>
+        /// <returns>The runs, latest first.</returns>
+        [HttpGet("player/{playerId:int}/runs")]
+        public async Task<ActionResult<List<PokelolRunCardDto>>> GetPlayerRuns(int playerId)
+            => this.Ok(await this.mediator.Send(new GetPokelolPlayerRunsQuery { PlayerId = playerId }));
+
+        /// <summary>
+        /// Gets a run.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <returns>The run.</returns>
+        [HttpGet("runs/{id:int}")]
+        public async Task<ActionResult<PokelolRunDto>> GetRun(int id)
+        {
+            var viewer = this.User.Identity?.IsAuthenticated == true ? this.User.GetConnectedPlayer() : null;
+            return this.Ok(await this.mediator.Send(new GetPokelolRunQuery { RunId = id, ConnectedPlayer = viewer }));
+        }
+
+        /// <summary>
+        /// Starts a new run; the run being played is archived. Rules sent by a player who is not an admin are ignored.
+        /// </summary>
+        /// <param name="request">Mode and rules.</param>
+        /// <returns>The new run.</returns>
+        [HttpPost("runs")]
+        [Authorize]
+        public async Task<ActionResult<PokelolRunDto>> CreateRun([FromBody] PokelolCreateRunRequest request)
+            => this.Ok(await this.mediator.Send(new CreatePokelolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), Request = request }));
+
+        /// <summary>
+        /// Applies the games the run has not seen yet.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="refresh">Ask Riot for new games first.</param>
+        /// <returns>The run and its notifications.</returns>
+        [HttpPost("runs/{id:int}/sync")]
+        [Authorize]
+        public async Task<ActionResult<PokelolActionResultDto>> Sync(int id, bool refresh = false)
+            => this.Ok(await this.mediator.Send(new SyncPokelolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), RunId = id, Refresh = refresh }));
+
+        /// <summary>
+        /// Acts on a run the signed-in player owns. Changing its rules is reserved to admins.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="name">Action name (`starter`, `spin`, `buy`…). Not `{action}`: that route value is reserved by
+        /// ASP.NET Core and only ever matches the method's own name, so every real action answered 404.</param>
+        /// <param name="request">Its parameters.</param>
+        /// <returns>The run and its notifications.</returns>
+        [HttpPost("runs/{id:int}/actions/{name}")]
+        [Authorize]
+        public async Task<ActionResult<PokelolActionResultDto>> Act(int id, string name, [FromBody] PokelolActionRequest? request)
+            => this.Ok(await this.mediator.Send(new ActOnPokelolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new PokelolActionRequest() }));
+    }
+}

@@ -109,6 +109,16 @@ namespace GameOn.Common.Interfaces
         public DbSet<LoLGameCoachReport> LeagueOfLegendsGameCoachReports { get; set; }
 
         /// <summary>
+        /// Gets or sets PokeLoL runs.
+        /// </summary>
+        public DbSet<PokelolRun> PokelolRuns { get; set; }
+
+        /// <summary>
+        /// Gets or sets PokeLoL player profiles.
+        /// </summary>
+        public DbSet<PokelolProfile> PokelolProfiles { get; set; }
+
+        /// <summary>
         /// Gets or sets LoL Queues.
         /// </summary>
         public DbSet<LoLQueue> LeagueOfLegendsQueues { get; set; }

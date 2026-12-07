@@ -2,13 +2,11 @@
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>ddd
 
-#pragma warning disable SA1200 // Using directives should be placed correctly
 using GameOn.Application;
 using GameOn.Common.Exceptions;
 using GameOn.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.OpenApi;
-#pragma warning restore SA1200 // Using directives should be placed correctly
 
 var builder = WebApplication.CreateBuilder(args);
 

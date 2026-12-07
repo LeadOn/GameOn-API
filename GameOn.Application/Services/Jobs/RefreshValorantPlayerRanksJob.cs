@@ -16,11 +16,11 @@ namespace GameOn.Application.Services.Jobs
     /// <summary>
     /// Background service that refreshes Valorant player profiles and ranks every 30 minutes.
     /// </summary>
-#pragma warning disable SA1009 // Closing parenthesis should not be followed by a space.
+    /// <param name="serviceScopeFactory">Factory creating a dependency injection scope for each run.</param>
+    /// <param name="logger">Logger.</param>
     public class RefreshValorantPlayerRanksJob(IServiceScopeFactory serviceScopeFactory, ILogger<RefreshValorantPlayerRanksJob> logger) : BackgroundService
-#pragma warning restore SA1009 // Closing parenthesis should not be followed by a space.
     {
-        private readonly PeriodicTimer timer = new (TimeSpan.FromMinutes(30));
+        private readonly PeriodicTimer timer = new(TimeSpan.FromMinutes(30));
 
         /// <inheritdoc/>
         public override void Dispose()

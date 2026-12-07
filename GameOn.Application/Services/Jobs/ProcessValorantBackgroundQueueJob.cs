@@ -22,9 +22,10 @@ namespace GameOn.Application.Services.Jobs
     /// extras one at a time. Every HenrikDev call they make is low priority, so the regular refresh and the
     /// players' clicks always keep a share of the quota.
     /// </summary>
-#pragma warning disable SA1009 // Closing parenthesis should not be followed by a space.
+    /// <param name="queue">Queue of the Valorant background tasks.</param>
+    /// <param name="serviceScopeFactory">Factory creating a dependency injection scope for each run.</param>
+    /// <param name="logger">Logger.</param>
     public class ProcessValorantBackgroundQueueJob(IValorantBackgroundQueue queue, IServiceScopeFactory serviceScopeFactory, ILogger<ProcessValorantBackgroundQueueJob> logger) : BackgroundService
-#pragma warning restore SA1009 // Closing parenthesis should not be followed by a space.
     {
         /// <inheritdoc/>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)

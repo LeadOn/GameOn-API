@@ -95,7 +95,7 @@ namespace GameOn.External.NetworkStorage.Implementations
                 ".png" => "image/png",
                 ".gif" => "image/gif",
                 ".webp" => "image/webp",
-                _ => "application/octet-stream"
+                _ => "application/octet-stream",
             };
         }
     }

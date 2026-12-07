@@ -1,0 +1,97 @@
+// <copyright file="SetPokelolOwnedSkinsCommandHandler.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins
+{
+    using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Services;
+    using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
+    using GameOn.Common.Interfaces;
+    using GameOn.Domain;
+    using MediatR;
+    using Microsoft.EntityFrameworkCore;
+
+    /// <summary>
+    /// SetPokelolOwnedSkinsCommandHandler class.
+    /// </summary>
+    public class SetPokelolOwnedSkinsCommandHandler : IRequestHandler<SetPokelolOwnedSkinsCommand, PokelolMeDto>
+    {
+        // Far above what any account owns (about 170 champions): only there to refuse a body that is not a skin list.
+        private const int MaxChampions = 400;
+        private const int MaxSkinsPerChampion = 120;
+
+        private readonly IApplicationDbContext context;
+        private readonly IPokelolRunService runs;
+        private readonly ISender mediator;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SetPokelolOwnedSkinsCommandHandler"/> class.
+        /// </summary>
+        /// <param name="context">Database context.</param>
+        /// <param name="runs">Run service.</param>
+        /// <param name="mediator">Mediator.</param>
+        public SetPokelolOwnedSkinsCommandHandler(IApplicationDbContext context, IPokelolRunService runs, ISender mediator)
+        {
+            this.context = context;
+            this.runs = runs;
+            this.mediator = mediator;
+        }
+
+        /// <inheritdoc/>
+        public async Task<PokelolMeDto> Handle(SetPokelolOwnedSkinsCommand request, CancellationToken cancellationToken)
+        {
+            var player = await PokelolPlayers.Require(this.mediator, request.ConnectedPlayer, cancellationToken);
+            var skins = request.Request.Skins ?? new Dictionary<string, List<int>>();
+            if (skins.Count > MaxChampions || skins.Values.Any(x => x is null || x.Count > MaxSkinsPerChampion))
+            {
+                throw new PokelolEngineException("Liste de skins illisible.");
+            }
+
+            var clean = skins
+                .Where(x => int.TryParse(x.Key, out _))
+                .ToDictionary(x => x.Key, x => x.Value.Where(n => n > 0).Distinct().OrderBy(n => n).ToList());
+
+            var puuid = string.IsNullOrWhiteSpace(request.Request.Puuid) ? null : request.Request.Puuid;
+            if (puuid is not null && !string.IsNullOrEmpty(player.RiotGamesPUUID) && puuid != player.RiotGamesPUUID)
+            {
+                throw new PokelolEngineException("Le client LoL est connecté sur un autre compte que celui de ton profil : ses skins ne sont pas enregistrés.", 409);
+            }
+
+            var profile = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == player.Id, cancellationToken);
+            if (profile is null)
+            {
+                profile = new PokelolProfile { PlayerId = player.Id };
+                this.context.PokelolProfiles.Add(profile);
+            }
+
+            profile.OwnedSkins = PokelolJson.Write(clean);
+            profile.OwnedSkinsPuuid = puuid ?? player.RiotGamesPUUID;
+            profile.OwnedSkinsUpdatedOn = DateTime.UtcNow;
+            await this.context.SaveChangesAsync(cancellationToken);
+
+            // The champions waiting for their skin draw it now; the others keep theirs.
+            var waiting = await this.context.PokelolRuns
+                .AsNoTracking()
+                .Where(x => x.PlayerId == player.Id && (x.Status == "starter" || x.Status == "active" || x.Status == "paused"))
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var runId in waiting)
+            {
+                await this.runs.Act(
+                    runId,
+                    player.Id,
+                    true,
+                    (run, ctx) =>
+                    {
+                        PokelolEngine.ApplyOwnedSkins(run, ctx);
+                        return new PokelolOutcome();
+                    },
+                    cancellationToken);
+            }
+
+            return await this.mediator.Send(new GetPokelolMeQuery { ConnectedPlayer = request.ConnectedPlayer }, cancellationToken);
+        }
+    }
+}
