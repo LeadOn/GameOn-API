@@ -33,6 +33,7 @@ Here are all of the environment variables currently used :
     <li>S3_PP_BASE_PATH: Base path to profile pictures in S3 bucket.</li>
     <li>S3_TP_BASE_PATH: Base path to tournament pictures in S3 bucket.</li>
     <li>DEFAULT_PROFILE_PIC: Default profile picture name.</li>
+    <li>OPGG_REGION: OP.GG region used for NuzLoL base builds (optional, EUW by default).</li>
 </ul>
 
 ## Can I use it for my own?

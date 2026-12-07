@@ -28,6 +28,31 @@ namespace GameOn.Domain
         public string MatchId { get; set; } = string.Empty;
 
         /// <summary>
+        /// Gets or sets the keystone rune (first rune of the primary tree). Null on games imported before runes were kept.
+        /// </summary>
+        public int? PerkKeystone { get; set; }
+
+        /// <summary>
+        /// Gets or sets the primary rune tree.
+        /// </summary>
+        public int? PerkPrimaryStyle { get; set; }
+
+        /// <summary>
+        /// Gets or sets the secondary rune tree.
+        /// </summary>
+        public int? PerkSubStyle { get; set; }
+
+        /// <summary>
+        /// Gets or sets every rune picked, primary tree first, comma-separated.
+        /// </summary>
+        public string? PerkIds { get; set; }
+
+        /// <summary>
+        /// Gets or sets the stat shards (offense, flex, defense), comma-separated.
+        /// </summary>
+        public string? StatPerkIds { get; set; }
+
+        /// <summary>
         /// Gets or sets Player.
         /// </summary>
         public virtual Player Player { get; set; } = null!;

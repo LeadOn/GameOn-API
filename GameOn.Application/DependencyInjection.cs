@@ -7,6 +7,7 @@ namespace GameOn.Application
     using System.Reflection;
     using GameOn.Application.LeagueOfLegends.Coach.Services;
     using GameOn.Application.LeagueOfLegends.Live.Services;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Services;
     using GameOn.Application.Services.Jobs;
     using GameOn.Application.Valorant.Background.Services;
     using GameOn.Common.Exceptions;
@@ -48,6 +49,13 @@ namespace GameOn.Application
             services.AddSingleton<IValorantBackgroundQueue, ValorantBackgroundQueue>();
             services.AddHostedService<ProcessValorantBackgroundQueueJob>();
             services.AddHostedService<RefreshValorantPlayerExtrasJob>();
+
+            // NuzLoL runs are documents changed under a per-run lock, which only holds within one instance.
+            services.AddSingleton<INuzlolRunLock, NuzlolRunLock>();
+            services.AddScoped<INuzlolBaseKitProvider, NuzlolBaseKitProvider>();
+            services.AddScoped<INuzlolTraitProvider, NuzlolTraitProvider>();
+            services.AddScoped<INuzlolRunService, NuzlolRunService>();
+            services.AddHostedService<SyncNuzlolRunsJob>();
             return services;
         }
     }

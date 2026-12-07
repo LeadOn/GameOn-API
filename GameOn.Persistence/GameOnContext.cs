@@ -17,7 +17,7 @@ namespace GameOn.Persistence
     public class GameOnContext : DbContext, IApplicationDbContext
     {
         // SQL Connection string
-        private readonly string connectionString = Environment.GetEnvironmentVariable("DB_CONNECTION_STRING") ?? throw new MissingEnvironmentVariableException("DB_CONNECTION_STRING");
+        private readonly string connectionString = "Server=localhost;Database=gameon;User Id=sa;Password=Azerty@123;Encrypt=False"; // Environment.GetEnvironmentVariable("DB_CONNECTION_STRING") ?? throw new MissingEnvironmentVariableException("DB_CONNECTION_STRING");
 
         /// <summary>
         /// Gets or sets Players.
@@ -113,6 +113,16 @@ namespace GameOn.Persistence
         /// Gets or sets LoL Game Coach Reports.
         /// </summary>
         public DbSet<LoLGameCoachReport> LeagueOfLegendsGameCoachReports { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets NuzLoL runs.
+        /// </summary>
+        public DbSet<NuzlolRun> NuzlolRuns { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets NuzLoL player profiles.
+        /// </summary>
+        public DbSet<NuzlolProfile> NuzlolProfiles { get; set; } = null!;
 
         /// <summary>
         /// Gets or sets LoL Queues.
@@ -1144,6 +1154,9 @@ namespace GameOn.Persistence
                 // Not persisted directly: raw Riot DTO carrier, mapped field-by-field onto LoLGameParticipantChallenge instead.
                 entity.Ignore(e => e.RiotChallenges);
 
+                // Same: Riot's rune payload is flattened onto the perk columns below.
+                entity.Ignore(e => e.Perks);
+
                 entity.Property(e => e.Id)
                     .ValueGeneratedOnAdd()
                     .HasColumnName("id")
@@ -1211,6 +1224,23 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.Win)
                     .HasColumnName("win");
+
+                entity.Property(e => e.PerkKeystone)
+                    .HasColumnName("perk_keystone");
+
+                entity.Property(e => e.PerkPrimaryStyle)
+                    .HasColumnName("perk_primary_style");
+
+                entity.Property(e => e.PerkSubStyle)
+                    .HasColumnName("perk_sub_style");
+
+                entity.Property(e => e.PerkIds)
+                    .HasColumnName("perk_ids")
+                    .HasMaxLength(100);
+
+                entity.Property(e => e.StatPerkIds)
+                    .HasColumnName("stat_perk_ids")
+                    .HasMaxLength(50);
 
                 entity.HasAlternateKey(e => new { e.MatchId, e.Puuid })
                     .HasName("AK_LoLGameParticipant_MatchId_Puuid");
@@ -1291,6 +1321,111 @@ namespace GameOn.Persistence
                     .WithOne(p => p.Stats)
                     .HasForeignKey<LoLGameParticipantStat>(e => e.LoLGameParticipantId)
                     .HasConstraintName("FK_LoL_Game_Participant_Stat")
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<NuzlolRun>(entity =>
+            {
+                entity.ToTable("NuzlolRun");
+
+                entity.Property(e => e.Id)
+                    .ValueGeneratedOnAdd()
+                    .HasColumnName("id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.PlayerId)
+                    .HasColumnName("player_id")
+                    .IsRequired();
+
+                entity.Property(e => e.Number)
+                    .HasColumnName("number");
+
+                entity.Property(e => e.Mode)
+                    .HasColumnName("mode")
+                    .IsRequired()
+                    .HasMaxLength(20);
+
+                entity.Property(e => e.Status)
+                    .HasColumnName("status")
+                    .IsRequired()
+                    .HasMaxLength(20);
+
+                entity.Property(e => e.Survived)
+                    .HasColumnName("survived");
+
+                entity.Property(e => e.AverageAbsoluteLp)
+                    .HasColumnName("average_absolute_lp");
+
+                entity.Property(e => e.CreatedOn)
+                    .HasColumnName("created_on");
+
+                entity.Property(e => e.StartedOn)
+                    .HasColumnName("started_on");
+
+                entity.Property(e => e.EndedOn)
+                    .HasColumnName("ended_on");
+
+                entity.Property(e => e.UpdatedOn)
+                    .HasColumnName("updated_on");
+
+                entity.Property(e => e.State)
+                    .HasColumnName("state")
+                    .IsRequired();
+
+                entity.Property(e => e.UndoState)
+                    .HasColumnName("undo_state");
+
+                entity.Property(e => e.LastSyncOn)
+                    .HasColumnName("last_sync_on");
+
+                entity.Property(e => e.SyncMessage)
+                    .HasColumnName("sync_message")
+                    .HasMaxLength(200);
+
+                entity.HasIndex(e => new { e.PlayerId, e.Number })
+                    .IsUnique()
+                    .HasDatabaseName("IX_NuzlolRun_Player_Number");
+
+                entity.HasIndex(e => e.Status)
+                    .HasDatabaseName("IX_NuzlolRun_Status");
+
+                entity.HasOne(e => e.Player)
+                    .WithMany()
+                    .HasForeignKey(e => e.PlayerId)
+                    .HasConstraintName("FK_Player_Nuzlol_Run")
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<NuzlolProfile>(entity =>
+            {
+                entity.ToTable("NuzlolProfile");
+
+                entity.Property(e => e.PlayerId)
+                    .ValueGeneratedNever()
+                    .HasColumnName("player_id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.PlayerId);
+
+                entity.Property(e => e.OwnedSkins)
+                    .HasColumnName("owned_skins");
+
+                entity.Property(e => e.OwnedSkinsPuuid)
+                    .HasColumnName("owned_skins_puuid")
+                    .HasMaxLength(150);
+
+                entity.Property(e => e.OwnedSkinsUpdatedOn)
+                    .HasColumnName("owned_skins_updated_on");
+
+                entity.Property(e => e.DefaultRules)
+                    .HasColumnName("default_rules");
+
+                entity.HasOne(e => e.Player)
+                    .WithOne()
+                    .HasForeignKey<NuzlolProfile>(e => e.PlayerId)
+                    .HasConstraintName("FK_Player_Nuzlol_Profile")
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
