@@ -538,9 +538,11 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             {
                 identities.TryGetValue(participant.ParticipantId, out var identity);
 
-                var player = identity is null ? null : players.FirstOrDefault(x =>
-                    string.Equals(x.RiotGamesNickname!.Trim(), identity.GameName?.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(x.RiotGamesTagLine!.Trim(), identity.TagLine?.Trim(), StringComparison.OrdinalIgnoreCase));
+                var player = identity is null
+                    ? null
+                    : players.FirstOrDefault(x =>
+                        string.Equals(x.RiotGamesNickname!.Trim(), identity.GameName?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(x.RiotGamesTagLine!.Trim(), identity.TagLine?.Trim(), StringComparison.OrdinalIgnoreCase));
 
                 // Falling back on the anonymized PUUID, then on the participant ID: (MatchId, Puuid)
                 // is an alternate key, so it has to be there and it has to be unique within the match.

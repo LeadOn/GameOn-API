@@ -2274,14 +2274,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             run.NextEvent = run.Rounds.Pending > 0 ? NuzlolRuleBook.CaptureEvent() : NuzlolRuleBook.DrawEvent(run.Rules, Rng);
         }
 
-        private static NuzlolGameEvent? CopyEvent(NuzlolGameEvent? ev) => ev is null ? null : new NuzlolGameEvent
-        {
-            Kind = ev.Kind,
-            Type = ev.Type,
-            N = ev.N,
-            Label = ev.Label,
-            Gold = ev.Gold,
-        };
+        private static NuzlolGameEvent? CopyEvent(NuzlolGameEvent? ev) => ev is null
+            ? null
+            : new NuzlolGameEvent
+            {
+                Kind = ev.Kind,
+                Type = ev.Type,
+                N = ev.N,
+                Label = ev.Label,
+                Gold = ev.Gold,
+            };
 
         private static NuzlolKit CopyKit(NuzlolKit kit) => new NuzlolKit
         {

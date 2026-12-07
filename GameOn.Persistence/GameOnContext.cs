@@ -17,7 +17,7 @@ namespace GameOn.Persistence
     public class GameOnContext : DbContext, IApplicationDbContext
     {
         // SQL Connection string
-        private readonly string connectionString = "Server=localhost;Database=gameon;User Id=sa;Password=Azerty@123;Encrypt=False"; // Environment.GetEnvironmentVariable("DB_CONNECTION_STRING") ?? throw new MissingEnvironmentVariableException("DB_CONNECTION_STRING");
+        private readonly string connectionString = Environment.GetEnvironmentVariable("DB_CONNECTION_STRING") ?? throw new MissingEnvironmentVariableException("DB_CONNECTION_STRING");
 
         /// <summary>
         /// Gets or sets Players.
@@ -234,8 +234,8 @@ namespace GameOn.Persistence
         }
 
         /// <inheritdoc />
-        protected override void OnConfiguring(DbContextOptionsBuilder options)
-            => options.UseSqlServer(this.connectionString);
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+            => optionsBuilder.UseSqlServer(this.connectionString);
 
         /// <inheritdoc />
         protected override void OnModelCreating(ModelBuilder modelBuilder)

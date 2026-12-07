@@ -69,7 +69,8 @@ namespace GameOn.Application.Common.Players.Queries.GetPlayerStats
                                      && x.FifaGamePlayed.SeasonId == request.SeasonId
                                      && x.FifaGamePlayed.IsPlayed == true,
                         Limit = 1000000,
-                    }, cancellationToken);
+                    },
+                    cancellationToken);
 
                 if (teamPlayersInDb.ToList().Count > 0)
                 {
