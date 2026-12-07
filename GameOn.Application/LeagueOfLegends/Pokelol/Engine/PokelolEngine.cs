@@ -2274,14 +2274,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             run.NextEvent = run.Rounds.Pending > 0 ? PokelolRuleBook.CaptureEvent() : PokelolRuleBook.DrawEvent(run.Rules, Rng);
         }
 
-        private static PokelolGameEvent? CopyEvent(PokelolGameEvent? ev) => ev is null ? null : new PokelolGameEvent
-        {
-            Kind = ev.Kind,
-            Type = ev.Type,
-            N = ev.N,
-            Label = ev.Label,
-            Gold = ev.Gold,
-        };
+        private static PokelolGameEvent? CopyEvent(PokelolGameEvent? ev) => ev is null
+            ? null
+            : new PokelolGameEvent
+            {
+                Kind = ev.Kind,
+                Type = ev.Type,
+                N = ev.N,
+                Label = ev.Label,
+                Gold = ev.Gold,
+            };
 
         private static PokelolKit CopyKit(PokelolKit kit) => new PokelolKit
         {
