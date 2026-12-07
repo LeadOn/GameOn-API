@@ -42,6 +42,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             var run = JsonSerializer.Deserialize<PokelolRunState>(json, Options) ?? new PokelolRunState();
             Engine.PokelolEngine.RepairDeaths(run);
             Engine.PokelolEngine.RepairNicknames(run);
+            Engine.PokelolEngine.RepairArchetypes(run);
             return run;
         }
 

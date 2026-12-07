@@ -46,7 +46,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var kit = PokelolBuildPool.WhimDraw("AP", annie, Library(), "whim:1", PokelolTestData.Catalog);
 
             Assert.NotNull(kit);
-            Assert.Contains(annie.SelectMany(p => p.ItemSets), set => set.SequenceEqual(kit!.Items));
+            Assert.Contains(annie.SelectMany(p => p.ItemSets), start => start.All(kit!.Items.Contains));
+            Assert.Equal(6, kit!.Items.Count);
             Assert.True(PokelolArchetypes.KeystoneFits("AP", kit!.Keystone));
         }
 

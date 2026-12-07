@@ -25,7 +25,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// Item paths are six finished items, the same items in another order count once, and rare paths are left out.
+        /// Path starts are the core and a pair of boots, the same items in another order count once, rare paths are left
+        /// out; completed, a path is six finished items.
         /// </summary>
         [Fact]
         public void KeepsSeveralFinishedItemPaths()
@@ -33,8 +34,12 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var mid = PokelolBuildPool.Build(new[] { PokelolTestData.AnnieMid() }, PokelolTestData.Catalog).Single();
 
             Assert.Equal(3, mid.ItemSets.Count);
-            Assert.All(mid.ItemSets, set =>
+            Assert.NotEmpty(mid.Late);
+            Assert.DoesNotContain(mid.Late, x => x.Id == 1082);
+            Assert.All(mid.ItemSets, start =>
             {
+                Assert.Equal(4, start.Count);
+                var set = PokelolBuildPool.Complete(mid, start, "seed", PokelolTestData.Catalog);
                 Assert.Equal(6, set.Count);
                 Assert.Equal(set.Count, set.Distinct().Count());
                 Assert.All(set, id => Assert.True(PokelolArchetypes.IsFinishedItem(id, PokelolTestData.Catalog), $"{id} is not finished"));
@@ -96,8 +101,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// Across runs the draw covers every position, every keystone and every item path, the main position
-        /// staying the most likely.
+        /// Across runs the draw covers every position and every keystone, the main position staying the most likely,
+        /// and the late items vary: far more builds than path starts.
         /// </summary>
         [Fact]
         public void DrawVariesAcrossRuns()
@@ -113,16 +118,22 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.True(roles["Mid"] > roles["Support"] && roles["Mid"] > roles["Top"], string.Join(", ", roles));
             Assert.True(roles["Support"] >= 40, $"Support drawn {roles["Support"]} times out of 400");
             Assert.Equal(3, kits.Select(k => k.Keystone).Distinct().Count());
-            var paths = kits.Select(k => string.Join(',', k.Items)).Distinct().Count();
-            Assert.Equal(pool.SelectMany(p => p.ItemSets).Select(set => string.Join(',', set)).Distinct().Count(), paths);
+            var builds = kits.Select(k => string.Join(',', k.Items.OrderBy(x => x))).Distinct().Count();
+            var starts = pool.SelectMany(p => p.ItemSets).Count();
+            Assert.True(builds > starts * 3, $"{builds} builds from {starts} path starts");
+            Assert.All(kits, k =>
+            {
+                Assert.Equal(6, k.Items.Count);
+                Assert.Single(k.Items, id => PokelolTestData.Catalog.Item(id)?.Tags.Contains("Boots") ?? false);
+            });
         }
 
         /// <summary>
         /// Annie drawn at support buys the support item first, then mage items: the support item is part of every
-        /// path, and the build still reads as AP (the archetype comes from the items, not the position).
+        /// path, and the build reads as Support, with support runes.
         /// </summary>
         [Fact]
-        public void AnnieSupportBuildReadsAsAp()
+        public void AnnieSupportBuildReadsAsSupport()
         {
             var pool = PokelolBuildPool.Build(new[] { PokelolTestData.AnnieSupport() }, PokelolTestData.Catalog);
             var kit = PokelolBuildPool.Draw(pool, "build:7:1:1", "opgg", PokelolTestData.Catalog);
@@ -131,8 +142,39 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal("Support", kit!.Role);
             Assert.All(pool[0].ItemSets, set => Assert.Equal(3871, set[0]));
             Assert.Equal(6, kit.Items.Count);
+            Assert.Equal(3871, kit.Items[0]);
             var (_, build) = PokelolEngine.BaseKitFor(kit, null, PokelolTestData.Catalog, "Support");
-            Assert.Equal("AP", build);
+            Assert.Equal("Support", build);
+            Assert.True(PokelolArchetypes.KeystoneFits("Support", kit.Keystone), $"keystone {kit.Keystone}");
+        }
+
+        /// <summary>
+        /// The late items never put two items sharing a unique passive in one build (two Last Whisper items).
+        /// </summary>
+        [Fact]
+        public void LateItemsRespectUniquePassives()
+        {
+            var position = new PokelolPositionPool
+            {
+                Role = "ADC",
+                Share = 1,
+                ItemSets = new List<List<int>> { new List<int> { 3031, 3009 } },
+                Late = new List<PokelolWeightedItem>
+                {
+                    new PokelolWeightedItem { Id = 3036, Weight = 0.5 },
+                    new PokelolWeightedItem { Id = 3033, Weight = 0.5 },
+                    new PokelolWeightedItem { Id = 3094, Weight = 0.2 },
+                    new PokelolWeightedItem { Id = 3020, Weight = 0.2 },
+                    new PokelolWeightedItem { Id = 3089, Weight = 0.1 },
+                },
+            };
+
+            for (var n = 0; n < 100; n++)
+            {
+                var items = PokelolBuildPool.Complete(position, position.ItemSets[0], $"seed:{n}", PokelolTestData.Catalog);
+                Assert.False(items.Contains(3036) && items.Contains(3033), string.Join(',', items));
+                Assert.DoesNotContain(3020, items);
+            }
         }
 
         /// <summary>
@@ -146,6 +188,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var pool = PokelolBuildPool.Build(new[] { mid }, PokelolTestData.Catalog);
 
             Assert.DoesNotContain(pool.SelectMany(p => p.ItemSets).SelectMany(set => set), id => id == 3871);
+            Assert.DoesNotContain(pool.SelectMany(p => p.Late), x => x.Id == 3871);
         }
 
         /// <summary>
