@@ -6,6 +6,8 @@ namespace GameOn.External
 {
     using GameOn.External.CommunityDragon.Implementations;
     using GameOn.External.CommunityDragon.Interfaces;
+    using GameOn.External.DataDragon.Implementations;
+    using GameOn.External.DataDragon.Interfaces;
     using GameOn.External.HenrikDev.Implementations;
     using GameOn.External.HenrikDev.Interfaces;
     using GameOn.External.HenrikDev.RateLimiting;
@@ -13,8 +15,12 @@ namespace GameOn.External
     using GameOn.External.Llm.Interfaces;
     using GameOn.External.NetworkStorage.Implementations;
     using GameOn.External.NetworkStorage.Interfaces;
+    using GameOn.External.OpGg.Implementations;
+    using GameOn.External.OpGg.Interfaces;
     using GameOn.External.RiotGames.Implementations;
     using GameOn.External.RiotGames.Interfaces;
+    using GameOn.External.RiotUniverse.Implementations;
+    using GameOn.External.RiotUniverse.Interfaces;
     using GameOn.External.ValorantApi.Implementations;
     using GameOn.External.ValorantApi.Interfaces;
     using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +47,9 @@ namespace GameOn.External
             services.AddScoped<ISpectatorService, SpectatorV5Service>();
             services.AddScoped<ICommunityDragonQueueService, CommunityDragonQueueService>();
             services.AddScoped<ICommunityDragonChampionService, CommunityDragonChampionService>();
+            services.AddScoped<IDataDragonService, DataDragonService>();
+            services.AddScoped<IOpggBuildService, OpggBuildService>();
+            services.AddScoped<IRiotUniverseService, RiotUniverseService>();
 
             // Typed clients rather than the ambient HttpClient: every HenrikDev call has to go through the
             // rate limit handler, whose state is shared because the quota belongs to the key.

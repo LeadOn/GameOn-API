@@ -259,5 +259,11 @@ namespace GameOn.External.RiotGames.Models.DTOs
         /// </summary>
         [JsonProperty("challenges")]
         public ChallengesDto? RiotChallenges { get; set; }
+
+        /// <summary>
+        /// Gets or sets the runes as Riot serves them. Not persisted as such: flattened onto the participant's perk columns.
+        /// </summary>
+        [JsonProperty("perks")]
+        public PerksDto? Perks { get; set; }
     }
 }
