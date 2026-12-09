@@ -7,6 +7,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
     using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe;
     using GameOn.Application.LeagueOfLegends.Pokelol.Services;
+    using GameOn.Application.LeagueOfLegends.Summoners.Services;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
@@ -53,21 +54,29 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
                 .Where(x => int.TryParse(x.Key, out _))
                 .ToDictionary(x => x.Key, x => x.Value.Where(n => n > 0).Distinct().OrderBy(n => n).ToList());
 
-            var puuid = string.IsNullOrWhiteSpace(request.Request.Puuid) ? null : request.Request.Puuid;
-            if (puuid is not null && !string.IsNullOrEmpty(player.RiotGamesPUUID) && puuid != player.RiotGamesPUUID)
+            // Skins belong to a Riot account, and a player may sign the client in on their main or on any
+            // smurf linked to it: each account keeps its own list, on its own profile. Without anything to
+            // tell the account, the skins are the main's.
+            var fromClient = !string.IsNullOrWhiteSpace(request.Request.Puuid) || !string.IsNullOrWhiteSpace(request.Request.RiotId);
+            var account = fromClient
+                ? await LoLClientAccountResolver.Resolve(this.context, player.Id, request.Request.Puuid, request.Request.RiotId, cancellationToken)
+                : player;
+            if (account is null)
             {
-                throw new PokelolEngineException("Le client LoL est connecté sur un autre compte que celui de ton profil : ses skins ne sont pas enregistrés.", 409);
+                throw new PokelolEngineException("Le client LoL est connecté sur un compte qui n'est ni le tien ni un de tes smurfs : ses skins ne sont pas enregistrés.", 409);
             }
 
-            var profile = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == player.Id, cancellationToken);
+            var profile = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == account.Id, cancellationToken);
             if (profile is null)
             {
-                profile = new PokelolProfile { PlayerId = player.Id };
+                profile = new PokelolProfile { PlayerId = account.Id };
                 this.context.PokelolProfiles.Add(profile);
             }
 
             profile.OwnedSkins = PokelolJson.Write(clean);
-            profile.OwnedSkinsPuuid = puuid ?? player.RiotGamesPUUID;
+
+            // The stored form of the PUUID, the one runs carry (`run.Account.Puuid`), never the client's.
+            profile.OwnedSkinsPuuid = account.RiotGamesPUUID;
             profile.OwnedSkinsUpdatedOn = DateTime.UtcNow;
             await this.context.SaveChangesAsync(cancellationToken);
 

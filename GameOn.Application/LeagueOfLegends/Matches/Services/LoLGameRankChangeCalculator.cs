@@ -19,6 +19,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Services
     public static class LoLGameRankChangeCalculator
     {
         /// <summary>
+        /// The largest LP change a client reading may claim for one game. A game moves a few dozen LP,
+        /// a promotion included (the scale is continuous across divisions).
+        /// </summary>
+        public const int MaxClientReportChange = 100;
+
+        /// <summary>
         /// The two ranked queues, keyed by their match-v5 queue ID. league-v4 names the same queues with
         /// its own strings, the two Riot APIs share no identifier.
         /// </summary>
@@ -77,37 +83,81 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Services
                     continue;
                 }
 
-                var normalizedBefore = LoLRankScaleCalculator.NormalizedLp(before.Tier, before.Rank, before.LeaguePoints);
-                var normalizedAfter = LoLRankScaleCalculator.NormalizedLp(after.Tier, after.Rank, after.LeaguePoints);
+                var change = Pin(
+                    (before.Tier, before.Rank, before.LeaguePoints),
+                    (after.Tier, after.Rank, after.LeaguePoints),
+                    game.Win);
 
-                if (normalizedBefore is null || normalizedAfter is null)
+                if (change is not null)
                 {
-                    continue;
+                    result[game.MatchId] = change;
                 }
-
-                var change = normalizedAfter.Value - normalizedBefore.Value;
-
-                // A win always earns LP, and a loss never does (it can cost nothing at 0 LP, when demotion
-                // protection holds). The other way around, something else moved the LP within the same
-                // window -- a champion select dodge, decay -- and the difference isn't the game's alone.
-                if (game.Win ? change <= 0 : change > 0)
-                {
-                    continue;
-                }
-
-                result[game.MatchId] = new LoLGameParticipantRankChange
-                {
-                    LeaguePointsChange = change,
-                    TierBefore = before.Tier,
-                    RankBefore = before.Rank,
-                    LeaguePointsBefore = before.LeaguePoints,
-                    TierAfter = after.Tier,
-                    RankAfter = after.Rank,
-                    LeaguePointsAfter = after.LeaguePoints,
-                };
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Pins the LP change of one game from the rank reading its player's League client took on each
+        /// side of it. The same checks as between two snapshots apply: exactly one game on the counters,
+        /// the right one for the result, and LP moving the way the result says.
+        /// </summary>
+        /// <param name="report">The client's reading.</param>
+        /// <param name="win">Whether the player won the game, as match-v5 says.</param>
+        /// <returns>The LP change, or null when the reading does not hold together. The participant ID is
+        /// left for the caller to set.</returns>
+        public static LoLGameParticipantRankChange? FromClientReport(LoLGameClientRankReport report, bool win)
+        {
+            var winsGained = report.WinsAfter - report.WinsBefore;
+            var lossesGained = report.LossesAfter - report.LossesBefore;
+
+            if (win ? (winsGained != 1 || lossesGained != 0) : (winsGained != 0 || lossesGained != 1))
+            {
+                return null;
+            }
+
+            var change = Pin(
+                (report.TierBefore, report.RankBefore, report.LeaguePointsBefore),
+                (report.TierAfter, report.RankAfter, report.LeaguePointsAfter),
+                win);
+
+            // The reading is the player's word: a change no single game can make is not taken from it.
+            return change is not null && Math.Abs(change.LeaguePointsChange) <= MaxClientReportChange ? change : null;
+        }
+
+        private static LoLGameParticipantRankChange? Pin(
+            (string Tier, string Rank, int LeaguePoints) before,
+            (string Tier, string Rank, int LeaguePoints) after,
+            bool win)
+        {
+            var normalizedBefore = LoLRankScaleCalculator.NormalizedLp(before.Tier, before.Rank, before.LeaguePoints);
+            var normalizedAfter = LoLRankScaleCalculator.NormalizedLp(after.Tier, after.Rank, after.LeaguePoints);
+
+            if (normalizedBefore is null || normalizedAfter is null)
+            {
+                return null;
+            }
+
+            var change = normalizedAfter.Value - normalizedBefore.Value;
+
+            // A win always earns LP, and a loss never does (it can cost nothing at 0 LP, when demotion
+            // protection holds). The other way around, something else moved the LP within the same
+            // window -- a champion select dodge, decay -- and the difference isn't the game's alone.
+            if (win ? change <= 0 : change > 0)
+            {
+                return null;
+            }
+
+            return new LoLGameParticipantRankChange
+            {
+                LeaguePointsChange = change,
+                TierBefore = before.Tier,
+                RankBefore = before.Rank,
+                LeaguePointsBefore = before.LeaguePoints,
+                TierAfter = after.Tier,
+                RankAfter = after.Rank,
+                LeaguePointsAfter = after.LeaguePoints,
+            };
         }
     }
 }
