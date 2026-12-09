@@ -744,6 +744,12 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("nvarchar(50)")
                         .HasColumnName("stat_perk_ids");
 
+                    b.Property<int>("Summoner1Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Summoner2Id")
+                        .HasColumnType("int");
+
                     b.Property<int>("TeamId")
                         .HasColumnType("int")
                         .HasColumnName("team_id");

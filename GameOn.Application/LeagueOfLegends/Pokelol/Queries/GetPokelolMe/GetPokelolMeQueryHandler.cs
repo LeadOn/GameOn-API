@@ -46,12 +46,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe
             // A player who is not an admin plays the default rules, so that is what they are shown.
             var rules = request.IsAdmin ? PokelolJson.ReadOrDefault<PokelolRules>(profile?.DefaultRules) : null;
 
+            // One run played per queue, the latest first.
+            var current = runs.Where(x => x.Status is "starter" or "active" or "paused").GroupBy(x => x.Mode).Select(g => g.First()).ToList();
+
             return new PokelolMeDto
             {
                 PlayerId = player.Id,
                 RiotId = PokelolRunViews.PlayerRef(player).RiotId,
                 HasRiotAccount = !string.IsNullOrEmpty(player.RiotGamesPUUID),
-                ActiveRunId = runs.FirstOrDefault(x => x.Status is "starter" or "active" or "paused")?.Id,
+                ActiveRunId = current.FirstOrDefault()?.Id,
+                ActiveRunIds = current.Select(x => x.Id).ToList(),
                 Runs = runs.Select(x =>
                 {
                     var state = PokelolJson.ReadRun(x.State);

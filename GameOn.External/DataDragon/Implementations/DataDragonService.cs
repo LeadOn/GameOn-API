@@ -182,20 +182,23 @@ namespace GameOn.External.DataDragon.Implementations
 
         private static List<DataDragonRuneTree> ReadRunes(JArray? root)
         {
+            static List<DataDragonRune> Read(JToken? slot) => (slot?["runes"] as JArray ?? new JArray())
+                .Select(r => new DataDragonRune
+                {
+                    Id = (int?)r["id"] ?? 0,
+                    Name = (string?)r["name"] ?? string.Empty,
+                    Icon = (string?)r["icon"] ?? string.Empty,
+                })
+                .ToList();
+
             return (root ?? new JArray())
                 .Select(t => new DataDragonRuneTree
                 {
                     Id = (int?)t["id"] ?? 0,
                     Name = (string?)t["name"] ?? string.Empty,
                     Icon = (string?)t["icon"] ?? string.Empty,
-                    Keystones = (t["slots"]?.FirstOrDefault()?["runes"] as JArray ?? new JArray())
-                        .Select(r => new DataDragonRune
-                        {
-                            Id = (int?)r["id"] ?? 0,
-                            Name = (string?)r["name"] ?? string.Empty,
-                            Icon = (string?)r["icon"] ?? string.Empty,
-                        })
-                        .ToList(),
+                    Keystones = Read(t["slots"]?.FirstOrDefault()),
+                    Minors = (t["slots"] as JArray ?? new JArray()).Skip(1).SelectMany(Read).ToList(),
                 })
                 .ToList();
         }

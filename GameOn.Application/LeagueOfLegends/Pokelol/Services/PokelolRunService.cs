@@ -10,6 +10,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using GameOn.External.DataDragon.Interfaces;
+    using GameOn.External.DataDragon.Models;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
     using Microsoft.Extensions.Logging;
@@ -82,7 +83,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 OwnedSkins = owned,
                 Rng = new Random(),
                 Now = DateTime.UtcNow,
-                WhimKits = (run, champion, archetype, seed) => this.baseKits.WhimKit(run, champion, archetype, seed, catalog),
             };
         }
 
@@ -245,6 +245,62 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 run.LiveSkins = new PokelolLiveSkins { GameId = gameId, Skins = skins };
                 entity.State = PokelolJson.Write(run);
                 await this.context.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task ParkOthers(int runId, int playerId, CancellationToken cancellationToken)
+        {
+            var head = await this.context.PokelolRuns
+                .AsNoTracking()
+                .Where(x => x.Id == runId && x.PlayerId == playerId)
+                .Select(x => new { x.Mode, x.Status })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new PokelolEngineException("Run introuvable.", 404);
+            if (head.Status != "parked")
+            {
+                throw new PokelolEngineException("Cette run n’est pas mise de côté.");
+            }
+
+            var others = await this.context.PokelolRuns
+                .AsNoTracking()
+                .Where(x => x.PlayerId == playerId && x.Id != runId && x.Mode == head.Mode && (x.Status == "starter" || x.Status == "active" || x.Status == "paused"))
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var id in others)
+            {
+                await this.Act(id, playerId, false, (run, ctx) => PokelolEngine.ParkRun(run, ctx.Now), cancellationToken);
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task<PokelolLiveItemWarning?> CheckLiveItems(int runId, string championKey, string gameId, int gameTime, List<int> items, DataDragonCatalog catalog, CancellationToken cancellationToken)
+        {
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.context.PokelolRuns.FirstOrDefaultAsync(x => x.Id == runId, cancellationToken);
+                if (entity is null)
+                {
+                    return null;
+                }
+
+                var run = Read(entity);
+                var played = PokelolEngine.TeamChamps(run).FirstOrDefault(c => c.Status == "alive" && c.Key == championKey);
+                if (played is null)
+                {
+                    return null;
+                }
+
+                var before = PokelolJson.Write(run.LiveCheck);
+                var warning = PokelolEngine.CheckLiveItems(run, played, gameId, gameTime, items, catalog);
+                if (PokelolJson.Write(run.LiveCheck) != before)
+                {
+                    // Only the document changes: the columns, the undo point and the sync time stay as they are.
+                    entity.State = PokelolJson.Write(run);
+                    await this.context.SaveChangesAsync(cancellationToken);
+                }
+
+                return warning;
             }
         }
 
@@ -418,7 +474,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 return (null, null);
             }
 
-            var since = run.StartedOn.Value;
+            // A run set aside and taken back does not take the games played meanwhile.
+            var since = run.ActiveSince is not null && run.ActiveSince > run.StartedOn ? run.ActiveSince.Value : run.StartedOn.Value;
             var seen = run.Processed.Concat(run.Ignored).ToHashSet();
             var candidates = (await this.context.LeagueOfLegendsGameParticipants
                     .AsNoTracking()

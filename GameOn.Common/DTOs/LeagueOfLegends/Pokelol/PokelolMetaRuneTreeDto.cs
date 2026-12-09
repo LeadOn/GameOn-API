@@ -31,5 +31,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the keystones.
         /// </summary>
         public List<PokelolMetaRuneDto> Keystones { get; set; } = new List<PokelolMetaRuneDto>();
+
+        /// <summary>
+        /// Gets or sets the tree's other runes, slot by slot: the rest of a rune page.
+        /// </summary>
+        public List<PokelolMetaRuneDto> Runes { get; set; } = new List<PokelolMetaRuneDto>();
     }
 }
