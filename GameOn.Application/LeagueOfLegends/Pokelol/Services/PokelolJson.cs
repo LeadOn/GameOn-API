@@ -43,6 +43,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             Engine.PokelolEngine.RepairDeaths(run);
             Engine.PokelolEngine.RepairNicknames(run);
             Engine.PokelolEngine.RepairArchetypes(run);
+            Engine.PokelolEngine.UpgradeRun(run);
             return run;
         }
 

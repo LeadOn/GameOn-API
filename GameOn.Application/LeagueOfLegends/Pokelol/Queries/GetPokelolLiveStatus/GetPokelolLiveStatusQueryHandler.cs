@@ -20,6 +20,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
         // Far above the five enemies of a game: only there to refuse a body that is not a game.
         private const int MaxEnemies = 10;
 
+        // Six item slots and the trinket.
+        private const int MaxItems = 7;
+
         private readonly IApplicationDbContext context;
         private readonly IDataDragonService dataDragon;
         private readonly IPokelolRunService runs;
@@ -44,11 +47,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
         public async Task<PokelolLiveStatusDto> Handle(GetPokelolLiveStatusQuery request, CancellationToken cancellationToken)
         {
             var player = await PokelolPlayers.Require(this.mediator, request.ConnectedPlayer, cancellationToken);
-            var entity = await this.context.PokelolRuns
+
+            // One run is played per queue: the game goes to the run of its queue.
+            var actives = await this.context.PokelolRuns
                 .AsNoTracking()
                 .Where(x => x.PlayerId == player.Id && x.Status == "active")
                 .OrderByDescending(x => x.Number)
-                .FirstOrDefaultAsync(cancellationToken);
+                .ToListAsync(cancellationToken);
+            var queue = request.Live.QueueId;
+            var entity = (queue is > 0 ? actives.FirstOrDefault(x => PokelolRuleBook.ModeQueues(x.Mode).Contains(queue.Value)) : null) ?? actives.FirstOrDefault();
             if (entity is null)
             {
                 return new PokelolLiveStatusDto { Reason = "Aucune run en cours : la game ne comptera pas." };
@@ -89,6 +96,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 return new PokelolLiveStatusDto { Reason = "Cette partie n’est pas dans la file de ta run : elle ne comptera pas." };
             }
 
+            if (played is not null && PokelolRuleBook.BlockedByRest(run, played))
+            {
+                var games = $"{played.RestLeft} game{(played.RestLeft > 1 ? "s" : string.Empty)}";
+                return new PokelolLiveStatusDto { Reason = $"{PokelolEngine.Display(played)} se repose (encore {games} sans lui) : la game ne comptera pas." };
+            }
+
             if (played is not null && run.Rules.CheckBuild && !played.Shiny && !played.Kit.Recorded)
             {
                 return new PokelolLiveStatusDto { Reason = $"Le build de {PokelolEngine.Display(played)} n’est pas encore fixé : la game ne comptera pas." };
@@ -108,9 +121,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 Capture = run.Rounds.Pending > 0,
                 DropOnDefeat = run.Rules.DropOnDefeat,
                 Event = run.Rounds.Pending > 0 ? PokelolRuleBook.CaptureEvent() : run.NextEvent,
-                Whim = PokelolRuleBook.IsCapricious(run, played) ? played.Whim : null,
-                WhimKit = PokelolRuleBook.IsCapricious(run, played) ? played.WhimKit : null,
             };
+
+            // The items held, against the build: two minutes of game time to change one outside it (desktop app).
+            if (live.Items is not null && !string.IsNullOrWhiteSpace(live.GameId))
+            {
+                status.ItemWarning = await this.runs.CheckLiveItems(entity.Id, played.Key, live.GameId, live.GameTime, live.Items.Take(MaxItems).ToList(), catalog, cancellationToken);
+            }
 
             if (run.Rules.KillDropChance <= 0 || string.IsNullOrWhiteSpace(live.GameId))
             {

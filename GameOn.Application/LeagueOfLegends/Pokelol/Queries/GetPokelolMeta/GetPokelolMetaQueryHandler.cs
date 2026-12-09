@@ -68,6 +68,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMeta
                         Name = t.Name,
                         Icon = t.Icon,
                         Keystones = t.Keystones.Select(k => new PokelolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
+                        Runes = t.Minors.Select(k => new PokelolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
                     })
                     .ToList(),
                 DefaultRules = PokelolRuleBook.DefaultRules(),
