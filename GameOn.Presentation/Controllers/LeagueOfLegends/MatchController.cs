@@ -8,6 +8,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGame;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRankChanges;
+    using GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClientRank;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame;
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetGameById;
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetGameTimelineByMatchId;
@@ -208,7 +209,75 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> ImportCustomMatch([FromBody] ImportCustomLoLGameCommand command)
         {
-            return this.Ok(await this.mediator.Send(command));
+            command.ConnectedPlayer = null;
+            return this.CustomImportResult(await this.mediator.Send(command));
+        }
+
+        /// <summary>
+        /// Import a custom game the signed-in player played, sent by their own League client.
+        /// </summary>
+        /// <param name="command">The game and its timeline, as the League client serves them.</param>
+        /// <returns>200 OK with a summary of what was imported, or of why the stored game was kept.</returns>
+        /// <remarks>
+        /// Sent by the JungleDiff desktop app at the end of every custom game. Only custom games (match-v5
+        /// serves the others, with more data) and only games one of the player's accounts played. Every
+        /// crew member in the lobby may send the same game: the first copy is kept, and a later one only
+        /// replaces it when it brings the timeline the stored one lacks.
+        /// </remarks>
+        [HttpPost]
+        [Authorize]
+        [Route("custom/client")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Import a custom game the signed-in player played, from their League client.")]
+        [SwaggerResponse(200, "Imported, or kept as stored.", typeof(ImportCustomLoLGameResultDto))]
+        [SwaggerResponse(400, "Invalid payload.")]
+        [SwaggerResponse(401, "Unauthorized.")]
+        [SwaggerResponse(403, "None of the player's accounts played the game.")]
+        [SwaggerResponse(404, "Connected player not found.")]
+        [SwaggerResponse(409, "Not a custom game.")]
+        public async Task<IActionResult> ImportCustomMatchFromClient([FromBody] ImportCustomLoLGameCommand command)
+        {
+            command.ConnectedPlayer = this.User.GetConnectedPlayer();
+            return this.CustomImportResult(await this.mediator.Send(command));
+        }
+
+        /// <summary>
+        /// Record the rank reading the player's League client took on each side of a ranked game.
+        /// </summary>
+        /// <param name="matchId">Match-v5 match ID (e.g. EUW1_7212345678).</param>
+        /// <param name="report">The account and its two readings.</param>
+        /// <returns>200 OK with what became of the reading.</returns>
+        /// <remarks>
+        /// Sent by the JungleDiff desktop app. Riot's public API has no per-game LP; the client does. The
+        /// reading is kept apart from the computed rank change, so a match resync or a recompute never loses
+        /// it, and it is only used when it agrees with the game's result.
+        /// </remarks>
+        [HttpPost]
+        [Authorize]
+        [Route("{matchId}/client-rank")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Record the rank reading a League client took around a ranked game.")]
+        [SwaggerResponse(200, "Recorded.", typeof(LoLClientRankReportResultDto))]
+        [SwaggerResponse(400, "Malformed match ID, queue or readings.")]
+        [SwaggerResponse(401, "Unauthorized.")]
+        [SwaggerResponse(403, "The PUUID is not one of the signed-in player's accounts.")]
+        [SwaggerResponse(404, "Connected player not found.")]
+        public async Task<IActionResult> ReportClientRank(string matchId, [FromBody] LoLClientRankReportRequestDto report)
+        {
+            var result = await this.mediator.Send(new ReportLoLGameClientRankCommand
+            {
+                ConnectedPlayer = this.User.GetConnectedPlayer(),
+                MatchId = matchId,
+                Report = report,
+            });
+
+            return result.Status switch
+            {
+                ReportLoLGameClientRankStatus.Recorded => this.Ok(result.Result),
+                ReportLoLGameClientRankStatus.PlayerNotFound => this.NotFound(result.Message),
+                ReportLoLGameClientRankStatus.NotYourAccount => this.StatusCode(403, result.Message),
+                _ => this.BadRequest(result.Message),
+            };
         }
 
         /// <summary>
@@ -252,5 +321,15 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
                 .Select(int.Parse)
                 .ToList();
         }
+
+        private IActionResult CustomImportResult(ImportCustomLoLGameOutcome outcome)
+            => outcome.Status switch
+            {
+                ImportCustomLoLGameStatus.Done => this.Ok(outcome.Result),
+                ImportCustomLoLGameStatus.PlayerNotFound => this.NotFound(outcome.Message),
+                ImportCustomLoLGameStatus.NotAParticipant => this.StatusCode(403, outcome.Message),
+                ImportCustomLoLGameStatus.NotCustom => this.Conflict(outcome.Message),
+                _ => this.BadRequest(outcome.Message),
+            };
     }
 }

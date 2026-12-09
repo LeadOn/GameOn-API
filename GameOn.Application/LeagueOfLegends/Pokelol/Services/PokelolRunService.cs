@@ -64,14 +64,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         public async Task<PokelolContext> CreateContext(int playerId, string? puuid, CancellationToken cancellationToken)
         {
             var catalog = await this.dataDragon.GetCatalog(cancellationToken);
-            var profile = await this.context.PokelolProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.PlayerId == playerId, cancellationToken);
-            var owned = PokelolJson.ReadOrDefault<Dictionary<string, List<int>>>(profile?.OwnedSkins);
 
-            // Skins read while the League client was signed in on another account are not this run's.
-            if (owned is not null && puuid is not null && profile?.OwnedSkinsPuuid is not null && profile.OwnedSkinsPuuid != puuid)
-            {
-                owned = null;
-            }
+            // The run's account's skins: its own profile when it is a smurf, the player's when it is the main.
+            // Skins read while the client was signed in on another account are never this run's.
+            var profile = puuid is null
+                ? await this.context.PokelolProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.PlayerId == playerId, cancellationToken)
+                : await this.context.PokelolProfiles
+                    .AsNoTracking()
+                    .Where(x => x.OwnedSkinsPuuid == puuid && (x.PlayerId == playerId || x.Player.PrimaryPlayerId == playerId))
+                    .OrderByDescending(x => x.OwnedSkinsUpdatedOn)
+                    .FirstOrDefaultAsync(cancellationToken);
+            var owned = PokelolJson.ReadOrDefault<Dictionary<string, List<int>>>(profile?.OwnedSkins);
 
             return new PokelolContext
             {
