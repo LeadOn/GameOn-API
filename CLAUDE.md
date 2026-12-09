@@ -57,7 +57,7 @@ Il n'y a **ni FluentValidation ni middleware global d'exceptions** (vérifié le
 Intégrations externes
 Riot Games API — récupération des données LoL (matches, summoners, rangs)
 HenrikDev API (`api.henrikdev.xyz`, clé `HENRIKDEV_API_KEY`) + `valorant-api.com` — récupération des comptes, rangs/MMR et matchs Valorant (sans nécessiter de clé de production Riot Valorant)
-S3 — stockage des photos de profil et logos de tournois
+S3 — stockage des photos de profil et logos de tournois, sur **Garage** (auto-hébergé, remplace MinIO depuis le 2026-12-09) via le client MinIO .NET
 JWT — authentification des joueurs
 
 # 🛠 Instructions de Développement .NET 10 - GameOn-API
@@ -211,6 +211,8 @@ Le projet est découpé en 6 projets distincts. Respecte strictement les fronti�
 ⚠️ `UpdatePlayerSummonerAdminCommandHandler` ne peut **pas** réparer un PUUID périmé : il court-circuite (`return playerInDb`) dès qu'un joueur porte déjà ce couple nickname/tagline — ce qui est toujours vrai quand on rafraîchit un joueur existant. Il ne résout le PUUID que pour un Riot ID encore inconnu de la base. Il cherche aussi le joueur par `KeycloakId` seul, donc il ne peut rien faire sur un smurf (même piège que celui déjà corrigé dans `UpdatePlayerSummonerCommandHandler`).
 
 ⚠️ Incohérence repérée : ce fichier documente une route `POST Admin/lol/recompute-participant-stats` qui **n'existe nulle part dans le code** (`AdminController` n'expose que `dashboard`). Soit elle a été retirée, soit elle vit sur une autre branche.
+
+🟡 **Stockage des images : MinIO → Garage** (2026-12-09) — **code poussé, Garage en cours de mise en place, prod pas encore basculée**. L'édition communautaire de MinIO ne publie plus d'images ni de correctifs. Seul changement de code : `S3_REGION` (optionnelle) passée au client MinIO dans `GameOn.External/DependencyInjection.cs`, parce que Garage refuse toute région autre que son `s3_region` (`garage`) ; vide, le comportement est celui d'avant. `MinIOService` et `INetworkStorageService` ne bougent pas, ni le contrat de l'API. Le stockage n'a pas besoin d'être public : les images passent toujours par l'API (`GET Player/{playerId}/pp`, `GET fifa/Tournament/{tournamentId}/logo`). Le guide de déploiement et de migration est **volontairement hors du dépôt** (retiré par l'utilisateur pour raisons de sécurité) : ne pas le recréer ici. À la bascule : le bucket Garage s'appelle `gameon` (et non plus `gameon-prod`), donc `S3_BUCKET_NAME=gameon` ; `S3_ACCESS_KEY` est l'identifiant `GK…` de la clé, jamais son nom (`gameon-api`), sinon Garage répond 403 « No such key ». Un dossier de données MinIO au format `xl`/`xl-single` ne se copie pas tel quel (images enfermées dans les `xl.meta`) : il faut relancer un MinIO temporaire dessus et passer par `rclone`.
 
 ✅ **Version 8.0.0** (2026-12-09) : version majeure pour l'appli desktop (nouvelles routes client, table des relevés de rang), dans les six `.csproj` et la doc Swagger (`Program.cs`, `OpenApiInfo.Version`) — **les trois doivent bouger ensemble**. Les fichiers d'instructions `AGENTS.md`, `CURSOR.md` et `.github/copilot-instructions.md` sont des **copies de ce fichier** : après l'avoir modifié, lancer `scripts/sync-instructions.sh`.
 
