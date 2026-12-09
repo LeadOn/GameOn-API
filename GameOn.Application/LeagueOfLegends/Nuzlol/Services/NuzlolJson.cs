@@ -43,6 +43,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             Engine.NuzlolEngine.RepairDeaths(run);
             Engine.NuzlolEngine.RepairNicknames(run);
             Engine.NuzlolEngine.RepairArchetypes(run);
+            Engine.NuzlolEngine.UpgradeRun(run);
             return run;
         }
 

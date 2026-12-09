@@ -96,6 +96,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 Summary = Summary(run, now),
                 Team = team,
                 Starter = run.Champions.FirstOrDefault(c => c.ObtainedHow == "starter"),
+                Outdated = run.Version < NuzlolEngine.CurrentVersion,
+                Won = run.Won,
             };
         }
 
@@ -116,7 +118,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             {
                 status[c.Uid] = new NuzlolChampionStatusDto
                 {
-                    Resting = NuzlolRuleBook.IsCapricious(run, c),
+                    Resting = NuzlolRuleBook.IsResting(c),
                     Risks = NuzlolRuleBook.LeaveRisks(run, c),
                 };
             }
@@ -127,6 +129,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 Run = run,
                 Player = PlayerRef(player),
                 CanEdit = owner,
+                Outdated = run.Version < NuzlolEngine.CurrentVersion,
                 CanUndo = owner && entity.UndoState is not null && run.Status is "active" or "paused" or "over",
                 TeamSize = NuzlolEngine.TeamSize(run),
                 CanEditTeam = NuzlolEngine.CanEditTeam(run),

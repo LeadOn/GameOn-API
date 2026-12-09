@@ -68,6 +68,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMeta
                         Name = t.Name,
                         Icon = t.Icon,
                         Keystones = t.Keystones.Select(k => new NuzlolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
+                        Runes = t.Minors.Select(k => new NuzlolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
                     })
                     .ToList(),
                 DefaultRules = NuzlolRuleBook.DefaultRules(),

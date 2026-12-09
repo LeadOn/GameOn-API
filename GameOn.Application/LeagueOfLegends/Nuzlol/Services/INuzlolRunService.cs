@@ -6,6 +6,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 {
     using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
     using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.External.DataDragon.Models;
 
     /// <summary>
     /// Reads, changes and synchronises NuzLoL runs. Every change goes through the run's lock: load, act, write back.
@@ -79,5 +80,29 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         /// <param name="cancellationToken">Cancellation token.</param>
         /// <returns>A task.</returns>
         Task RememberLiveSkins(int runId, string gameId, Dictionary<string, int> skins, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Sets aside the run played in the same queue as a run set aside, before that one is taken back: one run
+        /// is played per queue.
+        /// </summary>
+        /// <param name="runId">The run about to be taken back.</param>
+        /// <param name="playerId">Its owner.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>A task.</returns>
+        Task ParkOthers(int runId, int playerId, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Checks the items held in the game in progress against the build of the champion played, and remembers
+        /// since when items outside it are held (<see cref="NuzlolEngine.CheckLiveItems"/>).
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="championKey">Numeric key of the champion played.</param>
+        /// <param name="gameId">Game in progress.</param>
+        /// <param name="gameTime">Game time, in seconds.</param>
+        /// <param name="items">Items held.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The warning to show, null when there is none.</returns>
+        Task<NuzlolLiveItemWarning?> CheckLiveItems(int runId, string championKey, string gameId, int gameTime, List<int> items, DataDragonCatalog catalog, CancellationToken cancellationToken);
     }
 }

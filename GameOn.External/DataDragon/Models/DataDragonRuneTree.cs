@@ -30,5 +30,10 @@ namespace GameOn.External.DataDragon.Models
         /// Gets or sets the keystones of the tree.
         /// </summary>
         public List<DataDragonRune> Keystones { get; set; } = new List<DataDragonRune>();
+
+        /// <summary>
+        /// Gets or sets the tree's other runes, slot by slot.
+        /// </summary>
+        public List<DataDragonRune> Minors { get; set; } = new List<DataDragonRune>();
     }
 }

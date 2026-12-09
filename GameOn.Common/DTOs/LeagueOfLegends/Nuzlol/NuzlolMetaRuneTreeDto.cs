@@ -31,5 +31,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the keystones.
         /// </summary>
         public List<NuzlolMetaRuneDto> Keystones { get; set; } = new List<NuzlolMetaRuneDto>();
+
+        /// <summary>
+        /// Gets or sets the tree's other runes, slot by slot: the rest of a rune page.
+        /// </summary>
+        public List<NuzlolMetaRuneDto> Runes { get; set; } = new List<NuzlolMetaRuneDto>();
     }
 }

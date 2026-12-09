@@ -28,6 +28,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public bool CanEdit { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the run was created under an older version of the rules.
+        /// </summary>
+        public bool Outdated { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the last game can be undone.
         /// </summary>
         public bool CanUndo { get; set; }

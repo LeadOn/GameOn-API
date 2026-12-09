@@ -43,13 +43,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public NuzlolGameEvent? Event { get; set; }
 
         /// <summary>
-        /// Gets or sets the archetype the champion played insists on, if any.
+        /// Gets or sets the items to change, when the player holds items outside the build (desktop app only).
         /// </summary>
-        public string? Whim { get; set; }
-
-        /// <summary>
-        /// Gets or sets the build that goes with the whim (items and runes imposed), if any.
-        /// </summary>
-        public NuzlolKit? WhimKit { get; set; }
+        public NuzlolLiveItemWarning? ItemWarning { get; set; }
     }
 }

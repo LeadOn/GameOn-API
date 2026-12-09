@@ -128,6 +128,8 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
                     Item4 = participant.Item4,
                     Item5 = participant.Item5,
                     Item6 = participant.Item6,
+                    Summoner1Id = participant.Summoner1Id,
+                    Summoner2Id = participant.Summoner2Id,
                     TeamPosition = participant.TeamPosition,
                     IndividualPosition = participant.IndividualPosition,
                     VisionScore = participant.VisionScore,

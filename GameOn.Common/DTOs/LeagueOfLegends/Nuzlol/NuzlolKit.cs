@@ -23,6 +23,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int? Keystone { get; set; }
 
         /// <summary>
+        /// Gets or sets the two summoner spells imposed, in any order. Empty until known: the next game with the
+        /// champion fixes them.
+        /// </summary>
+        public List<int> Spells { get; set; } = new List<int>();
+
+        /// <summary>
         /// Gets or sets the full rune page the build came with, for display.
         /// </summary>
         public NuzlolRunePage? Page { get; set; }

@@ -113,6 +113,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public List<int> Items { get; set; } = new List<int>();
 
         /// <summary>
+        /// Gets or sets the summoner spells taken. Empty for a game stored before they were.
+        /// </summary>
+        public List<int> Spells { get; set; } = new List<int>();
+
+        /// <summary>
         /// Gets or sets the runes.
         /// </summary>
         public NuzlolRunePage? Perks { get; set; }

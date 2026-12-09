@@ -29,6 +29,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public NuzlolRunePage? Perks { get; set; }
 
         /// <summary>
+        /// Gets or sets its summoner spells, empty when unknown.
+        /// </summary>
+        public List<int> Spells { get; set; } = new List<int>();
+
+        /// <summary>
         /// Gets or sets its position.
         /// </summary>
         public string? Position { get; set; }

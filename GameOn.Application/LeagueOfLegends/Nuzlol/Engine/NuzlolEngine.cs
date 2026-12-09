@@ -16,6 +16,28 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
     /// </summary>
     public static class NuzlolEngine
     {
+        /// <summary>
+        /// The version of the rules a new run is created under. Only used to stamp a new run and to flag an older
+        /// one as outdated: a rule is checked against the constant of the version that brought it
+        /// (<see cref="RulesV2"/>), so that a later version does not take it away from the runs created under it.
+        /// </summary>
+        public const int CurrentVersion = RulesV2;
+
+        /// <summary>
+        /// Version 2 of the rules (2026-12-09): rests instead of whims, the whole rune page and the summoner spells
+        /// imposed, items checked during the game, the defeat when the team falls (the PC does not count) and the end
+        /// at Challenger. A run created before keeps going without those.
+        /// </summary>
+        public const int RulesV2 = 2;
+
+        /// <summary>
+        /// The game time, in seconds, to change an item held outside the build before the game earns nothing.
+        /// </summary>
+        public const int LiveItemDelay = 120;
+
+        // The PC no longer sends champions away: applied once to the runs created before.
+        private const string PcFreeUpgrade = "pc-free";
+
         private const string BaseSkinName = "Skin de base";
 
         // ───────────────────────── Helpers ─────────────────────────
@@ -92,6 +114,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var merged = NuzlolRuleBook.Sanitize(rules, m);
             var abs = NuzlolRanks.AbsLp(rank);
 
+            // Already Challenger: the tier stays and the points are simulated, there is no higher tier to end on.
+            var simulated = m != "normal" && NuzlolRanks.NormTier(rank?.Tier) == "CHALLENGER";
+
             return new NuzlolRunState
             {
                 PlayerId = playerId,
@@ -105,8 +130,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 Rank = rank,
                 PeakAbs = abs,
                 StartAbs = abs,
-                Mmr = m == "normal" ? Math.Max(0, mmrSeed ?? 0) : null,
-                MmrSeeded = m == "normal" && mmrSeed is not null,
+                Mmr = m == "normal" ? Math.Max(0, mmrSeed ?? 0) : (simulated ? abs : null),
+                MmrSeeded = (m == "normal" && mmrSeed is not null) || simulated,
+                SimulatedLp = simulated,
+                Version = CurrentVersion,
+                Upgrades = new List<string> { PcFreeUpgrade },
             };
         }
 
@@ -130,6 +158,64 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             pool.AddRange((meta?.Skins ?? new List<DataDragonSkin>()).Where(s => s.Num > 0 && mine.Contains(s.Num)).Select(s => (s.Num, s.Name)));
             var pick = pool[Math.Min(pool.Count - 1, (int)Math.Floor(rng() * pool.Count))];
             return (pick.Num, pick.Name, false);
+        }
+
+        /// <summary>
+        /// The items held during the game, against the build (desktop app, every 15 s or so). Items outside the build
+        /// must be changed within two minutes of game time; kept longer, the game earns nothing. Version 2 runs only.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="played">Champion played, from the team.</param>
+        /// <param name="gameId">Riot game ID.</param>
+        /// <param name="gameTime">Game time, in seconds.</param>
+        /// <param name="items">Items held.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>The warning to show, null when the build is respected or not checked.</returns>
+        public static NuzlolLiveItemWarning? CheckLiveItems(NuzlolRunState run, NuzlolChampion played, string gameId, int gameTime, List<int> items, DataDragonCatalog catalog)
+        {
+            if (run.Version < RulesV2 || !run.Rules.CheckBuild || played.Shiny || !played.Kit.Recorded || played.Kit.Items.Count < 6 || catalog.Items.Count == 0)
+            {
+                return null;
+            }
+
+            if (run.LiveCheck is null || run.LiveCheck.GameId != gameId)
+            {
+                run.LiveCheck = new NuzlolLiveCheck { GameId = gameId };
+            }
+
+            var check = run.LiveCheck;
+            var done = NuzlolArchetypes.FinishedOf(items, catalog);
+            var bad = ItemsOutside(done, new[] { played.Kit.Items, played.Kit2?.Items ?? new List<int>() }, played.ExtraItems, catalog);
+            check.BadItems = bad;
+            if (bad.Count == 0)
+            {
+                check.BadSince = null;
+            }
+            else
+            {
+                check.BadSince ??= gameTime;
+                if (gameTime - check.BadSince.Value >= LiveItemDelay)
+                {
+                    foreach (var id in bad.Where(id => !check.LateItems.Contains(id)))
+                    {
+                        check.LateItems.Add(id);
+                    }
+                }
+            }
+
+            if (bad.Count == 0 && check.LateItems.Count == 0)
+            {
+                return null;
+            }
+
+            var shown = bad.Count > 0 ? bad : check.LateItems;
+            return new NuzlolLiveItemWarning
+            {
+                Items = shown.ToList(),
+                Names = shown.Select(id => catalog.Item(id)?.Name ?? id.ToString()).ToList(),
+                SecondsLeft = check.BadSince is null ? 0 : Math.Max(0, LiveItemDelay - (gameTime - check.BadSince.Value)),
+                Late = check.LateItems.Count > 0,
+            };
         }
 
         /// <summary>
@@ -229,6 +315,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             if (run.Games.Count == 0)
             {
                 run.StartAbs = a;
+                if (run.Version >= RulesV2 && tier == "CHALLENGER" && !run.SimulatedLp)
+                {
+                    run.SimulatedLp = true;
+                    run.Mmr = a;
+                    run.MmrSeeded = true;
+                }
             }
 
             if (run.Status != "starter")
@@ -293,6 +385,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return outcome;
             }
 
+            if (run.ActiveSince is not null && g.EndedOn < run.ActiveSince)
+            {
+                outcome.Skipped = "run mise de côté";
+                return outcome;
+            }
+
             if (g.Remake)
             {
                 // A remake is neither a win nor a loss: the game does not exist for the run.
@@ -324,6 +422,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     KilledMe = e.KilledMe,
                     Items = e.Items.ToList(),
                     Perks = e.Perks,
+                    Spells = e.Spells.ToList(),
                     Build = NuzlolArchetypes.ClassifyItems(e.Items, catalog) ?? (m is not null ? NuzlolArchetypes.ChampionBuild(m, () => 0) : null),
                     Position = string.IsNullOrEmpty(e.Position) ? null : e.Position,
                 };
@@ -349,6 +448,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 Vision = g.Me.Vision,
                 Items = g.Me.Items.ToList(),
                 Perks = g.Me.Perks,
+                Spells = g.Me.Spells.ToList(),
                 Position = string.IsNullOrEmpty(g.Me.Position) ? null : g.Me.Position,
                 Enemies = enemies,
                 LpDelta = g.LpDelta,
@@ -363,6 +463,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             run.Processed.Add(gid);
             run.Games.Add(rec);
+
+            // The items checked during this game (desktop app), if any: read once, then forgotten.
+            var liveCheck = run.LiveCheck?.GameId == gid ? run.LiveCheck : null;
+            if (liveCheck is not null)
+            {
+                run.LiveCheck = null;
+            }
+
+            var tierBefore = NuzlolRanks.NormTier(run.Rank?.Tier);
 
             // The rank is always followed, even through a game that does not count.
             ApplyRank(run, g, rec, now, outcome.Toasts);
@@ -383,6 +492,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     rec.Valid = false;
                     rec.InvalidReason = inPc is not null ? $"{Display(inPc)} est au PC, pas dans l’équipe" : $"{rec.ChampionName} n’est pas dans l’équipe";
                 }
+                else if (NuzlolRuleBook.BlockedByRest(run, played))
+                {
+                    // At its affinity limit it rests: it cannot be played until the games without it are done, as
+                    // long as someone else of the team can be.
+                    rec.Valid = false;
+                    rec.InvalidReason = $"{Display(played)} se repose (encore {played.RestLeft} game{(played.RestLeft > 1 ? "s" : string.Empty)} sans lui)";
+                    played = null;
+                }
                 else if (run.Rules.CheckBuild && !played.Shiny && !played.Kit.Recorded)
                 {
                     // The imposed build must be known BEFORE the game: without it nothing is judged and the game does not count.
@@ -396,6 +513,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             {
                 Log(run, "warning", $"Game #{no} ne compte pas : {rec.InvalidReason}", now, no, win: rec.Win);
                 outcome.Toasts.Add(Toast("warn", "La game ne compte pas", rec.InvalidReason ?? string.Empty));
+                CheckChallenger(run, tierBefore, rec, now, outcome.Toasts);
                 outcome.Game = rec;
                 return outcome;
             }
@@ -412,14 +530,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             // What happens in this game: the capture game, or the event planned after the previous one.
             rec.Event = rec.Capture ? NuzlolRuleBook.CaptureEvent() : CopyEvent(run.NextEvent);
-
-            // A champion at its affinity limit plays with the build it insists on.
-            var capricious = NuzlolRuleBook.IsCapricious(run, played);
-            if (capricious && string.IsNullOrEmpty(played.Whim))
-            {
-                played.Whim = DrawWhim(played, $"{gid}:{played.Uid}");
-                played.WhimKit = ctx.WhimKits?.Invoke(run, played, played.Whim, $"{gid}:{played.Uid}");
-            }
 
             foreach (var e in enemies.Where(e => !run.Faced.Contains(e.Key)))
             {
@@ -449,14 +559,21 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             st.Lp += rec.LpDelta ?? 0;
             played.History.Add(no);
 
-            // Imposed build, or the whim of a capricious champion
-            if (hasItems && capricious)
-            {
-                CheckWhim(run, played, rec, catalog, now, outcome.Toasts);
-            }
-            else if (hasItems)
+            // Imposed build: items, runes and summoner spells, then the items kept too long during the game
+            if (hasItems)
             {
                 CheckKit(run, played, rec, catalog, now, outcome.Toasts);
+            }
+
+            if (liveCheck is not null && liveCheck.LateItems.Count > 0 && run.Rules.CheckBuild && !played.Shiny)
+            {
+                rec.BuildCheck ??= new NuzlolBuildCheck { Ok = true };
+                rec.BuildCheck.Ok = false;
+                rec.BuildCheck.LateItems = liveCheck.LateItems.ToList();
+                var names = string.Join(", ", liveCheck.LateItems.Select(id => catalog.Item(id)?.Name ?? id.ToString()));
+                var lateText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
+                Log(run, "warning", $"Objet hors build gardé plus de 2 minutes ({names}){lateText}", now, rec.No, played.Uid);
+                outcome.Toasts.Add(Toast("warn", "Objet gardé trop longtemps", $"{names} : pas changé dans les 2 minutes{lateText}", played.ChampionId));
             }
 
             var penalty = rec.BuildCheck is not null && !rec.BuildCheck.Ok ? run.Rules.BuildPenalty : "none";
@@ -548,7 +665,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             Log(run, rec.Win ? "victory" : "defeat", $"{(rec.Win ? "Victoire" : "Défaite")} avec {Short(played)} ({kda})", now, no, played.Uid);
 
             // Affinity (team only: nothing moves on the PC)
-            UpdateAffinity(run, played, rec, ctx, now, outcome.Toasts);
+            UpdateAffinity(run, played, rec, now, outcome.Toasts);
             PcNeglect(run, rec, now, outcome.Toasts);
 
             // A defeat is a death. One life, shiny included.
@@ -629,6 +746,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
 
             EggsProgress(run, rec, ctx, outcome.Toasts);
+            CheckChallenger(run, tierBefore, rec, now, outcome.Toasts);
             CheckRunOver(run, now, outcome.Toasts);
             PlanNextEvent(run);
             outcome.Game = rec;
@@ -689,6 +807,35 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             foreach (var c in run.Champions.Where(c => c.RenameOpen && c.PreEvolution is null && c.ObtainedHow is "starter" or "wheel"))
             {
                 c.RenameOpen = false;
+            }
+        }
+
+        /// <summary>
+        /// Brings a run read from the database up to the current engine without breaking it. Whims gave way to rests:
+        /// a capricious champion calms down, one point under the limit. The PC no longer sends anyone away (once per
+        /// run, so that rules edited later stay as edited). Idempotent.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        public static void UpgradeRun(NuzlolRunState run)
+        {
+            var limit = NuzlolRuleBook.ObedienceLimitOf(run.Rules, null);
+            foreach (var c in run.Champions)
+            {
+                if (c.Whim is not null || c.WhimKit is not null)
+                {
+                    c.Whim = null;
+                    c.WhimKit = null;
+                    if (limit > 0 && c.Affinity >= limit && c.RestLeft == 0)
+                    {
+                        c.Affinity = limit - 1;
+                    }
+                }
+            }
+
+            if (!run.Upgrades.Contains(PcFreeUpgrade))
+            {
+                run.Rules.PcLeaveAfter = 0;
+                run.Upgrades.Add(PcFreeUpgrade);
             }
         }
 
@@ -899,6 +1046,104 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             c.ExtraItems[slot] = itemId;
             Log(run, "build", $"{Short(c)} : {catalog.Item(itemId)?.Name ?? $"objet {itemId}"} autorisé en plus", now, champ: c.Uid);
             return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// An extra summoner spell (one slot at levels 3, 5 and 8). Final.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="slot">Slot index.</param>
+        /// <param name="spellId">Summoner spell ID.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome SetExtraSpell(NuzlolRunState run, string uid, int slot, int spellId, DateTime now)
+        {
+            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
+            if (c.Status != "alive")
+            {
+                Fail("Ce champion n’est plus là.");
+            }
+
+            if (c.Shiny)
+            {
+                Fail("Un shiny joue déjà ce qu’il veut.");
+            }
+
+            var n = NuzlolRuleBook.SpellSlotsAt(c.Level);
+            if (slot < 0 || slot >= n)
+            {
+                Fail(n > 0 ? $"Emplacement non débloqué ({n} au niveau {c.Level})." : "Le premier sort d’invocateur en plus se débloque au niveau 3.");
+            }
+
+            while (c.ExtraSpells.Count <= slot)
+            {
+                c.ExtraSpells.Add(0);
+            }
+
+            if (c.ExtraSpells[slot] != 0)
+            {
+                Fail("Cet emplacement est déjà pris (c’est définitif).");
+            }
+
+            if (!NuzlolRuleBook.RiftSpells.ContainsKey(spellId))
+            {
+                Fail("Choisis un sort d’invocateur de la Faille.");
+            }
+
+            if (c.ExtraSpells.Contains(spellId) || c.Kit.Spells.Contains(spellId) || (c.Kit2?.Spells.Contains(spellId) ?? false))
+            {
+                Fail("Ce sort est déjà autorisé.");
+            }
+
+            c.ExtraSpells[slot] = spellId;
+            Log(run, "build", $"{Short(c)} : {NuzlolRuleBook.SpellName(spellId)} autorisé en plus", now, champ: c.Uid);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
+        /// Sets the run aside: it no longer receives games, until it is taken back. Another run of its queue can be
+        /// played meanwhile.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome ParkRun(NuzlolRunState run, DateTime now)
+        {
+            if (run.Status is not "starter" and not "active" and not "paused")
+            {
+                Fail("Seule une run en cours peut être mise de côté.");
+            }
+
+            var last = run.Pauses.LastOrDefault();
+            if (last is not null && last.To is null)
+            {
+                last.To = now;
+            }
+
+            run.Status = "parked";
+            Log(run, "pause", "Run mise de côté : elle ne reçoit plus de games", now);
+            return new NuzlolOutcome { Toasts = { Toast("info", "Run mise de côté", "Elle ne reçoit plus de games jusqu’à ce que tu la reprennes.") } };
+        }
+
+        /// <summary>
+        /// Takes a run set aside back: it becomes the active run of its queue again. The games played meanwhile are
+        /// not its own.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome ActivateRun(NuzlolRunState run, DateTime now)
+        {
+            if (run.Status != "parked")
+            {
+                Fail("Cette run n’est pas mise de côté.");
+            }
+
+            run.Status = run.StartedOn is null ? "starter" : "active";
+            run.ActiveSince = now;
+            Log(run, "resume", "Run reprise : les games comptent à nouveau pour elle", now);
+            return new NuzlolOutcome { Toasts = { Toast("info", "Run reprise", $"C’est ta run {NuzlolRuleBook.ModeLabel(run.Mode)} active.") } };
         }
 
         /// <summary>
@@ -1269,6 +1514,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     return new NuzlolOutcome();
                 }
 
+                if (run.Version >= RulesV2 && TeamChamps(run).Count(x => x.Status == "alive") <= 1)
+                {
+                    Fail("Garde au moins un champion dans l’équipe : si elle tombe en entier, la run est perdue.");
+                }
+
                 if (run.TeamChanges < 1)
                 {
                     Fail($"Pas de changement d’équipe disponible : 1 toutes les {run.Rules.TeamChangeEvery} games, ou un Ticket d’équipe en boutique.");
@@ -1436,12 +1686,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     c.DeathCause = null;
                     c.Idle = 0;
                     c.Sad = false;
+                    c.RestLeft = 0;
                     c.Affinity = run.Rules.AffinityStart;
                     c.Revived++;
-                    run.Pc.Add(c.Uid);
-                    Log(run, "revive", $"{Short(c)} revient d’entre les morts (au PC)", now, champ: c.Uid);
-                    outcome.Toasts.Add(Toast("capture", "Rappel", $"{Short(c)} est de retour, au PC", c.ChampionId));
-                    if (run.Status == "over")
+
+                    // A team that fell entirely takes it back at once: the PC does not count.
+                    var where = run.Team.Count == 0 ? "dans l’équipe" : "au PC";
+                    (run.Team.Count == 0 ? run.Team : run.Pc).Add(c.Uid);
+                    Log(run, "revive", $"{Short(c)} revient d’entre les morts ({where})", now, champ: c.Uid);
+                    outcome.Toasts.Add(Toast("capture", "Rappel", $"{Short(c)} est de retour, {where}", c.ChampionId));
+                    if (run.Status == "over" && !run.Won)
                     {
                         run.Status = "active";
                         run.EndedOn = null;
@@ -1460,11 +1714,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                         Fail("La friandise se donne à un champion de l’équipe : au PC, l’affinité ne bouge pas.");
                     }
 
+                    if (NuzlolRuleBook.IsResting(c))
+                    {
+                        Fail($"{Short(c)} se repose : c’est la Potion de calme qui le remet sur pied.");
+                    }
+
                     c.Idle = 0;
                     c.Sad = false;
                     c.Affinity = 2;
-                    c.Whim = null;
-                    c.WhimKit = null;
                     Log(run, "item", $"Friandise donnée à {Short(c)} : affinité à 2, oubli remis à zéro", now, champ: c.Uid);
                     break;
 
@@ -1491,7 +1748,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                         if (c.Affinity <= before)
                         {
                             c.Affinity = before;
-                            Fail($"{Short(c)} est déjà au plus haut sans faire de caprice.");
+                            Fail($"{Short(c)} est déjà au plus haut sans avoir besoin de repos.");
                         }
 
                         c.Idle = 0;
@@ -1506,15 +1763,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                         Fail("Choisis un champion vivant.");
                     }
 
-                    if (!NuzlolRuleBook.IsCapricious(run, c))
+                    if (!NuzlolRuleBook.IsResting(c))
                     {
-                        Fail($"{Short(c!)} n’est pas capricieux.");
+                        Fail($"{Short(c!)} ne se repose pas.");
                     }
 
-                    c!.Affinity = Math.Max(0, NuzlolRuleBook.ObedienceLimitOf(run.Rules, c) - 2);
-                    c.Whim = null;
-                    c.WhimKit = null;
-                    Log(run, "item", $"Potion de calme pour {Short(c)} : il oublie son caprice et rejoue son build", now, champ: c.Uid);
+                    c!.RestLeft = 0;
+                    c.Affinity = Math.Max(0, NuzlolRuleBook.ObedienceLimitOf(run.Rules, c) - 2);
+                    Log(run, "item", $"Potion de calme pour {Short(c)} : fin du repos, il peut rejouer (affinité {c.Affinity})", now, champ: c.Uid);
                     break;
 
                 default:
@@ -1852,6 +2108,28 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
         }
 
+        // Version 2: reaching Challenger wins the run. A run started there counts simulated points and goes on.
+        private static void CheckChallenger(NuzlolRunState run, string? tierBefore, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        {
+            if (run.Version < RulesV2 || run.SimulatedLp || run.Status is not "active" and not "paused")
+            {
+                return;
+            }
+
+            if (tierBefore == "CHALLENGER" || NuzlolRanks.NormTier(run.Rank?.Tier) != "CHALLENGER")
+            {
+                return;
+            }
+
+            run.Won = true;
+            run.Status = "over";
+            run.EndedOn = now;
+            Log(run, "run_won", $"Challenger atteint en {run.ValidGames} games : la run est gagnée !", now, rec.No, tier: "CHALLENGER");
+            toasts.Add(Toast("level", "Challenger !", $"La run est gagnée, en {run.ValidGames} games. Le sommet est à toi."));
+        }
+
+        // Version 2: the run is lost once the whole team has fallen, whatever waits on the PC. Before, once nobody
+        // was left at all. A wheel still to spin can bring someone in.
         private static void CheckRunOver(NuzlolRunState run, DateTime now, List<NuzlolToast> toasts)
         {
             if (run.Status is not "active" and not "paused")
@@ -1859,15 +2137,19 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return;
             }
 
-            if (run.Champions.Any(c => c.Status == "alive") || run.Wheels.Any(w => w.Status is "ready" or "spun"))
+            var teamRule = run.Version >= RulesV2;
+            var standing = teamRule ? TeamChamps(run).Any(c => c.Status == "alive") : run.Champions.Any(c => c.Status == "alive");
+            if (standing || run.Wheels.Any(w => w.Status is "ready" or "spun"))
             {
                 return;
             }
 
             run.Status = "over";
             run.EndedOn = now;
-            Log(run, "run_over", $"Plus aucun champion en vie : fin de la run après {run.ValidGames} games", now);
-            toasts.Add(Toast("death", "Fin de la run", $"Tu as tenu {run.ValidGames} games. Le mémorial garde leur histoire."));
+            var pcLeft = teamRule && PcChamps(run).Any(c => c.Status == "alive");
+            var why = pcLeft ? "Toute l’équipe est tombée (le PC ne compte pas)" : "Plus aucun champion en vie";
+            Log(run, "run_over", $"{why} : fin de la run après {run.ValidGames} games", now);
+            toasts.Add(Toast("death", "Fin de la run", $"{why}. Tu as tenu {run.ValidGames} games, le mémorial garde leur histoire."));
         }
 
         /// <summary>
@@ -1886,7 +2168,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         {
             var prevAbs = NuzlolRanks.AbsLp(run.Rank);
             NuzlolRank? rankAfter;
-            if (run.Mode == "normal")
+            if (run.Mode == "normal" || run.SimulatedLp)
             {
                 var pts = prevAbs ?? 0;
                 int delta;
@@ -1908,8 +2190,18 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     rec.MmrAfter = run.Mmr;
                 }
 
-                rankAfter = NuzlolRanks.VirtualRank(pts + delta);
-                rec.LpDelta = (NuzlolRanks.AbsLp(rankAfter) ?? 0) - pts;
+                if (run.SimulatedLp)
+                {
+                    // Challenger already: the tier stays and the points are simulated.
+                    var lp = run.Rank?.Lp ?? 0;
+                    rankAfter = new NuzlolRank { Tier = "CHALLENGER", Division = "I", Lp = Math.Max(0, lp + delta) };
+                    rec.LpDelta = rankAfter.Lp - lp;
+                }
+                else
+                {
+                    rankAfter = NuzlolRanks.VirtualRank(pts + delta);
+                    rec.LpDelta = (NuzlolRanks.AbsLp(rankAfter) ?? 0) - pts;
+                }
             }
             else
             {
@@ -1951,9 +2243,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// Affinity: +1 for the champion played, -1 for the rest of the team. At 0, the neglect counter runs.
+        /// Affinity: +1 for the champion played, -1 for the rest of the team. At the limit the champion rests for a
+        /// few games (it cannot be played), then comes back one point under it. At 0 the neglect counter runs: sad
+        /// from NeglectAfter, gone at LeaveAfter (for sure at 100 %).
         /// </summary>
-        private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, NuzlolContext ctx, DateTime now, List<NuzlolToast> toasts)
+        private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
         {
             var r = run.Rules;
             foreach (var c in TeamChamps(run).Where(c => c.Status == "alive"))
@@ -1963,23 +2257,36 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     c.Idle = 0;
                     c.Sad = false;
-                    if (rec.Whim is not null)
+                    c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
+
+                    // Played while resting: nobody else could be (NuzlolRuleBook.BlockedByRest), the rest goes on.
+                    if (c.RestLeft > 0)
                     {
-                        // The whim is played out: the champion calms down, one point under its limit.
-                        c.Affinity = Math.Max(0, limit - 1);
-                        c.Whim = null;
-                        c.WhimKit = null;
-                        Log(run, "rest", $"{Short(c)} a eu son caprice : il se calme (affinité {c.Affinity})", now, rec.No, c.Uid);
                         continue;
                     }
 
-                    c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
-                    if (limit > 0 && !c.Shiny && c.Affinity >= limit)
+                    // No rest while nobody else of the team could be played: it would block every game, and a rest
+                    // only ends on games that count. It starts at the next game played with a teammate to fall back on.
+                    if (limit > 0 && !c.Shiny && c.Affinity >= limit && r.RestGames > 0 && NuzlolRuleBook.HasOtherPlayable(run, c))
                     {
-                        c.Whim = DrawWhim(c, $"{rec.GameId}:{c.Uid}");
-                        c.WhimKit = ctx.WhimKits?.Invoke(run, c, c.Whim, $"{rec.GameId}:{c.Uid}");
-                        Log(run, "rest", $"{Short(c)} a atteint {limit} d’affinité : il fait un caprice, build {c.Whim} imposé à sa prochaine game (objets et runes)", now, rec.No, c.Uid);
-                        toasts.Add(Toast("warn", $"{Short(c)} fait un caprice", $"Il n’écoute plus : build {c.Whim} imposé, objets et runes, s’il rejoue tout de suite. Joue quelqu’un d’autre pour le calmer.", c.ChampionId));
+                        c.RestLeft = r.RestGames;
+                        var games = $"{r.RestGames} game{(r.RestGames > 1 ? "s" : string.Empty)}";
+                        Log(run, "rest", $"{Short(c)} a atteint {limit} d’affinité : il se repose {games}, impossible de le jouer", now, rec.No, c.Uid);
+                        toasts.Add(Toast("warn", $"{Short(c)} se repose", $"{limit} d’affinité : bloqué·e pendant {games} qui comptent, puis retour à {limit - 1}.", c.ChampionId));
+                    }
+
+                    continue;
+                }
+
+                if (c.RestLeft > 0)
+                {
+                    // Resting: the games played without it count down, and its affinity waits.
+                    c.RestLeft--;
+                    if (c.RestLeft == 0)
+                    {
+                        c.Affinity = Math.Max(0, limit - 1);
+                        Log(run, "rest", $"{Short(c)} a fini de se reposer : de retour, affinité {c.Affinity}", now, rec.No, c.Uid);
+                        toasts.Add(Toast("info", $"{Short(c)} est de retour", $"Repos terminé : jouable à nouveau, affinité {c.Affinity}.", c.ChampionId));
                     }
 
                     continue;
@@ -1987,11 +2294,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
                 var before = c.Affinity;
                 c.Affinity = Math.Max(0, before - 1);
-                if (c.Whim is not null && c.Affinity < limit)
-                {
-                    c.Whim = null;
-                    c.WhimKit = null;
-                }
 
                 // Affinity does not count for a shiny, and the game it drops to 0 does not count either.
                 if (c.Shiny || before > 0)
@@ -2000,7 +2302,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
 
                 c.Idle++;
-                if (r.LeaveAfter > 0 && c.Idle >= r.LeaveAfter && NuzlolRandom.Hash01($"leave:{rec.GameId}:{c.Uid}") * 100 < r.LeaveChance)
+                var leaves = r.LeaveChance >= 100 || NuzlolRandom.Hash01($"leave:{rec.GameId}:{c.Uid}") * 100 < r.LeaveChance;
+                if (r.LeaveAfter > 0 && c.Idle >= r.LeaveAfter && leaves)
                 {
                     Bury(run, c, "neglect", rec.No, null, null, now);
                     Log(run, "gone", $"{Short(c)} se sent délaissé·e et quitte l’équipe ({c.Idle} games à 0 d’affinité)", now, rec.No, c.Uid);
@@ -2011,11 +2314,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 if (r.NeglectAfter > 0 && c.Idle >= r.NeglectAfter && !c.Sad)
                 {
                     c.Sad = true;
-                    Log(run, "neglect", $"{Short(c)} est triste ({c.Idle} games à 0 d’affinité)", now, rec.No, c.Uid);
+                    var count = r.LeaveAfter > 0 ? $"{c.Idle}/{r.LeaveAfter}" : $"{c.Idle} games à 0 d’affinité";
+                    Log(run, "neglect", $"{Short(c)} est triste ({count})", now, rec.No, c.Uid);
                 }
 
                 var risk = NuzlolRuleBook.LeaveRisks(run, c).FirstOrDefault();
-                if (risk is not null && (c.Idle == r.NeglectAfter || c.Idle >= (r.LeaveAfter > 0 ? r.LeaveAfter : 99) - 1))
+                if (risk is not null && (c.Idle == r.NeglectAfter || c.Idle >= (r.LeaveAfter > 0 ? r.LeaveAfter : 99) - 2))
                 {
                     toasts.Add(Toast("warn", $"{Short(c)} : {risk.Short.ToLowerInvariant()}", risk.Fix, c.ChampionId));
                 }
@@ -2086,7 +2390,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             void Record(bool second, string what)
             {
-                var kit = new NuzlolKit { Items = done.Take(6).ToList(), Keystone = ks, Page = rec.Perks, From = "game", Game = rec.No, Recorded = true };
+                var kit = new NuzlolKit { Items = done.Take(6).ToList(), Keystone = ks, Page = rec.Perks, Spells = rec.Spells.Take(2).ToList(), From = "game", Game = rec.No, Recorded = true };
                 if (second)
                 {
                     c.Kit2 = kit;
@@ -2108,7 +2412,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 // Level 5: the six items change, whatever they are; the archetype, hence the runes, and the extra
                 // items stay.
                 var items = done.Where(id => !c.ExtraItems.Contains(id)).Take(6).ToList();
-                c.Kit = new NuzlolKit { Items = items, Keystone = c.Kit.Keystone, Page = c.Kit.Page, From = "game", Game = rec.No, Recorded = true };
+                c.Kit = new NuzlolKit { Items = items, Keystone = c.Kit.Keystone, Page = c.Kit.Page, Spells = c.Kit.Spells, From = "game", Game = rec.No, Recorded = true };
                 c.PendingRecord = null;
                 Log(run, "build", $"{Short(c)} : nouveau build enregistré ({items.Count} objet{(items.Count > 1 ? "s" : string.Empty)}, archétype et runes inchangés)", now, rec.No, c.Uid);
                 return;
@@ -2157,10 +2461,43 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
 
             kitNow.Keystone ??= ks;
+            if ((kitNow.Page is null || kitNow.Page.Perks.Count == 0) && rec.Perks is not null)
+            {
+                kitNow.Page = rec.Perks;
+            }
+
             var allowedKeystones = new[] { kitNow.Keystone, c.Kit2?.Keystone, c.ExtraKeystone }.Where(x => x is not null).ToList();
             var badItems = ItemsOutside(done, new[] { kitNow.Items, c.Kit2?.Items ?? new List<int>() }, c.ExtraItems, catalog);
             int? badKeystone = ks is not null && allowedKeystones.Count > 0 && !allowedKeystones.Contains(ks) ? ks : null;
-            rec.BuildCheck = new NuzlolBuildCheck { Ok = badItems.Count == 0 && badKeystone is null, BadItems = badItems, BadKeystone = badKeystone, Actual = label };
+
+            // Version 2: the whole rune page and the summoner spells are imposed too.
+            var whole = run.Version >= RulesV2;
+            var badRunes = whole && badKeystone is null && rec.Perks is not null && !PageOk(rec.Perks, c);
+            var badSpells = new List<int>();
+            if (whole && rec.Spells.Count > 0)
+            {
+                if (kitNow.Spells.Count == 0)
+                {
+                    // Spells not known yet (a build from before they were kept): this game fixes them.
+                    kitNow.Spells = rec.Spells.Take(2).ToList();
+                    Log(run, "build", $"{Short(c)} : sorts d’invocateur enregistrés ({string.Join(" + ", kitNow.Spells.Select(NuzlolRuleBook.SpellName))})", now, rec.No, c.Uid);
+                }
+                else
+                {
+                    var allowedSpells = kitNow.Spells.Concat(c.Kit2?.Spells ?? new List<int>()).Concat(c.ExtraSpells.Where(x => x > 0)).ToHashSet();
+                    badSpells = rec.Spells.Where(s => !allowedSpells.Contains(s)).ToList();
+                }
+            }
+
+            rec.BuildCheck = new NuzlolBuildCheck
+            {
+                Ok = badItems.Count == 0 && badKeystone is null && !badRunes && badSpells.Count == 0,
+                BadItems = badItems,
+                BadKeystone = badKeystone,
+                BadRunes = badRunes,
+                BadSpells = badSpells,
+                Actual = label,
+            };
             if (!rec.BuildCheck.Ok)
             {
                 var parts = new List<string>();
@@ -2172,6 +2509,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 if (badKeystone is not null)
                 {
                     parts.Add("rune majeure différente");
+                }
+
+                if (badRunes)
+                {
+                    parts.Add("page de runes différente");
+                }
+
+                if (badSpells.Count > 0)
+                {
+                    parts.Add($"sort{(badSpells.Count > 1 ? "s" : string.Empty)} d’invocateur hors build ({string.Join(", ", badSpells.Select(NuzlolRuleBook.SpellName))})");
                 }
 
                 var what = string.Join(" et ", parts);
@@ -2297,13 +2644,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             Recorded = kit.Recorded,
         };
 
-        // A capricious champion insists on another archetype than its own.
-        private static string DrawWhim(NuzlolChampion c, string seed)
-        {
-            var pool = NuzlolArchetypes.All.Where(a => a != c.Build).ToList();
-            return pool[Math.Min(pool.Count - 1, (int)Math.Floor(NuzlolRandom.Hash01($"whim:{seed}") * pool.Count))];
-        }
-
         // The finished items of a game outside the builds it must respect. Part of a build is enough, a component or an
         // upgrade of one of its items respects it too, and the order does not matter; once every item of one build is
         // there, extra ones (a long game) are allowed. A support item outside the build is forgiven (a game where the
@@ -2322,53 +2662,33 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             return done.Where(id => !NuzlolArchetypes.InBuildTree(id, allowed, catalog) && (full || !NuzlolArchetypes.IsSupportItem(id, catalog))).ToList();
         }
 
-        // A capricious champion plays the build it insists on: its items and its keystone, checked like its own build.
-        // Without one (no build of that archetype known), only the archetype is checked.
-        private static void CheckWhim(NuzlolRunState run, NuzlolChampion c, NuzlolGameRecord rec, DataDragonCatalog catalog, DateTime now, List<NuzlolToast> toasts)
+        // The rune page played against the pages imposed (the champion's build and its second one). The page of the
+        // same keystone is compared whole: both trees, the five other runes in any order and the three shards. A
+        // keystone allowed in place of the page's own (level 2 or 3) frees the trees and runes, the shards stay.
+        // A page known only by its keystone, or a game whose page is incomplete, is not judged here.
+        private static bool PageOk(NuzlolRunePage played, NuzlolChampion c)
         {
-            var whim = c.Whim!;
-            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog, whim);
-            rec.Whim = whim;
-            var penaltyText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
-            if (c.WhimKit is null || c.WhimKit.Items.Count == 0)
+            var pages = new[] { c.Kit.Page, c.Kit2?.Page }.Where(p => p is not null && p.Perks.Count >= 6).Select(p => p!).ToList();
+            if (pages.Count == 0 || played.Perks.Count < 6)
             {
-                rec.BuildCheck = new NuzlolBuildCheck { Ok = NuzlolArchetypes.BuildOk(whim, label) != false, Archetype = whim, Actual = label };
-                if (rec.BuildCheck.Ok)
-                {
-                    Log(run, "build", $"Caprice respecté : {Short(c)} joué en {whim}", now, rec.No, c.Uid);
-                    return;
-                }
-
-                Log(run, "warning", $"Caprice non respecté : {whim} imposé, {label ?? "autre chose"} joué{penaltyText}", now, rec.No, c.Uid);
-                toasts.Add(Toast("warn", "Caprice non respecté", $"{whim} imposé, {label ?? "autre chose"} joué{penaltyText}", c.ChampionId));
-                return;
+                return true;
             }
 
-            var done = NuzlolArchetypes.FinishedOf(rec.Items, catalog);
-            var ks = rec.Perks?.Keystone;
-            var badItems = ItemsOutside(done, new[] { c.WhimKit.Items }, Array.Empty<int>(), catalog);
-            int? badKeystone = ks is not null && c.WhimKit.Keystone is not null && ks != c.WhimKit.Keystone ? ks : null;
-            rec.BuildCheck = new NuzlolBuildCheck { Ok = badItems.Count == 0 && badKeystone is null, BadItems = badItems, BadKeystone = badKeystone, Archetype = whim, Actual = label };
-            if (rec.BuildCheck.Ok)
+            static HashSet<int> Primary(NuzlolRunePage p) => p.Perks.Skip(1).Take(3).ToHashSet();
+            static HashSet<int> Secondary(NuzlolRunePage p) => p.Perks.Skip(4).Take(2).ToHashSet();
+            bool ShardsOk(NuzlolRunePage q) => q.Shards.Count == 0 || played.Shards.Count == 0 || played.Shards.SequenceEqual(q.Shards);
+
+            var same = pages.Where(q => q.Keystone == played.Keystone).ToList();
+            if (same.Count == 0)
             {
-                Log(run, "build", $"Caprice respecté : {Short(c)} joué en {whim}, objets et runes", now, rec.No, c.Uid);
-                return;
+                return pages.Any(ShardsOk);
             }
 
-            var parts = new List<string>();
-            if (badItems.Count > 0)
-            {
-                parts.Add($"{badItems.Count} objet{(badItems.Count > 1 ? "s" : string.Empty)} hors build ({string.Join(", ", badItems.Select(id => catalog.Item(id)?.Name ?? id.ToString()))})");
-            }
-
-            if (badKeystone is not null)
-            {
-                parts.Add("rune majeure différente");
-            }
-
-            var what = string.Join(" et ", parts);
-            Log(run, "warning", $"Caprice non respecté ({whim}) : {what}{penaltyText}", now, rec.No, c.Uid);
-            toasts.Add(Toast("warn", "Caprice non respecté", $"{whim} imposé : {what}{penaltyText}", c.ChampionId));
+            return same.Any(q => played.Primary == q.Primary
+                && played.Sub == q.Sub
+                && Primary(played).SetEquals(Primary(q))
+                && Secondary(played).SetEquals(Secondary(q))
+                && ShardsOk(q));
         }
 
         // The second life of an evolved champion: back to what it was before evolving, at level 1.
@@ -2385,8 +2705,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             c.ExtraKeystone = null;
             c.PerksUsed = new NuzlolPerksUsed();
             c.PendingRecord = null;
-            c.Whim = null;
-            c.WhimKit = null;
+            c.ExtraSpells = new List<int>();
             c.Level = 1;
             c.Affinity = c.Shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart;
             c.PreEvolution = null;

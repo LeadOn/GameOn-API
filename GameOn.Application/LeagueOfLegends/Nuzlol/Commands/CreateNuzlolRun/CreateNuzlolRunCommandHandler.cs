@@ -58,13 +58,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun
                 var now = DateTime.UtcNow;
                 var mine = await this.context.NuzlolRuns.Where(x => x.PlayerId == player.Id).ToListAsync(cancellationToken);
 
-                // One run at a time: starting over archives the run being played.
-                foreach (var current in mine.Where(x => x.Status is "starter" or "active" or "paused"))
+                // Several runs, one played per queue: a new run sets the one being played in its queue aside.
+                foreach (var current in mine.Where(x => x.Mode == mode && x.Status is "starter" or "active" or "paused"))
                 {
                     using (await this.runLock.Acquire(current.Id, cancellationToken))
                     {
                         var state = NuzlolJson.ReadRun(current.State);
-                        NuzlolEngine.AbandonRun(state, now);
+                        NuzlolEngine.ParkRun(state, now);
                         current.UndoState = null;
                         NuzlolRunViews.WriteColumns(current, state, now);
                     }

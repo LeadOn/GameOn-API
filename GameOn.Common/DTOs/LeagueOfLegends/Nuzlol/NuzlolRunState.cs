@@ -33,7 +33,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public string Mode { get; set; } = "solo";
 
         /// <summary>
-        /// Gets or sets the status: starter, active, paused, over or abandoned.
+        /// Gets or sets the status: starter, active, paused, parked (set aside for another run of its queue), over
+        /// or abandoned.
         /// </summary>
         public string Status { get; set; } = "starter";
 
@@ -221,5 +222,39 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the enemies' skins of the game in progress, read by the local bridge.
         /// </summary>
         public NuzlolLiveSkins? LiveSkins { get; set; }
+
+        /// <summary>
+        /// Gets or sets the items checked during the game in progress (desktop app).
+        /// </summary>
+        public NuzlolLiveCheck? LiveCheck { get; set; }
+
+        /// <summary>
+        /// Gets or sets the version of the rules engine the run was created under. A run of an older version is
+        /// shown as such: some of the newer rules (the defeat when the team falls, the end at Challenger) do not
+        /// apply to it.
+        /// </summary>
+        public int Version { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the run was won (Challenger reached).
+        /// </summary>
+        public bool Won { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the LP are simulated: a ranked run started at Challenger keeps
+        /// the tier and counts virtual points, as a normal run does.
+        /// </summary>
+        public bool SimulatedLp { get; set; }
+
+        /// <summary>
+        /// Gets or sets when the run was last made the active one of its queue: the games played while it was set
+        /// aside are not its own.
+        /// </summary>
+        public DateTime? ActiveSince { get; set; }
+
+        /// <summary>
+        /// Gets or sets the one-time upgrades already applied to the run, by name.
+        /// </summary>
+        public List<string> Upgrades { get; set; } = new List<string>();
     }
 }
