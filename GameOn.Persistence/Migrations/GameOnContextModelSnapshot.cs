@@ -17,7 +17,7 @@ namespace GameOn.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -413,6 +413,104 @@ namespace GameOn.Persistence.Migrations
                     b.HasIndex("QueueId");
 
                     b.ToTable("LeagueOfLegendsGame", (string)null);
+                });
+
+            modelBuilder.Entity("GameOn.Domain.LoLGameClientRankReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("LeaguePointsAfter")
+                        .HasColumnType("int")
+                        .HasColumnName("league_points_after");
+
+                    b.Property<int>("LeaguePointsBefore")
+                        .HasColumnType("int")
+                        .HasColumnName("league_points_before");
+
+                    b.Property<int>("LossesAfter")
+                        .HasColumnType("int")
+                        .HasColumnName("losses_after");
+
+                    b.Property<int>("LossesBefore")
+                        .HasColumnType("int")
+                        .HasColumnName("losses_before");
+
+                    b.Property<string>("MatchId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("match_id");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("Puuid")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("puuid");
+
+                    b.Property<string>("QueueType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("queue_type");
+
+                    b.Property<string>("RankAfter")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("rank_after");
+
+                    b.Property<string>("RankBefore")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("rank_before");
+
+                    b.Property<int>("ReportedByPlayerId")
+                        .HasColumnType("int")
+                        .HasColumnName("reported_by_player_id");
+
+                    b.Property<DateTime>("ReportedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("reported_on");
+
+                    b.Property<string>("TierAfter")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("tier_after");
+
+                    b.Property<string>("TierBefore")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("tier_before");
+
+                    b.Property<int>("WinsAfter")
+                        .HasColumnType("int")
+                        .HasColumnName("wins_after");
+
+                    b.Property<int>("WinsBefore")
+                        .HasColumnType("int")
+                        .HasColumnName("wins_before");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("MatchId", "Puuid")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LoL_Game_Client_Rank_Report_Match_Puuid");
+
+                    b.ToTable("LeagueOfLegendsGameClientRankReport", (string)null);
                 });
 
             modelBuilder.Entity("GameOn.Domain.LoLGameCoachReport", b =>
@@ -4173,6 +4271,18 @@ namespace GameOn.Persistence.Migrations
                         .HasConstraintName("FK_LoLGame_LoLQueue");
 
                     b.Navigation("Queue");
+                });
+
+            modelBuilder.Entity("GameOn.Domain.LoLGameClientRankReport", b =>
+                {
+                    b.HasOne("GameOn.Domain.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_LoL_Game_Client_Rank_Report_Player");
+
+                    b.Navigation("Player");
                 });
 
             modelBuilder.Entity("GameOn.Domain.LoLGameCoachReport", b =>

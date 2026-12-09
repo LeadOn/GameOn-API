@@ -48,12 +48,11 @@ Platform — plateformes de jeu
 Highlight, Changelog — contenu éditorial
 Flux d'une requête (CQRS)
 
-Controller  →  MediatR.Send(Query/Command)  →  Validator (FluentValidation)
-                                            →  Handler  →  Repository Interface
-                                                               └─ EF Core (Persistence)
+Controller  →  MediatR.Send(Query/Command)  →  Handler (validation comprise)  →  IApplicationDbContext
+                                                                                  └─ EF Core (Persistence)
 Exemple concret : FifaGameController envoie une commande via MediatR → le handler dans GameOn.Application/FIFA/FifaGamePlayed/ l'exécute → passe par une interface de repository → EF Core écrit en base.
 
-Les erreurs ne sont jamais catchées dans les handlers — elles remontent via des exceptions custom vers un middleware global qui les transforme en réponses HTTP standardisées.
+Il n'y a **ni FluentValidation ni middleware global d'exceptions** (vérifié le 2026-12-09) : un handler valide lui-même son entrée et renvoie un résultat typé (un statut, comme `ImportCustomLoLGameOutcome` ou `ReportLoLGameClientRankResult`) que le contrôleur traduit en code HTTP ; NuzLoL traduit ses `NuzlolEngineException` par l'attribut `[NuzlolErrors]`. Une exception non prévue devient un 500.
 
 Intégrations externes
 Riot Games API — récupération des données LoL (matches, summoners, rangs)
@@ -95,19 +94,18 @@ Le projet est découpé en 6 projets distincts. Respecte strictement les fronti�
 - Toute action doit passer par une **Catégorie** dans `Application/Category/[NomDeLaCategory]` (exemple : Category LeagueOfLegends, FIFA). Tout ce qui est socle commun est dans `Common`
 - Chaque feature doit contenir dans le même dossier :
   - `Commands` ou `Queries` (structuré avec les paramètres d'entrée).
-  - `Handler` (la logique d'exécution).
-  - `Validator` (FluentValidation).
+  - `Handler` (la logique d'exécution, validation de l'entrée comprise).
+  - Une logique pure et testable (un calcul, une règle de décision) va dans un service statique de `Services/` de la catégorie, couvert par `GameOn.Application.Tests` (`LoLGameRankChangeCalculator`, `LoLCustomGameImportPolicy`).
 
-### 2. Gestion des Erreurs (Exception Middleware)
+### 2. Gestion des Erreurs
 
-- **Ne jamais faire de try/catch** dans les Handlers pour formater des erreurs API.
-- Lever des **Exceptions Custom** (définies dans `Application/Exceptions`).
-- Le middleware global se charge de catcher ces exceptions et de les transformer en réponses standardisées.
+- **Ne jamais faire de try/catch** dans les Handlers pour formater des erreurs API : un refus attendu est un **résultat** (un statut que le contrôleur mappe en 400 / 403 / 404 / 409), pas une exception.
+- Seule exception tolérée : rattraper une erreur précise pour la transformer en issue normale (un doublon d'insertion entre deux requêtes simultanées, par exemple), jamais pour masquer une panne.
+- Il n'existe pas de middleware global : une exception non rattrapée répond 500.
 
 ### 3. Validation
 
-- Utiliser **FluentValidation**.
-- Chaque `Command` ou `Query` doit avoir un validateur associé injecté automatiquement dans le pipeline MediatR.
+- Pas de FluentValidation dans le dépôt (ni package, ni behavior MediatR) : chaque handler valide son entrée au début (`Validate`), et **toute chaîne qui finit dans une colonne bornée est bornée ou passée par une liste blanche avant `SaveChanges`** — sinon une valeur trop longue devient un 500, qu'un client (l'appli desktop) retente en boucle.
 
 ### 4. Injection de Dépendances
 
@@ -213,6 +211,8 @@ Le projet est découpé en 6 projets distincts. Respecte strictement les fronti�
 ⚠️ `UpdatePlayerSummonerAdminCommandHandler` ne peut **pas** réparer un PUUID périmé : il court-circuite (`return playerInDb`) dès qu'un joueur porte déjà ce couple nickname/tagline — ce qui est toujours vrai quand on rafraîchit un joueur existant. Il ne résout le PUUID que pour un Riot ID encore inconnu de la base. Il cherche aussi le joueur par `KeycloakId` seul, donc il ne peut rien faire sur un smurf (même piège que celui déjà corrigé dans `UpdatePlayerSummonerCommandHandler`).
 
 ⚠️ Incohérence repérée : ce fichier documente une route `POST Admin/lol/recompute-participant-stats` qui **n'existe nulle part dans le code** (`AdminController` n'expose que `dashboard`). Soit elle a été retirée, soit elle vit sur une autre branche.
+
+✅ **Version 8.0.0** (2026-12-09) : version majeure pour l'appli desktop (nouvelles routes client, table des relevés de rang), dans les six `.csproj` et la doc Swagger (`Program.cs`, `OpenApiInfo.Version`) — **les trois doivent bouger ensemble**. Les fichiers d'instructions `AGENTS.md`, `CURSOR.md` et `.github/copilot-instructions.md` sont des **copies de ce fichier** : après l'avoir modifié, lancer `scripts/sync-instructions.sh`.
 
 ✅ **Paquets NuGet à jour, version 7.13.0** (2026-12-07, branche `features/nuzlol`) — build à **0 warning, 0 erreur, 0 paquet vulnérable** (non testé à l'exécution). Ce qui compte pour la suite :
 
@@ -403,3 +403,16 @@ Le projet est découpé en 6 projets distincts. Respecte strictement les fronti�
 - **Règles réservées aux admins** : `POST runs` ignore `rules` hors `gameon_admin` (la run prend les règles par défaut), l'action `rules` répond 403, et `GET me` ne propose les règles du profil qu'à un admin.
 - **Noms d'objets Data Dragon** : le balisage du client (`<rarityLegendary>…</rarityLegendary><br>…`, les améliorations de Gangplank) est retiré à la lecture du catalogue.
 - **Reste à faire** : appliquer la migration, tester en direct, commiter, déployer.
+
+🟡 **Appli desktop JungleDiff : données lues dans le client LoL** (2026-12-09, branche `features/desktop-client`, **version 8.0.0**) — **codé, compilé sans warning, audité, 61 tests verts (dont 25 sur ce travail), migration `Added_LoLGameClientRankReport` générée (pas appliquée en prod)**. Testé en local contre `gameonprod` (jobs coupés) : skins relayés, parties perso du client vues comme déjà stockées et laissées intactes. L'appli desktop (Tauri, dans le dépôt JungleDiff, dossier `desktop/`) lit le client LoL et la page JungleDiff relaie à l'API avec sa session. Ce que dit le client est la parole du joueur : tout est recoupé avec les données Riot.
+
+- **Skins multicompte** : `POST lol/nuzlol/me/skins` accepte le PUUID du main **ou d'un de ses smurfs** (`PrimaryPlayerId`), plus seulement celui du main (409 sinon). Chaque compte garde sa liste dans le `NuzlolProfile` **de son propre `Player`** (aucune migration) ; `NuzlolRunService.CreateContext` prend le profil dont `OwnedSkinsPuuid` est le compte de la run, parmi le joueur et ses smurfs. **Aujourd'hui seules les runs du main lisent des skins** : `CreateNuzlolRunCommandHandler` crée toujours la run sur le compte principal, donc la liste d'un smurf est stockée mais pas encore lue.
+- **LP exacts par partie, `LoLGameClientRankReport`** (table `LeagueOfLegendsGameClientRankReport`, index unique `(MatchId, Puuid)`, **sans FK vers la partie** : un rapport peut arriver avant que match-v5 serve la partie, et doit survivre au ré-import qui supprime et recrée les participants). C'est une **entrée**, pas un résultat : `RecomputeLoLGameRankChangesCommandHandler` préfère `LoLGameRankChangeCalculator.FromClientReport` aux snapshots quand le rapport tient (exactement une partie sur les compteurs, la bonne pour le résultat match-v5, LP dans le bon sens — les mêmes contrôles qu'entre deux snapshots, factorisés dans `Pin`). Un ré-import ou un recalcul redonne donc toujours la valeur exacte. Route `POST lol/Match/{matchId}/client-rank` (authentifié ; 403 si le PUUID n'est pas un compte du joueur, 400 si malformé) → `ReportLoLGameClientRankCommand`, qui recalcule la fenêtre de la partie si elle est déjà en base et répond `applied` / `pending` / `incoherent`. Le client dit `"NA"` comme division au-dessus de Master : stocké `"I"` comme league-v4. `RecomputeLoLGameRankChangesResultDto.FromClientReports` compte les LP venus du client.
+  - **Garde-fous (audit du 2026-12-09)** : tier et division en liste blanche (`IRON`…`CHALLENGER`, `UNRANKED`, `NONE` ; `I`–`IV`, `NA`, vide), LP 0–10 000, victoires et défaites positives → 400 sinon (jamais un 500 qu'un client retenterait). Un relevé n'est retenu que si le changement fait **au plus 100 LP** (`MaxClientReportChange`) : c'est la parole du joueur. `applied` n'est répondu que si `FromClientReport` tient pour le résultat match-v5 **et** donne la valeur stockée (une valeur égale venue des snapshots ne prouve rien).
+  - **Première partie d'un compte dans une file** : sans snapshot avant elle, la borne basse du recalcul est `since` **incluse** (`since - 1 tick`) — en strict, la partie qui finit à `since` (celle du relevé, ou d'un import) était exclue, et avec elle la seule source de LP d'un compte neuf. Le recalcul complet parcourt aussi les joueurs qui n'ont que des relevés.
+- **Import des customs par les joueurs** : `POST lol/Match/custom/client` (authentifié) → le même `ImportCustomLoLGameCommand`, avec `ConnectedPlayer` (jamais lu du corps, `[JsonIgnore]`). Le handler renvoie désormais un `ImportCustomLoLGameOutcome` (statut + résultat), mappé par le contrôleur pour les deux routes. Garde-fous, dans `LoLCustomGameImportPolicy` (`Matches/Services`, pur et testé) : **jamais une partie matchmade** — `gameType == MATCHED_GAME` refusé pour tous ; pour un joueur, `CUSTOM_GAME` **et** une file de lobby perso (`QueueId` 0 ou ≥ 3000, `FirstCustomQueueId`) exigés → 409 : sans le contrôle de file, une fausse « custom » en file 420 entrait dans les stats et volait les LP de la vraie partie ; et une partie matchmade déjà stockée sous ce match ID n'est **jamais remplacée**, même par un admin (409). `PlatformId` doit être alphanumérique, 2 à 10 caractères (il entre dans le match ID). Un joueur doit avoir joué la partie avec un de ses comptes (403) ; **un ré-import ne coûte jamais de données** : partie stockée avec timeline + payload sans timeline → gardée telle quelle (`Skipped = true`, aussi pour l'admin) ; pour un joueur, une partie déjà stockée n'est remplacée que si l'envoi apporte la timeline qui lui manque (ou remplit un stub vide). Tout le lobby peut envoyer la même custom : la première copie reste ; deux envois simultanés de la même partie neuve → le second (doublon de clé) répond `Skipped` au lieu d'un 500. Chaque copie de joueur stockée est **journalisée** (`Custom game … imported from the League client of player …`) : rien d'autre ne permet de remonter à qui a envoyé une copie douteuse.
+- **Import d'une partie matchmade (`POST lol/Match/{id}/import`) relancé** : si la mise à jour échoue (match-v5 ne sert la partie qu'une à deux minutes après la fin), l'import laisse un stub ; un import suivant **remplit** désormais un stub (`GameVersion` vide) au lieu de répondre 204 sur une partie vide. L'appli desktop retente justement tant que l'API répond 5xx.
+- **`BACKGROUND_JOBS_DISABLED=true` coupe tous les jobs de fond** (`DependencyInjection.AddApplication` : rangs, files, coach, Valorant, synchro NuzLoL). À mettre sur toute instance lancée à côté de celle déployée sur la même base — le profil `Local` de `launchSettings.json` pointe sur `gameonprod` et l'active : deux synchros NuzLoL se disputeraient les mêmes runs, dont le verrou ne tient que dans une instance, et chaque appel Riot serait payé deux fois. Les files (coach, Valorant) acceptent toujours les demandes, qui attendent alors un consommateur absent.
+- **Le PUUID du client LoL n'est pas celui de la base.** Le client connaît un compte par son PUUID brut (UUID de 36 caractères) ; GameOn! stocke celui de l'API web Riot, chiffré par clé d'API (78 caractères). Ils ne sont jamais égaux : l'appli desktop envoie aussi le Riot ID (`RiotId`, « Nom#TAG ») sur `POST lol/nuzlol/me/skins` et `POST lol/Match/{id}/client-rank`, et `LoLClientAccountResolver` (`Summoners/Services`) retrouve le compte parmi le main et ses smurfs (PUUID d'abord, puis Riot ID). Ensuite seul le PUUID stocké sert : `OwnedSkinsPuuid` et les relevés de rang le gardent, pour retrouver `run.Account.Puuid` et les participations match-v5. L'import des parties perso apparie déjà sur le Riot ID pour la même raison.
+- **Reste à faire** : appliquer la migration, déployer **avant** le front (JungleDiff 2.0.0), tester une partie classée complète avec l'appli desktop. Une course sur l'index unique des relevés (deux envois simultanés du même relevé) répond encore 500 une fois, rattrapée au renvoi suivant. Pas encore fait côté API : les conseils en sélection des champions (`me/live` avant le verrouillage, `gameId` optionnel).
+- ⚠️ 8 tests NuzLoL (archétypes support) échouaient déjà avant ces changements, sans lien avec eux.

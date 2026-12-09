@@ -34,5 +34,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends
         /// from another one (typically a game imported late, landing between the same two snapshots).
         /// </summary>
         public int Removed { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many of the participations with a change took it from a League client report
+        /// rather than from the snapshots.
+        /// </summary>
+        public int FromClientReports { get; set; }
     }
 }

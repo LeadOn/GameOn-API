@@ -18,6 +18,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public string? Puuid { get; set; }
 
         /// <summary>
+        /// Gets or sets the Riot ID ("Name#TAG") the League client is signed in with. What identifies the
+        /// account: the client's PUUID is not the form GameOn! stores.
+        /// </summary>
+        public string? RiotId { get; set; }
+
+        /// <summary>
         /// Gets or sets the skins owned: champion key to skin numbers, base skin excluded.
         /// </summary>
         public Dictionary<string, List<int>> Skins { get; set; } = new Dictionary<string, List<int>>();

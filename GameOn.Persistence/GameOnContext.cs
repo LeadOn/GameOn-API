@@ -110,6 +110,11 @@ namespace GameOn.Persistence
         public DbSet<LoLGameParticipantRankChange> LeagueOfLegendsGameParticipantRankChanges { get; set; } = null!;
 
         /// <summary>
+        /// Gets or sets the rank readings League clients reported around ranked games.
+        /// </summary>
+        public DbSet<LoLGameClientRankReport> LeagueOfLegendsGameClientRankReports { get; set; } = null!;
+
+        /// <summary>
         /// Gets or sets LoL Game Coach Reports.
         /// </summary>
         public DbSet<LoLGameCoachReport> LeagueOfLegendsGameCoachReports { get; set; } = null!;
@@ -1426,6 +1431,48 @@ namespace GameOn.Persistence
                     .WithOne()
                     .HasForeignKey<NuzlolProfile>(e => e.PlayerId)
                     .HasConstraintName("FK_Player_Nuzlol_Profile")
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<LoLGameClientRankReport>(entity =>
+            {
+                entity.ToTable("LeagueOfLegendsGameClientRankReport");
+
+                entity.Property(e => e.Id)
+                    .ValueGeneratedOnAdd()
+                    .HasColumnName("id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.MatchId).HasColumnName("match_id").IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Puuid).HasColumnName("puuid").IsRequired().HasMaxLength(150);
+                entity.Property(e => e.PlayerId).HasColumnName("player_id");
+                entity.Property(e => e.ReportedByPlayerId).HasColumnName("reported_by_player_id");
+                entity.Property(e => e.QueueType).HasColumnName("queue_type").IsRequired().HasMaxLength(50);
+                entity.Property(e => e.TierBefore).HasColumnName("tier_before").IsRequired().HasMaxLength(50);
+                entity.Property(e => e.RankBefore).HasColumnName("rank_before").IsRequired().HasMaxLength(10);
+                entity.Property(e => e.LeaguePointsBefore).HasColumnName("league_points_before");
+                entity.Property(e => e.WinsBefore).HasColumnName("wins_before");
+                entity.Property(e => e.LossesBefore).HasColumnName("losses_before");
+                entity.Property(e => e.TierAfter).HasColumnName("tier_after").IsRequired().HasMaxLength(50);
+                entity.Property(e => e.RankAfter).HasColumnName("rank_after").IsRequired().HasMaxLength(10);
+                entity.Property(e => e.LeaguePointsAfter).HasColumnName("league_points_after");
+                entity.Property(e => e.WinsAfter).HasColumnName("wins_after");
+                entity.Property(e => e.LossesAfter).HasColumnName("losses_after");
+                entity.Property(e => e.ReportedOn).HasColumnName("reported_on");
+
+                // One reading per account per game: a second report replaces the first.
+                entity.HasIndex(e => new { e.MatchId, e.Puuid })
+                    .IsUnique()
+                    .HasDatabaseName("IX_LoL_Game_Client_Rank_Report_Match_Puuid");
+
+                // Deliberately no foreign key to the game: the report may arrive before match-v5 serves it,
+                // and must outlive the participant rows a match resync deletes and recreates.
+                entity.HasOne(e => e.Player)
+                    .WithMany()
+                    .HasForeignKey(e => e.PlayerId)
+                    .HasConstraintName("FK_LoL_Game_Client_Rank_Report_Player")
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

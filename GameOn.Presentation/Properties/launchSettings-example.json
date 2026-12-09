@@ -6,6 +6,7 @@
       "launchUrl": "swagger",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
+        "BACKGROUND_JOBS_DISABLED": "true",
         "DB_CONNECTION_STRING": "",
         "JWT_AUTHORITY": "",
         "JWT_AUDIENCE": "",
