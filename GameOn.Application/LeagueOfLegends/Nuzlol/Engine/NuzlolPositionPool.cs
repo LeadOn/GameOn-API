@@ -39,5 +39,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// Gets or sets the rune pages, one per keystone.
         /// </summary>
         public List<NuzlolRunePage> Pages { get; set; } = new List<NuzlolRunePage>();
+
+        /// <summary>
+        /// Gets or sets the summoner spell pairs, most played first. Empty in the shipped snapshot: the position's
+        /// usual pair is imposed then (<see cref="NuzlolBuildPool.DefaultSpells"/>).
+        /// </summary>
+        public List<List<int>> Spells { get; set; } = new List<List<int>>();
     }
 }

@@ -53,6 +53,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public NuzlolRunePage? Perks { get; set; }
 
         /// <summary>
+        /// Gets or sets its summoner spells, empty when unknown.
+        /// </summary>
+        public List<int> Spells { get; set; } = new List<int>();
+
+        /// <summary>
         /// Gets or sets its archetype, read from its items.
         /// </summary>
         public string? Build { get; set; }

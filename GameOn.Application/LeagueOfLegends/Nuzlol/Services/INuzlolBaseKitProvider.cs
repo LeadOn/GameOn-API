@@ -34,17 +34,5 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         /// <param name="ctx">Engine context.</param>
         /// <returns>True when a build was set.</returns>
         bool Ensure(NuzlolRunState run, NuzlolContext ctx);
-
-        /// <summary>
-        /// Draws the build a capricious champion insists on (<see cref="NuzlolBuildPool.WhimDraw"/>), from memorised
-        /// builds only.
-        /// </summary>
-        /// <param name="run">Run.</param>
-        /// <param name="champion">Capricious champion.</param>
-        /// <param name="archetype">Archetype of the whim.</param>
-        /// <param name="seed">Seed text.</param>
-        /// <param name="catalog">Data Dragon catalog.</param>
-        /// <returns>The build, or null when none of that archetype is known.</returns>
-        NuzlolKit? WhimKit(NuzlolRunState run, NuzlolChampion champion, string archetype, string seed, DataDragonCatalog catalog);
     }
 }

@@ -28,9 +28,14 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public bool HasRiotAccount { get; set; }
 
         /// <summary>
-        /// Gets or sets the run being played.
+        /// Gets or sets the run being played, the latest when there is one per queue.
         /// </summary>
         public int? ActiveRunId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the runs being played: at most one per queue (starter, active or paused).
+        /// </summary>
+        public List<int> ActiveRunIds { get; set; } = new List<int>();
 
         /// <summary>
         /// Gets or sets every run of the player, latest first.

@@ -1,0 +1,36 @@
+// <copyright file="NuzlolLiveCheck.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    using System.Collections.Generic;
+
+    /// <summary>
+    /// The items checked during the game in progress (desktop app): since when the player holds items outside the
+    /// build, and whether the two minutes to change them ran out.
+    /// </summary>
+    public class NuzlolLiveCheck
+    {
+        /// <summary>
+        /// Gets or sets the Riot game ID.
+        /// </summary>
+        public string GameId { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the game time, in seconds, the items outside the build were first seen at. Null while the
+        /// build is respected.
+        /// </summary>
+        public int? BadSince { get; set; }
+
+        /// <summary>
+        /// Gets or sets the items outside the build seen last.
+        /// </summary>
+        public List<int> BadItems { get; set; } = new List<int>();
+
+        /// <summary>
+        /// Gets or sets the items kept past the delay: the game then earns nothing. Final for the game.
+        /// </summary>
+        public List<int> LateItems { get; set; } = new List<int>();
+    }
+}

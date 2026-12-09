@@ -65,26 +65,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             foreach (var champion in run.Champions)
             {
                 changed |= RepairArchetype(run, champion.Key, champion.Kit, champion.Stats.Games, catalog, b => champion.Build = b, champion.Build);
-                changed |= RepairArchetype(run, champion.Key, champion.WhimKit, 1, catalog, b => champion.Whim = b, champion.Whim);
                 if (champion.PreEvolution is { } pre)
                 {
                     changed |= RepairArchetype(run, champion.Key, pre.Kit, 1, catalog, b => pre.Build = b, pre.Build);
                 }
             }
 
-            // A whim drawn before whims came with a build gets one, so its items and runes are imposed as well.
-            foreach (var champion in run.Champions.Where(c => c.Status == "alive" && c.Whim is not null && c.WhimKit is null))
-            {
-                champion.WhimKit = this.WhimKit(run, champion, champion.Whim!, $"{champion.Uid}:{champion.Stats.Games}", ctx.Catalog);
-                changed |= champion.WhimKit is not null;
-            }
-
             return changed;
         }
-
-        /// <inheritdoc/>
-        public NuzlolKit? WhimKit(NuzlolRunState run, NuzlolChampion champion, string archetype, string seed, DataDragonCatalog catalog)
-            => NuzlolBuildPool.WhimDraw(archetype, PoolOf(champion.Key, catalog) ?? new List<NuzlolPositionPool>(), Snapshot.Value, $"whim:{run.PlayerId}:{run.Number}:{seed}", catalog);
 
         /// <inheritdoc/>
         public async Task<bool> Fill(NuzlolRunState run, NuzlolContext ctx, CancellationToken cancellationToken)

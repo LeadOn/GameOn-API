@@ -235,6 +235,18 @@ namespace GameOn.External.RiotGames.Models.DTOs
         public int Item6 { get; set; }
 
         /// <summary>
+        /// Gets or sets the first summoner spell (0 on games stored before spells were kept).
+        /// </summary>
+        [JsonProperty("summoner1Id")]
+        public int Summoner1Id { get; set; }
+
+        /// <summary>
+        /// Gets or sets the second summoner spell.
+        /// </summary>
+        [JsonProperty("summoner2Id")]
+        public int Summoner2Id { get; set; }
+
+        /// <summary>
         /// Gets or sets the team position (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY), Riot's most reliable inferred role.
         /// </summary>
         [JsonProperty("teamPosition")]

@@ -28,6 +28,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int GameTime { get; set; }
 
         /// <summary>
+        /// Gets or sets the items the player holds right now (Live Client Data). Null from an app that does not
+        /// send them: nothing is checked during the game then.
+        /// </summary>
+        public List<int>? Items { get; set; }
+
+        /// <summary>
         /// Gets or sets the queue of the game in progress, when the client tells it.
         /// </summary>
         public int? QueueId { get; set; }

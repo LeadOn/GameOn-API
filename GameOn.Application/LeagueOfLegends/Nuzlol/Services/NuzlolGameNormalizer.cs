@@ -69,6 +69,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                     ChampionKey = p.ChampionId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     Items = ItemsOf(p),
                     Perks = PerksOf(p),
+                    Spells = SpellsOf(p),
                     Position = string.IsNullOrEmpty(p.TeamPosition) ? null : p.TeamPosition,
                     KillsByMe = kills.Count(k => k.KillerPUUID == puuid && k.VictimPUUID == p.Puuid),
                     AssistsByMe = kills.Count(k => k.VictimPUUID == p.Puuid && (k.LoLGameTimelineEventAssists ?? new List<LoLGameTimelineEventAssist>()).Any(a => a.ParticipantPUUID == puuid)),
@@ -98,6 +99,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                     Vision = me.VisionScore,
                     Items = ItemsOf(me),
                     Perks = PerksOf(me),
+                    Spells = SpellsOf(me),
                     Position = string.IsNullOrEmpty(me.TeamPosition) ? null : me.TeamPosition,
                     KillParticipation = me.Stats?.KillParticipationPercent ?? 0,
                 },
@@ -121,6 +123,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 
         private static List<int> ItemsOf(LoLGameParticipant p)
             => new[] { p.Item0, p.Item1, p.Item2, p.Item3, p.Item4, p.Item5, p.Item6 }.Where(x => x > 0).ToList();
+
+        private static List<int> SpellsOf(LoLGameParticipant p)
+            => new[] { p.Summoner1Id, p.Summoner2Id }.Where(x => x > 0).ToList();
 
         private static NuzlolRunePage? PerksOf(LoLGameParticipant p)
         {

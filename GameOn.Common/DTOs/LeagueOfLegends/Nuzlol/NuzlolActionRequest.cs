@@ -96,5 +96,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets a skin number (evolve).
         /// </summary>
         public int? Skin { get; set; }
+
+        /// <summary>
+        /// Gets or sets a summoner spell ID (spell).
+        /// </summary>
+        public int? SpellId { get; set; }
     }
 }

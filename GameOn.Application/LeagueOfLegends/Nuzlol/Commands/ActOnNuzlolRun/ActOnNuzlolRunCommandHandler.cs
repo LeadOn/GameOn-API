@@ -49,7 +49,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
 
             // Anything drawn at random (a wheel, a shop egg) drops the undo point: undoing the game before it
             // would otherwise buy a free redraw.
-            var keepUndo = request.Action is not "wheel-spin" and not "buy" and not "use";
+            // Setting a run aside or taking it back moves another run too: undoing one half would leave two runs
+            // played in the same queue.
+            var keepUndo = request.Action is not "wheel-spin" and not "buy" and not "use" and not "park" and not "activate";
+
+            if (request.Action == "activate")
+            {
+                // One run played per queue: the one played until now is set aside first.
+                await this.runs.ParkOthers(request.RunId, player.Id, cancellationToken);
+            }
 
             // An egg fuses on positions and regions read from outside: loaded before the run's lock is taken.
             var traits = request.Action == "buy" && p.Item is not null && p.Item.StartsWith("egg_", StringComparison.Ordinal)
@@ -62,6 +70,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                 "pause" => (run, ctx) => NuzlolEngine.PauseRun(run, ctx.Now),
                 "resume" => (run, ctx) => NuzlolEngine.ResumeRun(run, ctx.Now),
                 "abandon" => (run, ctx) => NuzlolEngine.AbandonRun(run, ctx.Now),
+                "park" => (run, ctx) => NuzlolEngine.ParkRun(run, ctx.Now),
+                "activate" => (run, ctx) => NuzlolEngine.ActivateRun(run, ctx.Now),
+                "spell" => (run, ctx) => NuzlolEngine.SetExtraSpell(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.SpellId ?? 0, ctx.Now),
                 "rules" => (run, ctx) => NuzlolEngine.UpdateRules(run, p.Rules ?? throw new NuzlolEngineException("Règles manquantes."), ctx.Now),
                 "wheel-spin" => (run, ctx) =>
                 {

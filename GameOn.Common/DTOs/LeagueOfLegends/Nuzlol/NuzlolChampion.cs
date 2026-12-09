@@ -83,6 +83,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int? ExtraKeystone { get; set; }
 
         /// <summary>
+        /// Gets or sets the extra summoner spells allowed, one slot at levels 3, 5 and 8 (0 for a slot not chosen
+        /// yet). Final once chosen.
+        /// </summary>
+        public List<int> ExtraSpells { get; set; } = new List<int>();
+
+        /// <summary>
         /// Gets or sets the one-time perks already spent.
         /// </summary>
         public NuzlolPerksUsed PerksUsed { get; set; } = new NuzlolPerksUsed();
@@ -131,6 +137,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets a value indicating whether the champion is sad (neglected).
         /// </summary>
         public bool Sad { get; set; }
+
+        /// <summary>
+        /// Gets or sets the games the champion still sits out. At the affinity limit it rests: it cannot be played,
+        /// counts down on each game that counts without it, then comes back one point under the limit.
+        /// </summary>
+        public int RestLeft { get; set; }
 
         /// <summary>
         /// Gets or sets when the champion joined the run.
@@ -193,12 +205,13 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int EggCooldownUntil { get; set; }
 
         /// <summary>
-        /// Gets or sets the archetype the champion insists on while its affinity is at the limit: played then, it plays that build or the game earns nothing.
+        /// Gets or sets the archetype a capricious champion insisted on, from before rests replaced whims. Cleared
+        /// when the run is read; kept so that older runs still deserialize.
         /// </summary>
         public string? Whim { get; set; }
 
         /// <summary>
-        /// Gets or sets the build that goes with the whim: its items and runes are imposed like the champion's own build. Null without a whim, or when no build of that archetype is known (the archetype alone is then checked).
+        /// Gets or sets the build that went with a whim. Cleared when the run is read, like <see cref="Whim"/>.
         /// </summary>
         public NuzlolKit? WhimKit { get; set; }
 

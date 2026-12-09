@@ -72,9 +72,14 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int MaxLevel { get; set; } = 10;
 
         /// <summary>
-        /// Gets or sets the affinity at which a champion rests for one game.
+        /// Gets or sets the affinity at which a champion rests (0 for never).
         /// </summary>
         public int ObedienceLimit { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets how many games that count a champion at its affinity limit sits out.
+        /// </summary>
+        public int RestGames { get; set; } = 2;
 
         /// <summary>
         /// Gets or sets the affinity of a new champion.
@@ -92,19 +97,20 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int NeglectAfter { get; set; } = 4;
 
         /// <summary>
-        /// Gets or sets after how many games at 0 affinity a champion may leave (0 for never).
+        /// Gets or sets after how many games at 0 affinity a champion may leave (0 for never). With
+        /// <see cref="LeaveChance"/> at 100 it leaves then for sure.
         /// </summary>
-        public int LeaveAfter { get; set; } = 8;
+        public int LeaveAfter { get; set; } = 10;
 
         /// <summary>
         /// Gets or sets after how many games without being played a champion on the PC leaves, at the next one (0 for never).
         /// </summary>
-        public int PcLeaveAfter { get; set; } = 20;
+        public int PcLeaveAfter { get; set; }
 
         /// <summary>
         /// Gets or sets the chance, in percent, that a neglected champion leaves on each game.
         /// </summary>
-        public int LeaveChance { get; set; } = 15;
+        public int LeaveChance { get; set; } = 100;
 
         /// <summary>
         /// Gets or sets a value indicating whether the imposed build is checked at the end of each game.

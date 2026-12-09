@@ -28,6 +28,22 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int? BadKeystone { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the rest of the rune page (trees, runes, shards) differs from the
+        /// one imposed.
+        /// </summary>
+        public bool BadRunes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the summoner spells taken outside the ones allowed.
+        /// </summary>
+        public List<int> BadSpells { get; set; } = new List<int>();
+
+        /// <summary>
+        /// Gets or sets the items kept more than two minutes outside the build during the game (desktop app).
+        /// </summary>
+        public List<int> LateItems { get; set; } = new List<int>();
+
+        /// <summary>
         /// Gets or sets the archetype imposed, when the archetype itself failed.
         /// </summary>
         public string? Archetype { get; set; }

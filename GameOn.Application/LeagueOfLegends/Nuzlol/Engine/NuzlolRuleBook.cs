@@ -26,8 +26,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         {
             new NuzlolShopItem { Id = "revive", Name = "Rappel", Price = 2000, Description = "Ramène un champion mort au combat. Il revient au PC, niveau conservé.", Target = "dead" },
             new NuzlolShopItem { Id = "treat", Name = "Friandise", Price = 150, Description = "Un champion de l’équipe n’est plus triste : affinité à 2, oubli remis à zéro.", Target = "team" },
-            new NuzlolShopItem { Id = "bond", Name = "Lien d’amitié", Price = 350, Description = "Un champion de l’équipe gagne 3 d’affinité (sans aller jusqu’au caprice), oubli remis à zéro.", Target = "team" },
-            new NuzlolShopItem { Id = "obey", Name = "Potion de calme", Price = 200, Description = "Un champion capricieux (affinité au maximum) se calme : il rejoue son build imposé.", Target = "team" },
+            new NuzlolShopItem { Id = "bond", Name = "Lien d’amitié", Price = 350, Description = "Un champion de l’équipe gagne 3 d’affinité (sans aller jusqu’au repos), oubli remis à zéro.", Target = "team" },
+            new NuzlolShopItem { Id = "obey", Name = "Potion de calme", Price = 200, Description = "Un champion au repos (affinité au maximum) se remet sur pied : il peut rejouer tout de suite.", Target = "team" },
             new NuzlolShopItem { Id = "teamTicket", Name = "Ticket d’équipe", Price = 250, Description = "+1 changement d’équipe (sinon, 1 toutes les 10 games).", Instant = true },
             new NuzlolShopItem { Id = "reroll", Name = "Relance de roue", Price = 300, Description = "Relance une roue de capture déjà tournée, avant de valider." },
             new NuzlolShopItem { Id = "slot", Name = "Place en plus", Price = 1200, Description = "Ajoute une place dans l’équipe (jusqu’à 8).", Instant = true, Max = 2 },
@@ -41,16 +41,25 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// </summary>
         public static readonly IReadOnlyDictionary<int, string> LevelPerks = new Dictionary<int, string>
         {
-            [1] = "Tout est imposé : objets et runes",
-            [2] = "Changer de runes (1 fois) · 1 objet en plus",
-            [3] = "Une 2e rune majeure · 2 objets en plus",
+            [1] = "Tout est imposé : objets, page de runes et sorts d’invocateur",
+            [2] = "Changer de rune majeure (1 fois) · 1 objet en plus",
+            [3] = "Une 2e rune majeure · 2 objets en plus · 1 sort d’invocateur en plus",
             [4] = "3 objets en plus",
-            [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus",
+            [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus · 1 sort d’invocateur en plus",
             [6] = "5 objets en plus",
             [7] = "6 objets en plus",
-            [8] = "Un 2e build · 7 objets en plus",
+            [8] = "Un 2e build · 7 objets en plus · 1 sort d’invocateur en plus",
             [9] = "8 objets en plus",
             [10] = "Évolution : un skin à choisir parmi les tiens et une 2e vie · 9 objets en plus",
+        };
+
+        /// <summary>
+        /// Summoner's Rift summoner spells, by ID, with their French names.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<int, string> RiftSpells = new Dictionary<int, string>
+        {
+            [4] = "Saut éclair", [14] = "Embrasement", [12] = "Téléportation", [11] = "Châtiment", [7] = "Soins",
+            [6] = "Fantôme", [21] = "Barrière", [3] = "Fatigue", [1] = "Purge",
         };
 
         /// <summary>
@@ -122,6 +131,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             r.TeamChangeEvery = Clamp(r.TeamChangeEvery, 1, 50);
             r.MaxLevel = Clamp(r.MaxLevel, 1, 10);
             r.ObedienceLimit = Clamp(r.ObedienceLimit, 0, 30);
+            r.RestGames = Clamp(r.RestGames, 0, 10);
             r.AffinityStart = Clamp(r.AffinityStart, 0, 10);
             r.AffinityShiny = Clamp(r.AffinityShiny, 0, 10);
             r.NeglectAfter = Clamp(r.NeglectAfter, 0, 50);
@@ -237,6 +247,20 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static int ExtraSlotsAt(int level) => Math.Max(0, Math.Min(9, level - 1));
 
         /// <summary>
+        /// Extra summoner spells allowed at a level: one at level 3, one more at 5 and at 8.
+        /// </summary>
+        /// <param name="level">Level.</param>
+        /// <returns>The number of extra spell slots.</returns>
+        public static int SpellSlotsAt(int level) => (level >= 3 ? 1 : 0) + (level >= 5 ? 1 : 0) + (level >= 8 ? 1 : 0);
+
+        /// <summary>
+        /// The French name of a summoner spell.
+        /// </summary>
+        /// <param name="id">Spell ID.</param>
+        /// <returns>Its name, or "sort {id}".</returns>
+        public static string SpellName(int id) => RiftSpells.TryGetValue(id, out var name) ? name : $"sort {id}";
+
+        /// <summary>
         /// The affinity at which a champion turns capricious.
         /// </summary>
         /// <param name="rules">Rules.</param>
@@ -246,17 +270,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             => rules.ObedienceLimit > 0 ? rules.ObedienceLimit : 0;
 
         /// <summary>
-        /// Whether a champion is capricious: affinity at its limit, so the next game with it is played with the
-        /// build it insists on (never a shiny). The game still counts, however few champions the team has.
+        /// Whether a champion rests: its affinity reached the limit, so it cannot be played until the games of its
+        /// rest are done (never a shiny). A game played with it does not count.
         /// </summary>
-        /// <param name="run">Run.</param>
         /// <param name="champion">Champion.</param>
-        /// <returns>True when capricious.</returns>
-        public static bool IsCapricious(NuzlolRunState run, NuzlolChampion? champion)
-        {
-            var limit = ObedienceLimitOf(run.Rules, champion);
-            return limit > 0 && champion is not null && !champion.Shiny && champion.Status == "alive" && champion.Affinity >= limit;
-        }
+        /// <returns>True when resting.</returns>
+        public static bool IsResting(NuzlolChampion? champion)
+            => champion is not null && !champion.Shiny && champion.Status == "alive" && champion.RestLeft > 0;
 
         /// <summary>
         /// Draws what a game that is not a capture game is worth: rarely double experience, otherwise an
@@ -380,7 +400,22 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             var idle = champion.Idle;
             const string Fix = "Joue-le à la prochaine game (affinité +1) ou donne-lui une friandise. Au PC, il ne risque rien.";
-            if (r.LeaveAfter > 0 && idle >= r.LeaveAfter)
+            if (r.LeaveChance >= 100 && r.NeglectAfter > 0 && idle >= r.NeglectAfter)
+            {
+                // Sad, counted out of LeaveAfter: at the end of it, it leaves for sure.
+                var left = r.LeaveAfter > 0 ? r.LeaveAfter - idle : 0;
+                risks.Add(new NuzlolLeaveRisk
+                {
+                    Kind = "sad",
+                    Level = left <= 2 ? "critical" : "warn",
+                    Short = r.LeaveAfter > 0 ? $"TRISTE {idle}/{r.LeaveAfter}" : "TRISTE",
+                    Reason = left > 0
+                        ? $"À 0 d’affinité depuis {idle} games. À {r.LeaveAfter}, il part pour de bon : encore {left} game{(left > 1 ? "s" : string.Empty)} sans lui."
+                        : $"À 0 d’affinité depuis {idle} games.",
+                    Fix = Fix,
+                });
+            }
+            else if (r.LeaveAfter > 0 && idle >= r.LeaveAfter)
             {
                 risks.Add(new NuzlolLeaveRisk
                 {

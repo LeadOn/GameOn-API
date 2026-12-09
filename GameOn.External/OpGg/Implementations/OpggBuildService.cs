@@ -166,6 +166,7 @@ namespace GameOn.External.OpGg.Implementations
                 Boots = Picks(data["boots"], MaxBoots),
                 LastItems = Picks(data["last_items"], MaxLastItems),
                 RunePages = pages.Take(MaxRunePages).ToList(),
+                Spells = Picks(data["summoner_spells"], 3).Where(x => x.Ids.Count == 2).ToList(),
             };
         }
 

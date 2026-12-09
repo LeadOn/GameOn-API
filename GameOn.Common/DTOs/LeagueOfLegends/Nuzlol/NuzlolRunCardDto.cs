@@ -71,5 +71,15 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the starter.
         /// </summary>
         public NuzlolChampion? Starter { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the run was created under an older version of the rules.
+        /// </summary>
+        public bool Outdated { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the run was won (Challenger reached).
+        /// </summary>
+        public bool Won { get; set; }
     }
 }

@@ -141,6 +141,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     ItemSets = sets,
                     Late = LateItems(position, catalog),
                     Pages = Pages(position),
+                    Spells = position.Spells.Select(x => x.Ids.ToList()).Where(x => x.Count == 2).ToList(),
                 });
             }
 
@@ -193,10 +194,27 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 Items = items.ToList(),
                 Keystone = page?.Keystone,
                 Page = page,
+                Spells = (position.Spells.FirstOrDefault() ?? DefaultSpells(position.Role)).ToList(),
                 From = from,
                 Role = position.Role,
             };
         }
+
+        /// <summary>
+        /// The summoner spells usually taken at a position, imposed when OP.GG's are not known: Flash and the
+        /// position's own (Teleport, Smite, Ignite or Heal).
+        /// </summary>
+        /// <param name="role">Position, in French (Top, Jungle, Mid, ADC, Support).</param>
+        /// <returns>Two spell IDs, or none for an unknown position.</returns>
+        public static List<int> DefaultSpells(string? role) => role switch
+        {
+            "Top" => new List<int> { 4, 12 },
+            "Jungle" => new List<int> { 4, 11 },
+            "Mid" => new List<int> { 4, 14 },
+            "ADC" => new List<int> { 4, 7 },
+            "Support" => new List<int> { 4, 14 },
+            _ => new List<int>(),
+        };
 
         /// <summary>
         /// The rune page of an archetype for a champion: drawn among the champion's pages played where it builds that
@@ -234,61 +252,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             var page = Pick(list, $"{seed}:runes");
             return new NuzlolRunePage { Keystone = page.Keystone, Primary = page.Primary, Sub = page.Sub, Perks = page.Perks.ToList(), Shards = page.Shards.ToList() };
-        }
-
-        /// <summary>
-        /// The build a capricious champion insists on: six items and a rune page of another archetype, both imposed
-        /// like its own build. The items come from the champion's own paths of that archetype when it has some, else
-        /// from another champion's (Annie turned tank plays a tank's items); the runes are the champion's pages that
-        /// suit the archetype, else the page that goes with the borrowed items.
-        /// Deterministic: the same pools and seed always give the same build.
-        /// </summary>
-        /// <param name="archetype">Archetype of the whim.</param>
-        /// <param name="own">The champion's builds.</param>
-        /// <param name="library">Every champion's builds, by champion key, to borrow from.</param>
-        /// <param name="seed">Seed text.</param>
-        /// <param name="catalog">Data Dragon catalog, to read the archetype of the item paths.</param>
-        /// <returns>The build, or null when no path of that archetype exists anywhere.</returns>
-        public static NuzlolKit? WhimDraw(string archetype, IReadOnlyList<NuzlolPositionPool> own, IReadOnlyDictionary<string, List<NuzlolPositionPool>> library, string seed, DataDragonCatalog catalog)
-        {
-            List<(IReadOnlyList<NuzlolPositionPool> Pool, NuzlolPositionPool Position, List<int> Items)> PathsOf(IReadOnlyList<NuzlolPositionPool> pool)
-                => pool.SelectMany(p => p.ItemSets.Where(set => NuzlolArchetypes.ClassifyItems(Complete(p, set, null, catalog), catalog) == archetype).Select(set => (pool, p, set))).ToList();
-
-            var paths = PathsOf(own);
-            var borrowed = paths.Count == 0;
-            if (borrowed)
-            {
-                paths = library.OrderBy(x => x.Key, StringComparer.Ordinal).SelectMany(x => PathsOf(x.Value)).ToList();
-            }
-
-            if (paths.Count == 0)
-            {
-                return null;
-            }
-
-            var (pool, position, start) = Pick(paths, $"{seed}:items");
-
-            // The late items are drawn too, as long as the build stays of the archetype insisted on.
-            var items = Complete(position, start, $"{seed}:late", catalog);
-            if (NuzlolArchetypes.ClassifyItems(items, catalog) != archetype)
-            {
-                items = Complete(position, start, null, catalog);
-            }
-
-            var page = PageFor(own, archetype, catalog, seed, borrowed ? null : position);
-            if (!NuzlolArchetypes.KeystoneFits(archetype, page?.Keystone) || page is null)
-            {
-                page = PageFor(pool, archetype, catalog, seed, position) ?? page;
-            }
-
-            return new NuzlolKit
-            {
-                Items = items.ToList(),
-                Keystone = page?.Keystone,
-                Page = page,
-                From = "whim",
-                Recorded = true,
-            };
         }
 
         /// <summary>
