@@ -104,6 +104,11 @@ namespace GameOn.Common.Interfaces
         public DbSet<LoLGameParticipantRankChange> LeagueOfLegendsGameParticipantRankChanges { get; set; }
 
         /// <summary>
+        /// Gets or sets the rank readings League clients reported around ranked games.
+        /// </summary>
+        public DbSet<LoLGameClientRankReport> LeagueOfLegendsGameClientRankReports { get; set; }
+
+        /// <summary>
         /// Gets or sets LoL Game Coach Reports.
         /// </summary>
         public DbSet<LoLGameCoachReport> LeagueOfLegendsGameCoachReports { get; set; }

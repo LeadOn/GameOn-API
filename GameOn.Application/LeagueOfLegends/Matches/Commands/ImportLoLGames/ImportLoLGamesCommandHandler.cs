@@ -61,6 +61,13 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames
                         await this.mediator.Send(new UpdateLoLGameCommand { MatchId = matchInDb.MatchId }, CancellationToken.None);
                     }
                 }
+                else if (request.ExecuteUpdate && string.IsNullOrEmpty(matchInDb.GameVersion))
+                {
+                    // A stub left by an earlier import whose update failed (match-v5 serves a game a minute
+                    // or two after it ends, and the desktop app retries): fill it now rather than leave an
+                    // empty game behind for good.
+                    await this.mediator.Send(new UpdateLoLGameCommand { MatchId = matchInDb.MatchId }, CancellationToken.None);
+                }
             }
 
             return true;

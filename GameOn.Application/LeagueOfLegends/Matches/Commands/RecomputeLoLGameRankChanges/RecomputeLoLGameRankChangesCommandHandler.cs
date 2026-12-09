@@ -39,10 +39,13 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRa
         {
             var result = new RecomputeLoLGameRankChangesResultDto();
 
-            // Only accounts with snapshots can have an LP change: the others were never refreshed.
+            // Only accounts with snapshots or client readings can have an LP change: the others were never
+            // refreshed, and no client reported for them.
             var playerIds = request.PlayerId is not null
                 ? new List<int> { request.PlayerId.Value }
-                : await this.context.LeagueOfLegendsRankHistory.Select(x => x.PlayerId).Distinct().ToListAsync(cancellationToken);
+                : await this.context.LeagueOfLegendsRankHistory.Select(x => x.PlayerId)
+                    .Union(this.context.LeagueOfLegendsGameClientRankReports.Select(x => x.PlayerId))
+                    .ToListAsync(cancellationToken);
 
             foreach (var playerId in playerIds)
             {
@@ -94,7 +97,10 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRa
                     .ThenBy(x => x.Id)
                     .FirstOrDefaultAsync(cancellationToken);
 
-            var lowerBound = lowerSnapshot?.CreatedOn ?? since;
+            // Without a snapshot before it, the bound is the asked one and must include it: a game ending
+            // exactly at `since` (the one a client reading or an import is about) would otherwise be left
+            // out by the strict comparison below, and with it the only LP source a new account has.
+            var lowerBound = lowerSnapshot?.CreatedOn ?? since?.AddTicks(-1);
             var upperBound = upperSnapshot?.CreatedOn ?? until;
 
             var participationsQuery = this.context.LeagueOfLegendsGameParticipants
@@ -118,13 +124,37 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRa
 
             var snapshots = await snapshotsQuery.ToListAsync(cancellationToken);
             var participations = await participationsQuery
-                .Select(x => new { x.Id, x.MatchId, x.Game.GameEnd, x.Game.IsRemake, x.Win })
+                .Select(x => new { x.Id, x.MatchId, x.Puuid, x.Game.GameEnd, x.Game.IsRemake, x.Win })
                 .ToListAsync(cancellationToken);
             var stored = await storedQuery.ToDictionaryAsync(x => x.LoLGameParticipantId, cancellationToken);
 
             var computed = LoLGameRankChangeCalculator.Compute(
                 snapshots,
                 participations.Where(x => !x.IsRemake).Select(x => (x.MatchId, x.GameEnd, x.Win)));
+
+            // What the player's own League client read around a game beats any deduction from snapshots,
+            // as long as it holds together. Reports live in their own table, so they survive the match
+            // resync that deleted the previous rank change along with its participant.
+            // Loaded per account and queue rather than through a list of match IDs: a full backfill scans
+            // thousands of games, past SQL Server's 2100 parameters, and reports are few.
+            var reports = (await this.context.LeagueOfLegendsGameClientRankReports
+                .AsNoTracking()
+                .Where(x => x.PlayerId == playerId && x.QueueType == queueType)
+                .ToListAsync(cancellationToken))
+                .ToDictionary(x => (x.MatchId, x.Puuid));
+
+            foreach (var participation in participations.Where(x => !x.IsRemake))
+            {
+                var fromClient = reports.TryGetValue((participation.MatchId, participation.Puuid), out var report)
+                    ? LoLGameRankChangeCalculator.FromClientReport(report, participation.Win)
+                    : null;
+
+                if (fromClient is not null)
+                {
+                    computed[participation.MatchId] = fromClient;
+                    result.FromClientReports++;
+                }
+            }
 
             foreach (var participation in participations)
             {

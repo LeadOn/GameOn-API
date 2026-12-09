@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGame
 {
+    using GameOn.Application.Common.Players.Queries.GetConnectedPlayer;
     using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Common.DTOs.LeagueOfLegends;
     using GameOn.Common.DTOs.LeagueOfLegends.LeagueClient;
@@ -12,6 +13,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
     using GameOn.External.CommunityDragon.Interfaces;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Logging;
 
     /// <summary>
     /// ImportCustomLoLGameCommandHandler class.
@@ -28,40 +30,72 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
     /// Derived stats are therefore computed from the participants' own end of game totals (which the
     /// client does send, and which are authoritative) rather than from the last timeline frame.
     /// </remarks>
-    public class ImportCustomLoLGameCommandHandler : IRequestHandler<ImportCustomLoLGameCommand, ImportCustomLoLGameResultDto>
+    public class ImportCustomLoLGameCommandHandler : IRequestHandler<ImportCustomLoLGameCommand, ImportCustomLoLGameOutcome>
     {
         private const int SmiteSpellId = 11;
 
         private readonly IApplicationDbContext context;
         private readonly ICommunityDragonChampionService championService;
+        private readonly ISender mediator;
+        private readonly ILogger<ImportCustomLoLGameCommandHandler> logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ImportCustomLoLGameCommandHandler"/> class.
         /// </summary>
         /// <param name="context">DbContext, injected.</param>
         /// <param name="championService">Community Dragon champion service, injected.</param>
-        public ImportCustomLoLGameCommandHandler(IApplicationDbContext context, ICommunityDragonChampionService championService)
+        /// <param name="mediator">Mediator, injected.</param>
+        /// <param name="logger">Logger, injected.</param>
+        public ImportCustomLoLGameCommandHandler(IApplicationDbContext context, ICommunityDragonChampionService championService, ISender mediator, ILogger<ImportCustomLoLGameCommandHandler> logger)
         {
             this.context = context;
             this.championService = championService;
+            this.mediator = mediator;
+            this.logger = logger;
         }
 
         /// <inheritdoc />
-        public async Task<ImportCustomLoLGameResultDto> Handle(ImportCustomLoLGameCommand request, CancellationToken cancellationToken)
+        public async Task<ImportCustomLoLGameOutcome> Handle(ImportCustomLoLGameCommand request, CancellationToken cancellationToken)
         {
-            var game = request.Game ?? throw new NotImplementedException("No game payload provided!");
+            var game = request.Game;
 
-            if (game.GameId <= 0 || string.IsNullOrWhiteSpace(game.PlatformId))
+            if (game is null || game.GameId <= 0 || !LoLCustomGameImportPolicy.IsValidPlatform(game.PlatformId) || game.Participants.Count == 0)
             {
-                throw new NotImplementedException("Game payload has no game ID or no platform ID!");
+                return Refused(ImportCustomLoLGameStatus.Invalid, "Game payload has no game, no game ID, no valid platform ID or no participant.");
             }
 
-            if (game.Participants.Count == 0)
+            // match-v5 serves every matchmade game with far more data than the client's legacy shape:
+            // importing one from here would overwrite it with less. A player's own client must say
+            // CUSTOM_GAME; an admin dump without the field is trusted, as before.
+            var fromPlayer = request.ConnectedPlayer is not null;
+
+            // The game type and the queue are both the client's word: a player's game must claim a custom
+            // lobby on both counts, or a forged "custom" game could land in a ranked queue's stats and LP.
+            var isCustom = string.Equals(game.GameType, "CUSTOM_GAME", StringComparison.OrdinalIgnoreCase)
+                && LoLCustomGameImportPolicy.IsCustomQueue(game.QueueId);
+            if (string.Equals(game.GameType, "MATCHED_GAME", StringComparison.OrdinalIgnoreCase) || (fromPlayer && !isCustom))
             {
-                throw new NotImplementedException("Game payload has no participant!");
+                return Refused(ImportCustomLoLGameStatus.NotCustom, "Only custom games are imported from the League client; match-v5 serves this one.");
             }
 
-            var matchId = $"{game.PlatformId.ToUpperInvariant()}_{game.GameId}";
+            List<int>? myAccounts = null;
+            int? importerId = null;
+            if (request.ConnectedPlayer is not null)
+            {
+                var me = await this.mediator.Send(new GetConnectedPlayerQuery { ConnectedPlayer = request.ConnectedPlayer }, cancellationToken);
+                if (me is null)
+                {
+                    return Refused(ImportCustomLoLGameStatus.PlayerNotFound, "Player not found.");
+                }
+
+                importerId = me.Id;
+                myAccounts = await this.context.Players
+                    .Where(x => x.Id == me.Id || x.PrimaryPlayerId == me.Id)
+                    .Select(x => x.Id)
+                    .ToListAsync(cancellationToken);
+            }
+
+            var matchId = $"{game.PlatformId!.ToUpperInvariant()}_{game.GameId}";
             var championNames = await this.championService.GetChampionNamesById(cancellationToken);
 
             var identities = game.ParticipantIdentities
@@ -72,8 +106,44 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             var positions = DeterminePositions(game.Participants);
             var puuids = await this.ResolvePuuids(game.Participants, identities, cancellationToken);
 
+            if (myAccounts is not null && !puuids.Values.Any(x => x.PlayerId is not null && myAccounts.Contains(x.PlayerId.Value)))
+            {
+                return Refused(ImportCustomLoLGameStatus.NotAParticipant, "None of your accounts played this game.");
+            }
+
             var matchInDb = await this.context.LeagueOfLegendsGames.FirstOrDefaultAsync(x => x.MatchId == matchId, cancellationToken);
             var replaced = matchInDb is not null;
+
+            // A replacement rewrites participants, teams and frames from scratch, so it must never cost data.
+            // Every crew member of a custom game may send it: the first copy stays, and a later one only
+            // replaces it when it brings the timeline the stored game lacks (or fills an empty stub).
+            if (matchInDb is not null)
+            {
+                var storedParticipants = await this.context.LeagueOfLegendsGameParticipants.CountAsync(x => x.MatchId == matchId, cancellationToken);
+                var storedFrames = await this.context.LeagueOfLegendsGameTimelineFrames.CountAsync(x => x.MatchId == matchId, cancellationToken);
+                var decision = LoLCustomGameImportPolicy.Decide(fromPlayer, matchInDb.QueueId, storedParticipants, storedFrames, request.Timeline is not null);
+                if (decision == LoLCustomGameReplacement.RefuseMatchmade)
+                {
+                    return Refused(ImportCustomLoLGameStatus.NotCustom, "A matchmade game is stored under this match ID; match-v5 serves it.");
+                }
+
+                if (decision == LoLCustomGameReplacement.KeepStored)
+                {
+                    return new ImportCustomLoLGameOutcome
+                    {
+                        Status = ImportCustomLoLGameStatus.Done,
+                        Result = new ImportCustomLoLGameResultDto
+                        {
+                            MatchId = matchId,
+                            Skipped = true,
+                            GameStart = matchInDb.GameStart,
+                            QueueId = matchInDb.QueueId,
+                            ParticipantCount = storedParticipants,
+                            TimelineFrameCount = storedFrames,
+                        },
+                    };
+                }
+            }
 
             if (matchInDb is null)
             {
@@ -88,7 +158,25 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             // participants and teams, commit, and only then insert the new ones.
             matchInDb.MvpParticipantId = null;
             matchInDb.AceParticipantId = null;
-            await this.context.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await this.context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException) when (!replaced)
+            {
+                // Two crew members of the same lobby sent it at once and the other copy won the insert:
+                // this one is a duplicate, as if it had arrived a second later. Anything else rethrows.
+                if (!await this.context.LeagueOfLegendsGames.AsNoTracking().AnyAsync(x => x.MatchId == matchId, cancellationToken))
+                {
+                    throw;
+                }
+
+                return new ImportCustomLoLGameOutcome
+                {
+                    Status = ImportCustomLoLGameStatus.Done,
+                    Result = new ImportCustomLoLGameResultDto { MatchId = matchId, Skipped = true },
+                };
+            }
 
             if (replaced)
             {
@@ -218,18 +306,32 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
 
             await this.context.SaveChangesAsync(cancellationToken);
 
-            return new ImportCustomLoLGameResultDto
+            if (importerId is not null)
             {
-                MatchId = matchId,
-                Replaced = replaced,
-                GameStart = matchInDb.GameStart,
-                QueueId = matchInDb.QueueId,
-                ParticipantCount = participantsInDb.Count,
-                LinkedPlayerCount = linkedPlayers,
-                TimelineFrameCount = framesInDb.Count,
-                UnlinkedRiotIds = unlinkedRiotIds,
+                // A player's copy is their word and cannot be checked against Riot: keep a trace of who
+                // sent the copy that is now stored.
+                this.logger.LogInformation("Custom game {MatchId} {Action} from the League client of player {PlayerId}.", matchId, replaced ? "replaced" : "imported", importerId);
+            }
+
+            return new ImportCustomLoLGameOutcome
+            {
+                Status = ImportCustomLoLGameStatus.Done,
+                Result = new ImportCustomLoLGameResultDto
+                {
+                    MatchId = matchId,
+                    Replaced = replaced,
+                    GameStart = matchInDb.GameStart,
+                    QueueId = matchInDb.QueueId,
+                    ParticipantCount = participantsInDb.Count,
+                    LinkedPlayerCount = linkedPlayers,
+                    TimelineFrameCount = framesInDb.Count,
+                    UnlinkedRiotIds = unlinkedRiotIds,
+                },
             };
         }
+
+        private static ImportCustomLoLGameOutcome Refused(ImportCustomLoLGameStatus status, string message)
+            => new ImportCustomLoLGameOutcome { Status = status, Message = message };
 
         /// <summary>
         /// Computes each participant's derived stats from their end of game totals. The Riot import

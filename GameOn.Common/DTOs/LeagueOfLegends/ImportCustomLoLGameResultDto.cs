@@ -24,6 +24,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends
         public bool Replaced { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the stored game was left untouched because the payload
+        /// would not have added anything (or would have dropped its timeline).
+        /// </summary>
+        public bool Skipped { get; set; }
+
+        /// <summary>
         /// Gets or sets the start of the game.
         /// </summary>
         public DateTime GameStart { get; set; }

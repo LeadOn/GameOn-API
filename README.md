@@ -1,43 +1,240 @@
 <p align="center">
-    <img src="./images/gameon-logo.png" width="128" />
+    <img src="./images/gameon-logo.png" alt="GameOn!" width="128" />
 </p>
 
 <h1 align="center">GameOn! API</h1>
 
-# Description
+<p align="center">
+    <strong>The back-end that tracks a group of friends across real and virtual games.</strong><br />
+    FIFA tournaments, League of Legends and Valorant: one API, one database, one sign-in.
+</p>
 
-This project is a back-end for the GameOn! project, done using ASP.NET on the .NET 10 framework, and will be running live on [this site](https://gameon-api.valentinvirot.fr/).
+<p align="center">
+    <img alt="Version" src="https://img.shields.io/badge/version-8.0.0-2f6f5e" />
+    <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
+    <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
+    <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
+    <img alt="Swagger" src="https://img.shields.io/badge/docs-Swagger-85EA2D?logo=swagger&logoColor=black" />
+</p>
 
-First, the project was built around the N-Layer architecture (you can find it in the archive/n-layer branch).
-Now, the project is using the Clean Architecture + CQRS design patterns, that suits better in this use case.
+<p align="center">
+    <a href="https://gameon-api.valentinvirot.fr/swagger">API documentation</a> ·
+    <a href="https://github.com/LeadOn/Jungle-Diff">JungleDiff</a> ·
+    <a href="https://github.com/LeadOn/PeekDiff">PeekDiff</a> ·
+    <a href="https://github.com/LeadOn/GameOn-Front">GameOn! Front</a>
+</p>
 
-## How to run it?
+GameOn! is an ASP.NET Core API on .NET 10, built with Clean Architecture and CQRS (MediatR). It started
+as a FIFA tournament manager and now follows "the crew", a closed group of players, in three games. It
+synchronises their accounts with the game publishers, computes what the publishers do not give
+(LP per game, ratings, records, MVPs), and serves it to three front ends.
 
-You can use the associated Dockerfile to build an image, or directly build it.
-Here are all of the environment variables currently used :
+## 🎮 Who uses it
 
-<ul>
-    <li>DB_CONNECTION_STRING: MySQL connexion string.</li>
-    <li>JWT_AUTHORITY: Token authority (used in the authentication middleware).</li>
-    <li>JWT_AUDIENCE: Token audience (used in the authentication middleware).</li>
-    <li>CURRENT_SEASON: Current season ID (used for FIFA/Soccer stats management).</li>
-    <li>DEFAULT_PLATFORM: Default platform to be used (used for FIFA/Soccer stats management).</li>
-    <li>RIOT_GAMES_ACCOUNT_API_ROUTE: Riot Games API route to be used for Account management (exemple: europe.api.riotgames.com).</li>
-    <li>RIOT_GAMES_SUMMONER_API_ROUTE: Riot Games API route to be used for Summoner management (exemple: euw1.api.riotgames.com).</li>
-    <li>RIOT_GAMES_API_KEY: Riot Games API Key (can be obtained via Riot's official developer website).</li>
-    <li>MEDIATR_LICENSE_KEY: MediatR License Key (can be obtained via their official website).</li>
-    <li>S3_ENDPOINT: Endpoint to S3 Bucket.</li>
-    <li>S3_ACCESS_KEY: S3 Bucket Access key.</li>
-    <li>S3_SECRET_KEY: S3 Bucket Secret key.</li>
-    <li>S3_BUCKET_NAME: S3 Bucket Name.</li>
-    <li>S3_PP_BASE_PATH: Base path to profile pictures in S3 bucket.</li>
-    <li>S3_TP_BASE_PATH: Base path to tournament pictures in S3 bucket.</li>
-    <li>DEFAULT_PROFILE_PIC: Default profile picture name.</li>
-    <li>OPGG_REGION: OP.GG region used for NuzLoL base builds (optional, EUW by default).</li>
-</ul>
+| | Front end | Game | What it reads |
+| --- | --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/LeadOn/Jungle-Diff/main/app/assets/img/JungleDiff_Logo.png" alt="" width="40" /> | [**JungleDiff**](https://github.com/LeadOn/Jungle-Diff) ([junglediff.fr](https://junglediff.fr)) | League of Legends | `lol/...`, `Player`, plus a desktop app that reads the League client and relays through the site |
+| <img src="https://raw.githubusercontent.com/LeadOn/Jungle-Diff/main/app/assets/img/PeekDiff_Logo.png" alt="" width="40" /> | [**PeekDiff**](https://github.com/LeadOn/PeekDiff) ([val.junglediff.fr](https://val.junglediff.fr)) | Valorant | `val/...`, `Player` |
+| <img src="./images/gameon-logo.png" alt="" width="40" /> | [**GameOn! Front**](https://github.com/LeadOn/GameOn-Front) | FIFA and the shared content | `fifa/...`, `Common`, `Player`, `Platform`, `Highlight`, `Changelog` |
 
-## Can I use it for my own?
+All three share one Keycloak realm: a player signs in once, and their `Player` (created on their first
+`GET /Player/me`) is the same in every game. Crew membership, archiving and smurf links live on that
+`Player` and apply to every game.
 
-If this repo is public, you can clone/fork my project and use it for your own website. Just credit me somewhere in your site, as a thanks for my work :)
+## 🗺️ The games
 
-You can contact me using my [Portfolio](https://www.valentinvirot.fr), if you have some question about it. Have fun!
+### ⚽ FIFA
+
+The original purpose of GameOn!: the crew's FIFA matches and tournaments.
+
+- **Games**: create a game, declare its score, list a tournament's games, a player's planned games,
+  the latest ones; admins edit and delete.
+- **Tournaments**: create, feature, subscribe (with a FIFA team), generate the phase-1 games, score
+  them, manage the logo.
+- **Seasons, teams, platforms** and **highlights** (a clip linked to a game).
+- Routes: `fifa/FifaGame`, `fifa/FifaTeam`, `fifa/Season`, `fifa/Tournament`.
+
+### ⚔️ League of Legends
+
+Read from Riot's own API (account-v1, summoner-v4, league-v4, match-v5, spectator-v5) and enriched with
+Data Dragon and CommunityDragon. Served to JungleDiff.
+
+- **The crew** (`lol/Summoner`): accounts in and out of the crew, smurfs linked to a main, a refresh
+  from Riot per account or for every rank, the profile with its period, queue and position filters
+  (performance KPIs, champions, roles, duos), the rank history and **the LP won or lost on every ranked
+  game** (`rank/changes`), which Riot does not give: it is pinned from rank snapshots, or taken from the
+  player's own League client when the JungleDiff desktop app read it.
+- **Games** (`lol/Match`): a player's history and the crew's latest games (paginated, filterable,
+  with or without smurfs), a game with its timeline, a resync from Riot, and the imports:
+  `{id}/import` (a matchmade game, from match-v5), `custom/import` (admin) and `custom/client` (a
+  player's own custom game, sent by the desktop app — custom games are not on Riot's API), plus
+  `{id}/client-rank` (the exact LP a client read around a game) and `rank-changes/recompute` (admin).
+  Every participant gets derived stats, a rating, and the game an MVP and an ACE.
+- **The week and the records**: `lol/Home` (the crew's last seven days, day by day, the fact of the
+  week, the player of the week, the records) and `lol/Stats/global` (all-time crew awards, filtered by
+  queue, period and smurfs).
+- **Live games** (`lol/Live`): who is in game right now, from spectator-v5 behind a one-minute cache.
+- **rAImmus, the AI coach** (`lol/Coach`): a written analysis of one player's game, generated on
+  demand by an LLM behind a queue (a `GET` answers the report, its place in the queue, or `404` when
+  nobody asked yet).
+- **NuzLoL** (`lol/Nuzlol`): a Nuzlocke challenge played on the crew's real ranked games — the whole
+  rule engine runs here (starters, capture wheel, kill drops, fusion eggs, levels, evolutions, shop,
+  memorial), deterministic so that every reader sees the same draws. Builds come from OP.GG, champion
+  regions from Riot Universe.
+- **Queues** (`lol/Queue`): Riot's queue list, synchronised daily.
+
+### 🎯 Valorant
+
+Read through [HenrikDev](https://api.henrikdev.xyz), which needs no Riot production key for Valorant,
+plus valorant-api.com for maps. Served to PeekDiff.
+
+- **Players** (`val/player`): profile, rank and RR history (the true RR change per game), seasons and
+  act results, agent mastery, accolades, kill and death heatmaps per map, crew and smurf management.
+- **Matches** (`val/match`): history, a match with its rounds, kills, positions and damage, the
+  economy per round, a resync from HenrikDev.
+- **Advanced stats**: ACS, ADR, KAST, clutches, trades and a GameOn! rating out of 10 that names the
+  MVP; **crew records** (`val/stats/global`) and the **home recap** (`val/home`).
+- **Premier** (`val/premier`) and an **admin queue** (`val/admin`: backfill, reimport, extras,
+  recompute), served by a background consumer that respects HenrikDev's 30 requests per minute.
+
+### 🧩 Shared
+
+- `Player` — profiles (created from the Keycloak token), the profile picture (S3), archiving, Riot IDs.
+- `Platform`, `Highlight`, `Changelog` (admin writes), `Common` (the GameOn! home and global stats),
+  `Admin/dashboard` (admin counters).
+
+## 🏗️ Architecture
+
+```
+GameOn.Presentation   controllers, Program.cs (auth, CORS, Swagger)
+GameOn.Application    CQRS features per game (Commands / Queries + handlers), pure services, background jobs
+GameOn.Domain         entities
+GameOn.Persistence    GameOnContext (EF Core 10, SQL Server) and migrations
+GameOn.External       Riot Games, Data Dragon, CommunityDragon, OP.GG, Riot Universe, HenrikDev, LLM providers, S3
+GameOn.Common         DTOs, interfaces, exceptions
+GameOn.Application.Tests  xUnit
+```
+
+A request goes from a controller to a MediatR command or query, whose handler validates its input,
+works through `IApplicationDbContext` and answers a typed result that the controller maps to an HTTP
+status. Logic worth testing on its own (the LP calculator, the custom game import policy, the NuzLoL
+engine) lives in pure static services.
+
+- **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
+  the `gameon_admin` realm role. Most reads are anonymous.
+- **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
+  (version 8.0.0). A Postman collection lives in `GameOn.Documentation/`.
+
+### Background jobs
+
+| Job | Every | Does |
+| --- | --- | --- |
+| `RefreshLeagueSummonerRanksJob` | 20 min | Refreshes every LoL rank (and so the LP snapshots) |
+| `RefreshLeagueQueuesJob` | 24 h | Synchronises Riot's queue list |
+| `ProcessLoLCoachQueueJob` | continuous | The coach queue's single consumer, paced for the LLM provider |
+| `SyncNuzlolRunsJob` | 3 min | Applies new games to every NuzLoL run in progress |
+| `RefreshValorantPlayerRanksJob` | 30 min | Refreshes Valorant profiles, ranks and recent matches |
+| `ProcessValorantBackgroundQueueJob` | continuous | Runs Valorant backfills, reimports and extras at low priority |
+| `RefreshValorantPlayerExtrasJob` | 24 h | Queues accolades, agent mastery and Premier for every account |
+
+The coach and Valorant queues and the NuzLoL run lock live in memory: the API is meant to run as a
+**single instance**. `BACKGROUND_JOBS_DISABLED=true` starts none of the jobs, for an instance run next
+to the deployed one on the same database (a developer's).
+
+## ⚙️ Configuration
+
+Everything comes from environment variables (`appsettings` plays no part).
+
+**Required**
+
+| Variable | Purpose |
+| --- | --- |
+| `DB_CONNECTION_STRING` | SQL Server connection string |
+| `JWT_AUTHORITY`, `JWT_AUDIENCE` | Keycloak realm issuer and the token audience |
+| `MEDIATR_LICENSE_KEY` | MediatR licence key |
+| `RIOT_GAMES_API_KEY` | Riot Games API key |
+| `RIOT_GAMES_ACCOUNT_API_ROUTE` | Regional Riot host, e.g. `europe.api.riotgames.com` (account-v1, match-v5) |
+| `RIOT_GAMES_SUMMONER_API_ROUTE` | Platform Riot host, e.g. `euw1.api.riotgames.com` (summoner-v4, league-v4, spectator-v5) |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` | S3 storage (MinIO client) |
+| `S3_PP_BASE_PATH`, `S3_TP_BASE_PATH` | Paths of profile pictures and tournament logos in the bucket |
+| `DEFAULT_PROFILE_PIC` | Picture served to a player without one |
+
+**Optional**
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CURRENT_SEASON` | `1` | Current FIFA season (creating a FIFA game needs it) |
+| `DEFAULT_PLATFORM` | `1` | Platform of generated tournament games |
+| `BACKGROUND_JOBS_DISABLED` | off | `true` or `1`: start no background job |
+| `OPGG_REGION` | `EUW` | OP.GG region for NuzLoL builds |
+| `HENRIKDEV_API_KEY` | — | HenrikDev key (Valorant) |
+| `HENRIKDEV_API_BASE_URL` | `https://api.henrikdev.xyz` | HenrikDev host |
+| `LLM_PROVIDER` | `gemini` | Coach model provider: `gemini`, `groq` or `ollama` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | —, `gemini-3.6-flash` | Gemini |
+| `GROQ_API_KEY`, `GROQ_MODEL` | —, `openai/gpt-oss-120b` | Groq |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_KEEP_ALIVE` | —, `qwen3.5:9b`, `30m` | Ollama (the URL is required with this provider) |
+| `LLM_TIMEOUT_SECONDS` | `180` (`900` with Ollama) | Timeout of one generation |
+| `LLM_MIN_INTERVAL_SECONDS` | `12` Gemini, `35` Groq | Minimum gap between two generations |
+| `LLM_NUM_CTX`, `LLM_NUM_PREDICT`, `LLM_NUM_THREADS` | `8192`, `1024`, `0` | Ollama tuning |
+
+## 🚀 Running it
+
+**Locally**: copy `GameOn.Presentation/Properties/launchSettings-example.json` to
+`launchSettings.json`, fill it in, then:
+
+```bash
+dotnet run --project GameOn.Presentation --launch-profile Local
+```
+
+The API listens on `http://localhost:5184`, Swagger at `/swagger`. The example profile sets
+`BACKGROUND_JOBS_DISABLED=true`: keep it whenever the connection string points at a database that a
+deployed instance also uses.
+
+**Migrations** are not applied at startup. Apply them with the EF Core tools:
+
+```bash
+dotnet ef database update --project GameOn.Persistence --startup-project GameOn.Presentation
+```
+
+**Docker**: the `Dockerfile` builds on the .NET 10 SDK and runs on the ASP.NET 10 runtime, listening on
+port 80.
+
+```bash
+docker build -t gameon-api .
+```
+
+**Tests**:
+
+```bash
+dotnet test GameOn.Application.Tests
+```
+
+They cover the LP calculator, the League client account resolver, the custom game import policy and the
+NuzLoL engine. There is no CI pipeline: build and test before deploying.
+
+## 🖥️ The JungleDiff desktop app
+
+Since 8.0.0 the API accepts what a player's own League client knows, read by the
+[JungleDiff desktop app](https://github.com/LeadOn/Jungle-Diff/tree/main/desktop) and relayed by the site
+with the player's session: owned skins for any of the player's accounts (`POST lol/nuzlol/me/skins`),
+the game in progress (`POST lol/nuzlol/me/live`), the exact LP around a ranked game
+(`POST lol/Match/{id}/client-rank`) and custom games (`POST lol/Match/custom/client`). What the client
+says is the player's word, so the API checks it: the account must be one of the player's (matched by
+Riot ID, since the client's PUUID is not the one Riot's web API gives), a reading must agree with
+match-v5's result and stay within what one game can move, and a custom game must be one the player
+played, in a custom lobby, without ever overwriting a matchmade game or a stored timeline.
+
+## 📜 Versions
+
+| Version | What changed |
+| --- | --- |
+| **8.0.0** (2026-12-09) | The League client through the JungleDiff desktop app: exact LP per game (`LoLGameClientRankReport`, migration `Added_LoLGameClientRankReport`), custom games sent by players, skins per account, `BACKGROUND_JOBS_DISABLED` |
+| 7.13.0 (2026-12-07) | NuzLoL; NuGet packages updated |
+| 7.x | Valorant (HenrikDev), rAImmus the AI coach, LP per game, the LoL home and records, admin routes |
+
+## 🤝 Can I use it?
+
+The repository is public: you can clone or fork it for your own site. Just credit me somewhere, as a
+thanks for the work :)
+
+Questions? Reach me through my [portfolio](https://www.valentinvirot.fr). Have fun!

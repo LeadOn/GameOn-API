@@ -42,21 +42,41 @@ namespace GameOn.Application
             // Spectator-v5 answers are shared by every request, which is the whole point: one Riot call per
             // account per minute at most, however many people have the home page open.
             services.AddSingleton<ILoLLiveGameCache, LoLLiveGameCache>();
-            services.AddHostedService<RefreshLeagueSummonerRanksJob>();
-            services.AddHostedService<RefreshLeagueQueuesJob>();
-            services.AddHostedService<ProcessLoLCoachQueueJob>();
-            services.AddHostedService<RefreshValorantPlayerRanksJob>();
             services.AddSingleton<IValorantBackgroundQueue, ValorantBackgroundQueue>();
-            services.AddHostedService<ProcessValorantBackgroundQueueJob>();
-            services.AddHostedService<RefreshValorantPlayerExtrasJob>();
 
             // NuzLoL runs are documents changed under a per-run lock, which only holds within one instance.
             services.AddSingleton<INuzlolRunLock, NuzlolRunLock>();
             services.AddScoped<INuzlolBaseKitProvider, NuzlolBaseKitProvider>();
             services.AddScoped<INuzlolTraitProvider, NuzlolTraitProvider>();
             services.AddScoped<INuzlolRunService, NuzlolRunService>();
-            services.AddHostedService<SyncNuzlolRunsJob>();
+
+            // An instance started next to the deployed one (a developer's API on the production database)
+            // must not run the jobs a second time: two NuzLoL syncs would race on the same runs, whose lock
+            // only holds within one instance, and every Riot refresh would be paid twice. Its queues still
+            // take requests (coach, Valorant), which then wait for a consumer that is not there.
+            if (!BackgroundJobsDisabled())
+            {
+                services.AddHostedService<RefreshLeagueSummonerRanksJob>();
+                services.AddHostedService<RefreshLeagueQueuesJob>();
+                services.AddHostedService<ProcessLoLCoachQueueJob>();
+                services.AddHostedService<RefreshValorantPlayerRanksJob>();
+                services.AddHostedService<ProcessValorantBackgroundQueueJob>();
+                services.AddHostedService<RefreshValorantPlayerExtrasJob>();
+                services.AddHostedService<SyncNuzlolRunsJob>();
+            }
+
             return services;
+        }
+
+        /// <summary>
+        /// True when <c>BACKGROUND_JOBS_DISABLED</c> is <c>true</c> or <c>1</c>: the instance serves requests
+        /// only.
+        /// </summary>
+        /// <returns>Whether the background jobs stay off.</returns>
+        private static bool BackgroundJobsDisabled()
+        {
+            var value = Environment.GetEnvironmentVariable("BACKGROUND_JOBS_DISABLED")?.Trim();
+            return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) || value == "1";
         }
     }
 }
