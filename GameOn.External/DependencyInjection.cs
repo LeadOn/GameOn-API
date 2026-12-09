@@ -91,14 +91,25 @@ namespace GameOn.External
                     break;
             }
 
-            // Adding connection to MinIO
+            // Adding connection to the S3-compatible storage (Garage, formerly MinIO), through the MinIO client.
+            // Garage rejects any region other than its own s3_region ("garage" by default), so S3_REGION must
+            // match it; left empty, the client keeps its former behaviour (region resolved by the server).
+            var s3Region = Environment.GetEnvironmentVariable("S3_REGION");
             services.AddMinio(client =>
+            {
                 client.WithEndpoint(Environment.GetEnvironmentVariable("S3_ENDPOINT") ?? throw new NotImplementedException())
                     .WithCredentials(
                         Environment.GetEnvironmentVariable("S3_ACCESS_KEY") ?? throw new NotImplementedException(),
                         Environment.GetEnvironmentVariable("S3_SECRET_KEY") ?? throw new NotImplementedException())
-                    .WithSSL(false)
-                    .Build());
+                    .WithSSL(false);
+
+                if (!string.IsNullOrWhiteSpace(s3Region))
+                {
+                    client.WithRegion(s3Region);
+                }
+
+                client.Build();
+            });
             services.AddScoped<INetworkStorageService, MinIOService>();
 
             return services;

@@ -155,7 +155,8 @@ Everything comes from environment variables (`appsettings` plays no part).
 | `RIOT_GAMES_API_KEY` | Riot Games API key |
 | `RIOT_GAMES_ACCOUNT_API_ROUTE` | Regional Riot host, e.g. `europe.api.riotgames.com` (account-v1, match-v5) |
 | `RIOT_GAMES_SUMMONER_API_ROUTE` | Platform Riot host, e.g. `euw1.api.riotgames.com` (summoner-v4, league-v4, spectator-v5) |
-| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` | S3 storage (MinIO client) |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` | S3 storage (Garage, through the MinIO .NET client) |
+| `S3_REGION` | S3 region; must match Garage's `s3_region` (`garage`). Empty = resolved by the server |
 | `S3_PP_BASE_PATH`, `S3_TP_BASE_PATH` | Paths of profile pictures and tournament logos in the bucket |
 | `DEFAULT_PROFILE_PIC` | Picture served to a player without one |
 
