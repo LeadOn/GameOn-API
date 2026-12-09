@@ -58,6 +58,47 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
+        /// The only champion of the team never starts resting: nothing else could be played, and the rest would
+        /// never end. Once a teammate is there, the next game with it starts the rest.
+        /// </summary>
+        [Fact]
+        public void ALoneChampionDoesNotRest()
+        {
+            var (run, annie, garen) = Run();
+            run.Team.Remove(garen.Uid);
+            run.Pc.Add(garen.Uid);
+            annie.Affinity = run.Rules.ObedienceLimit - 1;
+
+            Play(run, NuzlolTestData.Annie, win: true);
+            Assert.Equal(run.Rules.ObedienceLimit, annie.Affinity);
+            Assert.Equal(0, annie.RestLeft);
+            Assert.True(Play(run, NuzlolTestData.Annie, win: true).Valid);
+
+            run.Pc.Remove(garen.Uid);
+            run.Team.Add(garen.Uid);
+            Assert.True(Play(run, NuzlolTestData.Annie, win: true).Valid);
+            Assert.Equal(2, annie.RestLeft);
+        }
+
+        /// <summary>
+        /// A resting champion left alone in the team is played and the game counts; its rest waits for a teammate.
+        /// </summary>
+        [Fact]
+        public void ARestingChampionLeftAloneCanBePlayed()
+        {
+            var (run, annie, garen) = Run();
+            annie.Affinity = run.Rules.ObedienceLimit;
+            annie.RestLeft = 2;
+            garen.Status = "dead";
+
+            var rec = Play(run, NuzlolTestData.Annie, win: true);
+
+            Assert.True(rec.Valid);
+            Assert.Equal(2, annie.RestLeft);
+            Assert.Equal(1, annie.Stats.Games);
+        }
+
+        /// <summary>
         /// Sad from four games at 0 affinity, gone for sure at ten.
         /// </summary>
         [Fact]
@@ -91,7 +132,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         /// <param name="version">Engine version of the run.</param>
         /// <param name="over">Whether the run ends.</param>
         [Theory]
-        [InlineData(NuzlolEngine.CurrentVersion, true)]
+        [InlineData(NuzlolEngine.RulesV2, true)]
         [InlineData(0, false)]
         public void TheTeamFallingEndsTheRun(int version, bool over)
         {

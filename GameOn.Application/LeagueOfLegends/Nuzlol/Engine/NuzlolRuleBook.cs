@@ -279,6 +279,26 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             => champion is not null && !champion.Shiny && champion.Status == "alive" && champion.RestLeft > 0;
 
         /// <summary>
+        /// Whether a resting champion cannot be played: only while another champion of the team can. When nobody
+        /// else can (a lone champion, or every other one resting too), it plays and the game counts — otherwise no
+        /// game would count any more, and a rest only ends on games that count.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="champion">Champion.</param>
+        /// <returns>True when a game played with it does not count.</returns>
+        public static bool BlockedByRest(NuzlolRunState run, NuzlolChampion? champion)
+            => IsResting(champion) && HasOtherPlayable(run, champion!);
+
+        /// <summary>
+        /// Whether the team has another living champion that is not resting.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="champion">Champion left aside.</param>
+        /// <returns>True when someone else can be played.</returns>
+        public static bool HasOtherPlayable(NuzlolRunState run, NuzlolChampion champion)
+            => NuzlolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && c.Status == "alive" && !IsResting(c));
+
+        /// <summary>
         /// Draws what a game that is not a capture game is worth: rarely double experience, otherwise an
         /// objective paying shop gold.
         /// </summary>

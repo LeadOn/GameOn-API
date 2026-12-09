@@ -96,7 +96,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                 return new NuzlolLiveStatusDto { Reason = "Cette partie n’est pas dans la file de ta run : elle ne comptera pas." };
             }
 
-            if (played is not null && NuzlolRuleBook.IsResting(played))
+            if (played is not null && NuzlolRuleBook.BlockedByRest(run, played))
             {
                 var games = $"{played.RestLeft} game{(played.RestLeft > 1 ? "s" : string.Empty)}";
                 return new NuzlolLiveStatusDto { Reason = $"{NuzlolEngine.Display(played)} se repose (encore {games} sans lui) : la game ne comptera pas." };

@@ -17,11 +17,18 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
     public static class NuzlolEngine
     {
         /// <summary>
-        /// The version of the rules a new run is created under. Version 2 (2026-12-09): rests instead of whims, the
-        /// whole rune page and the summoner spells imposed, items checked during the game, the defeat when the team
-        /// falls (the PC does not count) and the end at Challenger. An older run keeps going without those.
+        /// The version of the rules a new run is created under. Only used to stamp a new run and to flag an older
+        /// one as outdated: a rule is checked against the constant of the version that brought it
+        /// (<see cref="RulesV2"/>), so that a later version does not take it away from the runs created under it.
         /// </summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = RulesV2;
+
+        /// <summary>
+        /// Version 2 of the rules (2026-12-09): rests instead of whims, the whole rune page and the summoner spells
+        /// imposed, items checked during the game, the defeat when the team falls (the PC does not count) and the end
+        /// at Challenger. A run created before keeps going without those.
+        /// </summary>
+        public const int RulesV2 = 2;
 
         /// <summary>
         /// The game time, in seconds, to change an item held outside the build before the game earns nothing.
@@ -166,7 +173,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <returns>The warning to show, null when the build is respected or not checked.</returns>
         public static NuzlolLiveItemWarning? CheckLiveItems(NuzlolRunState run, NuzlolChampion played, string gameId, int gameTime, List<int> items, DataDragonCatalog catalog)
         {
-            if (run.Version < CurrentVersion || !run.Rules.CheckBuild || played.Shiny || !played.Kit.Recorded || played.Kit.Items.Count < 6 || catalog.Items.Count == 0)
+            if (run.Version < RulesV2 || !run.Rules.CheckBuild || played.Shiny || !played.Kit.Recorded || played.Kit.Items.Count < 6 || catalog.Items.Count == 0)
             {
                 return null;
             }
@@ -308,7 +315,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             if (run.Games.Count == 0)
             {
                 run.StartAbs = a;
-                if (run.Version >= CurrentVersion && tier == "CHALLENGER" && !run.SimulatedLp)
+                if (run.Version >= RulesV2 && tier == "CHALLENGER" && !run.SimulatedLp)
                 {
                     run.SimulatedLp = true;
                     run.Mmr = a;
@@ -485,9 +492,10 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     rec.Valid = false;
                     rec.InvalidReason = inPc is not null ? $"{Display(inPc)} est au PC, pas dans l’équipe" : $"{rec.ChampionName} n’est pas dans l’équipe";
                 }
-                else if (NuzlolRuleBook.IsResting(played))
+                else if (NuzlolRuleBook.BlockedByRest(run, played))
                 {
-                    // At its affinity limit it rests: it cannot be played until the games without it are done.
+                    // At its affinity limit it rests: it cannot be played until the games without it are done, as
+                    // long as someone else of the team can be.
                     rec.Valid = false;
                     rec.InvalidReason = $"{Display(played)} se repose (encore {played.RestLeft} game{(played.RestLeft > 1 ? "s" : string.Empty)} sans lui)";
                     played = null;
@@ -1506,7 +1514,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     return new NuzlolOutcome();
                 }
 
-                if (run.Version >= CurrentVersion && TeamChamps(run).Count(x => x.Status == "alive") <= 1)
+                if (run.Version >= RulesV2 && TeamChamps(run).Count(x => x.Status == "alive") <= 1)
                 {
                     Fail("Garde au moins un champion dans l’équipe : si elle tombe en entier, la run est perdue.");
                 }
@@ -2103,7 +2111,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         // Version 2: reaching Challenger wins the run. A run started there counts simulated points and goes on.
         private static void CheckChallenger(NuzlolRunState run, string? tierBefore, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
         {
-            if (run.Version < CurrentVersion || run.SimulatedLp || run.Status is not "active" and not "paused")
+            if (run.Version < RulesV2 || run.SimulatedLp || run.Status is not "active" and not "paused")
             {
                 return;
             }
@@ -2129,7 +2137,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return;
             }
 
-            var teamRule = run.Version >= CurrentVersion;
+            var teamRule = run.Version >= RulesV2;
             var standing = teamRule ? TeamChamps(run).Any(c => c.Status == "alive") : run.Champions.Any(c => c.Status == "alive");
             if (standing || run.Wheels.Any(w => w.Status is "ready" or "spun"))
             {
@@ -2250,7 +2258,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     c.Idle = 0;
                     c.Sad = false;
                     c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
-                    if (limit > 0 && !c.Shiny && c.Affinity >= limit && r.RestGames > 0)
+
+                    // Played while resting: nobody else could be (NuzlolRuleBook.BlockedByRest), the rest goes on.
+                    if (c.RestLeft > 0)
+                    {
+                        continue;
+                    }
+
+                    // No rest while nobody else of the team could be played: it would block every game, and a rest
+                    // only ends on games that count. It starts at the next game played with a teammate to fall back on.
+                    if (limit > 0 && !c.Shiny && c.Affinity >= limit && r.RestGames > 0 && NuzlolRuleBook.HasOtherPlayable(run, c))
                     {
                         c.RestLeft = r.RestGames;
                         var games = $"{r.RestGames} game{(r.RestGames > 1 ? "s" : string.Empty)}";
@@ -2454,7 +2471,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             int? badKeystone = ks is not null && allowedKeystones.Count > 0 && !allowedKeystones.Contains(ks) ? ks : null;
 
             // Version 2: the whole rune page and the summoner spells are imposed too.
-            var whole = run.Version >= CurrentVersion;
+            var whole = run.Version >= RulesV2;
             var badRunes = whole && badKeystone is null && rec.Perks is not null && !PageOk(rec.Perks, c);
             var badSpells = new List<int>();
             if (whole && rec.Spells.Count > 0)
