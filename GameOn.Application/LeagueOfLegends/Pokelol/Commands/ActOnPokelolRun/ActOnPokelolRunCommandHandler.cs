@@ -80,7 +80,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                     return new PokelolOutcome();
                 },
                 "wheel-confirm" => (run, ctx) => PokelolEngine.ConfirmWheel(run, Required(p.WheelId, "Roue"), p.Nickname, ctx.Now),
-                "wheel-release" => (run, ctx) => PokelolEngine.ReleaseWheel(run, Required(p.WheelId, "Roue"), ctx.Now),
                 "rename" => (run, ctx) => PokelolEngine.RenameChampion(run, Required(p.Uid, "Champion"), p.Nickname),
                 "move" => (run, ctx) => PokelolEngine.MoveChampion(run, Required(p.Uid, "Champion"), Required(p.To, "Destination"), ctx.Now),
                 "swap" => (run, ctx) => PokelolEngine.SwapChampions(run, Required(p.Out, "Champion sortant"), Required(p.In, "Champion entrant"), ctx.Now),

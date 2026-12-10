@@ -76,6 +76,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.LeagueClient
         public int Item6 { get; set; }
 
         /// <summary>
+        /// Gets or sets the role-bound item (a bot laner's boots once the role quest is done), when the client sends it.
+        /// </summary>
+        public int RoleBoundItem { get; set; }
+
+        /// <summary>
         /// Gets or sets total damage dealt to champions.
         /// </summary>
         public int TotalDamageDealtToChampions { get; set; }

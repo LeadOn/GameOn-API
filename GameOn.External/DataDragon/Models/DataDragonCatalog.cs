@@ -36,6 +36,33 @@ namespace GameOn.External.DataDragon.Models
         public List<DataDragonRuneTree> Runes { get; set; } = new List<DataDragonRuneTree>();
 
         /// <summary>
+        /// The Data Dragon ID inside the live client's raw champion name (`Character_Aatrox_Name`,
+        /// `game_character_displayname_Aatrox`), or the value itself when it is already an ID.
+        /// </summary>
+        /// <param name="id">Raw name or ID.</param>
+        /// <returns>The bare ID, or null.</returns>
+        public static string? BareChampionId(string? id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return null;
+            }
+
+            var bare = id.Trim();
+            const string displayName = "game_character_displayname_";
+            if (bare.StartsWith(displayName, StringComparison.OrdinalIgnoreCase))
+            {
+                bare = bare[displayName.Length..];
+            }
+            else if (bare.StartsWith("Character_", StringComparison.OrdinalIgnoreCase) && bare.EndsWith("_Name", StringComparison.OrdinalIgnoreCase) && bare.Length > "Character__Name".Length)
+            {
+                bare = bare["Character_".Length..^"_Name".Length];
+            }
+
+            return bare;
+        }
+
+        /// <summary>
         /// Finds a champion by its numeric key.
         /// </summary>
         /// <param name="key">Numeric key, as a string.</param>
@@ -47,14 +74,18 @@ namespace GameOn.External.DataDragon.Models
         }
 
         /// <summary>
-        /// Finds a champion by its Data Dragon ID (case-insensitive, as the live client lower-cases some).
+        /// Finds a champion by its Data Dragon ID (case-insensitive, as the live client lower-cases some). The game's
+        /// Live Client Data names a champion as `game_character_displayname_Aatrox` in older patches and as
+        /// `Character_Aatrox_Name` since late 2026; desktop apps up to 1.2.0 send that raw name, so both forms are
+        /// read as the ID they wrap.
         /// </summary>
-        /// <param name="id">Data Dragon ID.</param>
+        /// <param name="id">Data Dragon ID, or the live client's raw champion name.</param>
         /// <returns>The champion, or null.</returns>
         public DataDragonChampion? ChampionById(string? id)
         {
             this.byId ??= this.Champions.GroupBy(x => x.Id.ToLowerInvariant()).ToDictionary(x => x.Key, x => x.First());
-            return id is not null && this.byId.TryGetValue(id.ToLowerInvariant(), out var champion) ? champion : null;
+            var bare = BareChampionId(id);
+            return bare is not null && this.byId.TryGetValue(bare.ToLowerInvariant(), out var champion) ? champion : null;
         }
 
         /// <summary>

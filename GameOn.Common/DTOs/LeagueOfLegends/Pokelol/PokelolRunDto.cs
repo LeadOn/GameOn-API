@@ -73,6 +73,13 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public Dictionary<string, List<PokelolSkinDto>> OwnedSkins { get; set; } = new Dictionary<string, List<PokelolSkinDto>>();
 
         /// <summary>
+        /// Gets or sets what the next games that count are worth, the next one first: computed on each read, never
+        /// stored, empty for a run that is not in progress. A round opened by LP turns the game it falls on into a
+        /// capture game.
+        /// </summary>
+        public List<PokelolGameEvent> Upcoming { get; set; } = new List<PokelolGameEvent>();
+
+        /// <summary>
         /// Gets or sets the other crew runs that played the same games, by match ID; empty when the run played alone.
         /// </summary>
         public Dictionary<string, List<PokelolMateDto>> Mates { get; set; } = new Dictionary<string, List<PokelolMateDto>>();
