@@ -31,9 +31,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public const int RulesV2 = 2;
 
         /// <summary>
-        /// The game time, in seconds, to change an item held outside the build before the game earns nothing.
+        /// How many games ahead the run page announces (<see cref="UpcomingEvents"/>).
         /// </summary>
-        public const int LiveItemDelay = 120;
+        public const int UpcomingCount = 10;
 
         // The PC no longer sends champions away: applied once to the runs created before.
         private const string PcFreeUpgrade = "pc-free";
@@ -161,8 +161,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// The items held during the game, against the build (desktop app, every 15 s or so). Items outside the build
-        /// must be changed within two minutes of game time; kept longer, the game earns nothing. Version 2 runs only.
+        /// The items held during the game, against the build (desktop app, every 15 s or so): a warning only. The game
+        /// is judged on the items it ends with (the build check), so an item outside the build changed before the end
+        /// costs nothing. Version 2 runs only.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="played">Champion played, from the team.</param>
@@ -187,34 +188,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var done = NuzlolArchetypes.FinishedOf(items, catalog);
             var bad = ItemsOutside(done, new[] { played.Kit.Items, played.Kit2?.Items ?? new List<int>() }, played.ExtraItems, catalog);
             check.BadItems = bad;
+            check.BadSince = bad.Count == 0 ? null : check.BadSince ?? gameTime;
             if (bad.Count == 0)
-            {
-                check.BadSince = null;
-            }
-            else
-            {
-                check.BadSince ??= gameTime;
-                if (gameTime - check.BadSince.Value >= LiveItemDelay)
-                {
-                    foreach (var id in bad.Where(id => !check.LateItems.Contains(id)))
-                    {
-                        check.LateItems.Add(id);
-                    }
-                }
-            }
-
-            if (bad.Count == 0 && check.LateItems.Count == 0)
             {
                 return null;
             }
 
-            var shown = bad.Count > 0 ? bad : check.LateItems;
             return new NuzlolLiveItemWarning
             {
-                Items = shown.ToList(),
-                Names = shown.Select(id => catalog.Item(id)?.Name ?? id.ToString()).ToList(),
-                SecondsLeft = check.BadSince is null ? 0 : Math.Max(0, LiveItemDelay - (gameTime - check.BadSince.Value)),
-                Late = check.LateItems.Count > 0,
+                Items = bad.ToList(),
+                Names = bad.Select(id => catalog.Item(id)?.Name ?? id.ToString()).ToList(),
             };
         }
 
@@ -395,7 +378,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             {
                 // A remake is neither a win nor a loss: the game does not exist for the run.
                 run.Ignored.Add(gid);
-                var capture = run.Rounds.Pending > 0;
+                var capture = NextIsCapture(run);
                 var minutes = (int)Math.Round(g.Duration / 60.0);
                 Log(run, capture ? "capture_postponed" : "info", $"Remake ignoré ({minutes} min) : ni victoire ni défaite{(capture ? ". La game de capture est reportée à la prochaine game" : string.Empty)}", now);
                 outcome.Toasts.Add(Toast(capture ? "capture" : "info", "Remake", capture ? "Game ignorée. La game de capture est reportée à la prochaine game" : "Game ignorée : ni victoire ni défaite"));
@@ -464,9 +447,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             run.Processed.Add(gid);
             run.Games.Add(rec);
 
-            // The items checked during this game (desktop app), if any: read once, then forgotten.
-            var liveCheck = run.LiveCheck?.GameId == gid ? run.LiveCheck : null;
-            if (liveCheck is not null)
+            // The items checked during this game (desktop app) only warned: the build check below judges the items
+            // the game ended with. Forgotten once the game is in.
+            if (run.LiveCheck?.GameId == gid)
             {
                 run.LiveCheck = null;
             }
@@ -527,6 +510,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 run.Rounds.Pending--;
                 rec.Capture = true;
             }
+            else if (rec.Placement)
+            {
+                // Every placement game is a capture game, round open or not: no objective, no double XP there.
+                rec.Capture = true;
+            }
 
             // What happens in this game: the capture game, or the event planned after the previous one.
             rec.Event = rec.Capture ? NuzlolRuleBook.CaptureEvent() : CopyEvent(run.NextEvent);
@@ -563,17 +551,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             if (hasItems)
             {
                 CheckKit(run, played, rec, catalog, now, outcome.Toasts);
-            }
-
-            if (liveCheck is not null && liveCheck.LateItems.Count > 0 && run.Rules.CheckBuild && !played.Shiny)
-            {
-                rec.BuildCheck ??= new NuzlolBuildCheck { Ok = true };
-                rec.BuildCheck.Ok = false;
-                rec.BuildCheck.LateItems = liveCheck.LateItems.ToList();
-                var names = string.Join(", ", liveCheck.LateItems.Select(id => catalog.Item(id)?.Name ?? id.ToString()));
-                var lateText = run.Rules.BuildPenalty == "noReward" ? " : pas de niveau ni d’or pour cette game" : string.Empty;
-                Log(run, "warning", $"Objet hors build gardé plus de 2 minutes ({names}){lateText}", now, rec.No, played.Uid);
-                outcome.Toasts.Add(Toast("warn", "Objet gardé trop longtemps", $"{names} : pas changé dans les 2 minutes{lateText}", played.ChampionId));
             }
 
             var penalty = rec.BuildCheck is not null && !rec.BuildCheck.Ok ? run.Rules.BuildPenalty : "none";
@@ -666,7 +643,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             // Affinity (team only: nothing moves on the PC)
             UpdateAffinity(run, played, rec, now, outcome.Toasts);
-            PcNeglect(run, rec, now, outcome.Toasts);
+            PcAffinity(run);
 
             // A defeat is a death. One life, shiny included.
             if (!rec.Win && run.Rules.DefeatKills && played.PreEvolution is not null)
@@ -718,7 +695,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
             }
 
-            // Rounds: on each win during the placements, then every 100 LP won (losses take nothing back)
+            // Rounds: on each win during the placements (each placement game is a capture game anyway, so only the
+            // round of the last one is left for the game after), then every RoundEveryLP won (losses take nothing back)
             if (rec.Placement)
             {
                 if (rec.Win)
@@ -813,7 +791,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <summary>
         /// Brings a run read from the database up to the current engine without breaking it. Whims gave way to rests:
         /// a capricious champion calms down, one point under the limit. The PC no longer sends anyone away (once per
-        /// run, so that rules edited later stay as edited). Idempotent.
+        /// run, so that rules edited later stay as edited). A run still in its placements plays a capture game next,
+        /// whatever was planned before. A build holding two items that cannot be held together (one Hydra, one
+        /// Spellblade…) keeps the first one: the free slot fills with the next game's item. Idempotent.
         /// </summary>
         /// <param name="run">Run.</param>
         public static void UpgradeRun(NuzlolRunState run)
@@ -836,6 +816,36 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             {
                 run.Rules.PcLeaveAfter = 0;
                 run.Upgrades.Add(PcFreeUpgrade);
+            }
+
+            if (run.Status is "active" or "paused" && NextIsCapture(run) && run.NextEvent?.Kind != "capture")
+            {
+                run.NextEvent = NuzlolRuleBook.CaptureEvent();
+            }
+
+            static void Exclusive(NuzlolKit? kit)
+            {
+                if (kit is not null && kit.Items.Count > 1)
+                {
+                    kit.Items = NuzlolBuildPool.WithoutExclusiveDuplicates(kit.Items);
+                }
+            }
+
+            foreach (var c in run.Champions)
+            {
+                Exclusive(c.Kit);
+                Exclusive(c.Kit2);
+                Exclusive(c.PreEvolution?.Kit);
+            }
+
+            foreach (var o in run.StarterOptions)
+            {
+                Exclusive(o.Kit);
+            }
+
+            foreach (var w in run.Wheels.Where(w => w.Result is not null))
+            {
+                Exclusive(w.Result!.Kit);
             }
         }
 
@@ -865,6 +875,129 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             {
                 w.Result!.Build = NuzlolArchetypes.CurrentName(w.Result.Build);
             }
+        }
+
+        /// <summary>
+        /// Items no Rift shop sells, chosen before Data Dragon's copies from other modes were left out of the meta
+        /// (2026-12-10): a copy of a Rift item (323190, the Locket of the Iron Solari at 2600 gold) becomes the Rift's
+        /// (3190), another mode's own item leaves the kit, and an extra item slot holding one is free again.
+        /// Idempotent.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="catalog">Data Dragon catalog; empty, nothing is done.</param>
+        /// <returns>Whether anything changed.</returns>
+        public static bool RepairRiftItems(NuzlolRunState run, DataDragonCatalog catalog)
+        {
+            if (catalog.Items.Count == 0)
+            {
+                return false;
+            }
+
+            var changed = false;
+
+            // Another mode's copy of a Rift item (same name, six-digit id) becomes the Rift's; anything else no Rift
+            // shop sells becomes 0.
+            int Rift(int id)
+            {
+                if (id < 10000)
+                {
+                    return id;
+                }
+
+                changed = true;
+                var copy = catalog.Item(id);
+                var rift = catalog.Item(id % 10000);
+                return copy is not null && rift is { OnSummonersRift: true } && rift.Name == copy.Name ? rift.Id : 0;
+            }
+
+            void Kit(NuzlolKit? kit)
+            {
+                if (kit is not null && kit.Items.Any(id => id >= 10000))
+                {
+                    kit.Items = kit.Items.Select(Rift).Where(id => id > 0).Distinct().ToList();
+                }
+            }
+
+            foreach (var c in run.Champions)
+            {
+                Kit(c.Kit);
+                Kit(c.Kit2);
+                Kit(c.PreEvolution?.Kit);
+                foreach (var extra in new[] { c.ExtraItems, c.PreEvolution?.ExtraItems })
+                {
+                    for (var i = 0; extra is not null && i < extra.Count; i++)
+                    {
+                        if (extra[i] >= 10000)
+                        {
+                            // A slot whose item turns out to be one already allowed is free again.
+                            var id = Rift(extra[i]);
+                            extra[i] = id > 0 && !extra.Contains(id) && !c.Kit.Items.Contains(id) ? id : 0;
+                        }
+                    }
+                }
+            }
+
+            foreach (var o in run.StarterOptions)
+            {
+                Kit(o.Kit);
+            }
+
+            foreach (var w in run.Wheels.Where(w => w.Result is not null))
+            {
+                Kit(w.Result!.Kit);
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// A damage support archetype (Support AP, Support AD) imposed with a build that holds no support quest item
+        /// (a kill drop whose victim had not finished it): the build imposes the damage it deals instead. A build
+        /// without items yet keeps its archetype, its first game fills it. Idempotent.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>Whether anything changed.</returns>
+        public static bool RepairSupportArchetypes(NuzlolRunState run, DataDragonCatalog catalog)
+        {
+            if (catalog.Items.Count == 0)
+            {
+                return false;
+            }
+
+            var changed = false;
+            string? Fix(string? build, NuzlolKit? kit)
+            {
+                if (kit is null || kit.Items.Count == 0)
+                {
+                    return build;
+                }
+
+                var fixedBuild = NuzlolArchetypes.ForKit(build, kit.Items, catalog);
+                changed |= fixedBuild != build;
+                return fixedBuild;
+            }
+
+            foreach (var c in run.Champions)
+            {
+                c.Build = Fix(c.Build, c.Kit);
+                if (c.PreEvolution is not null)
+                {
+                    c.PreEvolution.Build = Fix(c.PreEvolution.Build, c.PreEvolution.Kit);
+                }
+            }
+
+            foreach (var o in run.StarterOptions)
+            {
+                o.Build = Fix(o.Build, o.Kit);
+            }
+
+            foreach (var w in run.Wheels.Where(w => w.Result is not null))
+            {
+                w.Result!.Build = Fix(w.Result.Build, w.Result.Kit);
+            }
+
+            return changed;
         }
 
         /// <summary>
@@ -903,7 +1036,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
 
             champion.Kit = Recorded(kit);
-            champion.Build = archetype ?? NuzlolArchetypes.ClassifyItems(champion.Kit.Items, catalog) ?? champion.Build;
+            champion.Build = NuzlolArchetypes.ForKit(archetype ?? NuzlolArchetypes.ClassifyItems(champion.Kit.Items, catalog) ?? champion.Build, champion.Kit.Items, catalog);
             Log(run, "build", $"{Short(champion)} : build de base fixé ({champion.Build}), joue-le au poste que tu veux", now, champ: champion.Uid);
             return true;
         }
@@ -916,6 +1049,52 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <param name="games">Games the champion played.</param>
         /// <returns>Whether OP.GG may replace it.</returns>
         public static bool ProvisionalKit(NuzlolKit? kit, int games) => kit is null || !kit.Recorded || kit.Items.Count == 0 || (kit.From is "snapshot" or "archetype" && games == 0);
+
+        /// <summary>
+        /// Whether the next game that counts is a capture game: a round is open, or the run is still in its placement
+        /// games, every one of which is a capture game.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>True for a capture game.</returns>
+        public static bool NextIsCapture(NuzlolRunState run) => run.Rounds.Pending > 0 || run.ValidGames < run.Rules.PlacementGames;
+
+        /// <summary>
+        /// What the next games that count are worth, the next one first, as the draw already knows it: the capture
+        /// games of the placements and of the rounds already open, and for the others the event their own seed draws —
+        /// the one the engine plans once the game before is played, since it only depends on the run and on its count
+        /// of valid games. A round opened by LP meanwhile turns the game it falls on into a capture game; the others
+        /// stay as announced. Computed on each read, never stored.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="count">How many games.</param>
+        /// <returns>The events; empty for a run that is not in progress.</returns>
+        public static List<NuzlolGameEvent> UpcomingEvents(NuzlolRunState run, int count)
+        {
+            var events = new List<NuzlolGameEvent>();
+            if (run.Status is not "active" and not "paused")
+            {
+                return events;
+            }
+
+            for (var k = 0; k < count; k++)
+            {
+                // A pending round and a placement game are both used up by the next game that counts.
+                if (k < run.Rounds.Pending || run.ValidGames + k < run.Rules.PlacementGames)
+                {
+                    events.Add(NuzlolRuleBook.CaptureEvent());
+                }
+                else if (k == 0 && run.NextEvent is not null)
+                {
+                    events.Add(CopyEvent(run.NextEvent)!);
+                }
+                else
+                {
+                    events.Add(DrawEventFor(run, run.ValidGames + k));
+                }
+            }
+
+            return events;
+        }
 
         /// <summary>
         /// Guarantee: every champion (and every starter or wheel result offered) has a build fixed BEFORE its first
@@ -943,7 +1122,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     changed = true;
                     var fixedKit = Recorded(found);
                     fixedKit.From = "snapshot";
-                    build = NuzlolArchetypes.ClassifyItems(fixedKit.Items, catalog) ?? build;
+                    build = NuzlolArchetypes.ForKit(NuzlolArchetypes.ClassifyItems(fixedKit.Items, catalog) ?? build, fixedKit.Items, catalog);
                     return fixedKit;
                 }
 
@@ -991,7 +1170,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static (NuzlolKit Kit, string? Build) BaseKitFor(NuzlolKit kit, string? archetype, DataDragonCatalog catalog, string? build)
         {
             var recorded = Recorded(kit);
-            return (recorded, archetype ?? NuzlolArchetypes.ClassifyItems(recorded.Items, catalog) ?? build);
+            return (recorded, NuzlolArchetypes.ForKit(archetype ?? NuzlolArchetypes.ClassifyItems(recorded.Items, catalog) ?? build, recorded.Items, catalog));
         }
 
         /// <summary>
@@ -1036,6 +1215,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             if (catalog.Items.Count > 0 && !NuzlolArchetypes.IsFinishedItem(itemId, catalog))
             {
                 Fail("Choisis un objet fini.");
+            }
+
+            if (catalog.Item(itemId) is { OnSummonersRift: false })
+            {
+                Fail("Cet objet ne se vend pas sur la Faille.");
             }
 
             if (c.ExtraItems.Contains(itemId) || c.Kit.Items.Contains(itemId))
@@ -1423,29 +1607,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             {
                 Toasts = { Toast("capture", $"{(ch.Shiny ? "✦ SHINY ! " : string.Empty)}{Short(ch)} capturé·e !", dest == "team" ? "Rejoint l’équipe" : "Rangé·e au PC", ch.ChampionId) },
             };
-        }
-
-        /// <summary>
-        /// Gives up a capture wheel.
-        /// </summary>
-        /// <param name="run">Run.</param>
-        /// <param name="wheelId">Wheel ID.</param>
-        /// <param name="now">Current time.</param>
-        /// <returns>The outcome.</returns>
-        public static NuzlolOutcome ReleaseWheel(NuzlolRunState run, string wheelId, DateTime now)
-        {
-            var w = GetWheel(run, wheelId);
-            if (w.Status is not "ready" and not "spun")
-            {
-                Fail("Roue déjà terminée.");
-            }
-
-            var cand = w.Winner is not null ? w.Candidates[w.Winner.Value] : null;
-            w.Status = "released";
-            Log(run, "capture_lost", cand is not null ? $"{cand.Name} relâché·e" : "Capture abandonnée", now, w.GameNo);
-            var outcome = new NuzlolOutcome();
-            CheckRunOver(run, now, outcome.Toasts);
-            return outcome;
         }
 
         // ───────────────────────── Team / PC ─────────────────────────
@@ -2326,29 +2487,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
         }
 
-        // On the PC: every counted game without it pushes it away. After N games without being played, it leaves at the next one.
-        private static void PcNeglect(NuzlolRunState run, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        // On the PC a champion never leaves (since 2026-12-10, whatever PcLeaveAfter says): every counted game takes one
+        // affinity point, down to 0 and no lower — no neglect counter, no sadness there. A resting one's affinity waits.
+        private static void PcAffinity(NuzlolRunState run)
         {
-            var limit = run.Rules.PcLeaveAfter;
-            if (limit <= 0)
+            foreach (var c in PcChamps(run).Where(c => c.Status == "alive" && c.RestLeft == 0 && c.Affinity > 0))
             {
-                return;
-            }
-
-            foreach (var c in PcChamps(run).Where(c => c.Status == "alive" && !c.Shiny).ToList())
-            {
-                c.PcIdle++;
-                if (c.PcIdle > limit)
-                {
-                    Bury(run, c, "pc", rec.No, null, null, now);
-                    Log(run, "gone", $"{Short(c)} quitte le PC pour de bon : {limit} games sans être joué·e", now, rec.No, c.Uid);
-                    toasts.Add(Toast("death", $"{Short(c)} est parti·e", $"{limit} games au PC sans être joué·e", c.ChampionId));
-                }
-                else if (c.PcIdle >= limit - 2)
-                {
-                    var left = limit - c.PcIdle + 1;
-                    toasts.Add(Toast("warn", $"{Short(c)} s’ennuie au PC", $"Il part dans {left} game{(left > 1 ? "s" : string.Empty)} s’il n’est pas joué.", c.ChampionId));
-                }
+                c.Affinity--;
             }
         }
 
@@ -2400,7 +2545,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     c.Kit = kit;
 
                     // The archetype drawn with the champion never changes; a game only names it when none was drawn.
-                    c.Build ??= label;
+                    c.Build ??= NuzlolArchetypes.ForKit(label, kit.Items, catalog);
                 }
 
                 c.PendingRecord = null;
@@ -2563,6 +2708,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 var skin = CapturedSkin(run, rec, e.Key, meta, ctx.OwnedSkins);
                 var shiny = ShinyRoll(run.Rules, NuzlolRandom.Hash01($"shiny:{rec.GameId}:{e.Key}"));
                 var items = ctx.Catalog.Items.Count > 0 ? NuzlolArchetypes.FinishedOf(e.Items, ctx.Catalog) : e.Items.Where(x => x > 0).ToList();
+                var kit = items.Take(6).ToList();
+
+                // The archetype of the build it comes with: a support quest item the victim had not finished is not in
+                // it, so neither is a damage support archetype.
+                var build = NuzlolArchetypes.ForKit(NuzlolArchetypes.ClassifyItems(kit, ctx.Catalog) ?? e.Build, kit, ctx.Catalog);
                 var ch = MakeChampion(
                     run,
                     new NuzlolStarterOption
@@ -2575,8 +2725,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                         SkinName = skin.Name,
                         SkinPending = skin.Pending,
                         Shiny = shiny,
-                        Build = e.Build,
-                        Kit = new NuzlolKit { Items = items.Take(6).ToList(), Keystone = e.Perks?.Keystone, Page = e.Perks, From = "kill", Victim = e.Name },
+                        Build = build,
+                        Kit = new NuzlolKit { Items = kit, Keystone = e.Perks?.Keystone, Page = e.Perks, From = "kill", Victim = e.Name },
                     },
                     "kill",
                     null,
@@ -2616,9 +2766,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return;
             }
 
+            run.NextEvent = NextIsCapture(run) ? NuzlolRuleBook.CaptureEvent() : DrawEventFor(run, run.ValidGames);
+        }
+
+        // The event of the game played once the run counts `validGames` valid games, when it is not a capture game.
+        private static NuzlolGameEvent DrawEventFor(NuzlolRunState run, int validGames)
+        {
             var i = 0;
-            double Rng() => NuzlolRandom.Hash01($"event:{run.Id}:{run.ValidGames}:{i++}");
-            run.NextEvent = run.Rounds.Pending > 0 ? NuzlolRuleBook.CaptureEvent() : NuzlolRuleBook.DrawEvent(run.Rules, Rng);
+            double Rng() => NuzlolRandom.Hash01($"event:{run.Id}:{validGames}:{i++}");
+            return NuzlolRuleBook.DrawEvent(run.Rules, Rng);
         }
 
         private static NuzlolGameEvent? CopyEvent(NuzlolGameEvent? ev) => ev is null

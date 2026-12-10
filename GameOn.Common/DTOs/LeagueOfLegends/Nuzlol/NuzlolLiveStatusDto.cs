@@ -46,5 +46,15 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the items to change, when the player holds items outside the build (desktop app only).
         /// </summary>
         public NuzlolLiveItemWarning? ItemWarning { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the champion played must follow, when the game counts (the desktop app's overlay).
+        /// </summary>
+        public NuzlolLiveBuild? Build { get; set; }
+
+        /// <summary>
+        /// Gets or sets the Data Dragon version of the ids above, for their icons.
+        /// </summary>
+        public string? Version { get; set; }
     }
 }

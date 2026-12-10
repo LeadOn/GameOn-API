@@ -235,6 +235,13 @@ namespace GameOn.External.RiotGames.Models.DTOs
         public int Item6 { get; set; }
 
         /// <summary>
+        /// Gets or sets the role-bound item: since the 2026 role quests, the item a completed quest moves out of the
+        /// six slots (a bot laner's boots). 0 when there is none, and on games stored before it was kept.
+        /// </summary>
+        [JsonProperty("roleBoundItem")]
+        public int RoleBoundItem { get; set; }
+
+        /// <summary>
         /// Gets or sets the first summoner spell (0 on games stored before spells were kept).
         /// </summary>
         [JsonProperty("summoner1Id")]
