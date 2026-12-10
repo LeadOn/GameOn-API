@@ -136,6 +136,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 Summary = Summary(run, now),
                 ChampionStatus = status,
                 OwnedSkins = ctx is null ? new Dictionary<string, List<NuzlolSkinDto>>() : OwnedSkins(run, ctx),
+                Upcoming = NuzlolEngine.UpcomingEvents(run, NuzlolEngine.UpcomingCount),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,
             };

@@ -122,7 +122,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         }
 
         private static List<int> ItemsOf(LoLGameParticipant p)
-            => new[] { p.Item0, p.Item1, p.Item2, p.Item3, p.Item4, p.Item5, p.Item6 }.Where(x => x > 0).ToList();
+            => new[] { p.Item0, p.Item1, p.Item2, p.Item3, p.Item4, p.Item5, p.Item6, p.RoleBoundItem }.Where(x => x > 0).ToList();
 
         private static List<int> SpellsOf(LoLGameParticipant p)
             => new[] { p.Summoner1Id, p.Summoner2Id }.Where(x => x > 0).ToList();

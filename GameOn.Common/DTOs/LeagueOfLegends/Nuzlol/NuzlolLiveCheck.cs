@@ -29,7 +29,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public List<int> BadItems { get; set; } = new List<int>();
 
         /// <summary>
-        /// Gets or sets the items kept past the delay: the game then earns nothing. Final for the game.
+        /// Gets or sets the items kept past the delay. No longer filled since 2026-12-10 (the live check only warns):
+        /// kept so that the runs stored before still read.
         /// </summary>
         public List<int> LateItems { get; set; } = new List<int>();
     }

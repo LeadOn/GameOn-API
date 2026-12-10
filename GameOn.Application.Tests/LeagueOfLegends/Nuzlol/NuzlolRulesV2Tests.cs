@@ -6,6 +6,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
 {
     using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
     using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using GameOn.External.DataDragon.Models;
     using Xunit;
 
     /// <summary>
@@ -241,28 +242,233 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
-        /// An item outside the build must be changed within two minutes of game time; kept longer, the game earns
-        /// nothing.
+        /// An item outside the build held during the game is only a warning, however long: the game is judged on the
+        /// items it ends with.
         /// </summary>
         [Fact]
-        public void AnItemKeptTooLongEarnsNothing()
+        public void AnItemHeldDuringTheGameOnlyWarns()
         {
             var (run, annie, _) = Run();
             var held = new List<int> { 3118, 4646, 3068 };
 
             var first = NuzlolEngine.CheckLiveItems(run, annie, "EUW1_1", 600, held, NuzlolTestData.Catalog)!;
             Assert.Equal(new List<int> { 3068 }, first.Items);
-            Assert.Equal(NuzlolEngine.LiveItemDelay, first.SecondsLeft);
-            Assert.False(first.Late);
-
-            var late = NuzlolEngine.CheckLiveItems(run, annie, "EUW1_1", 600 + NuzlolEngine.LiveItemDelay, held, NuzlolTestData.Catalog)!;
-            Assert.True(late.Late);
+            var later = NuzlolEngine.CheckLiveItems(run, annie, "EUW1_1", 1500, held, NuzlolTestData.Catalog)!;
+            Assert.False(later.Late);
+            Assert.Equal(0, later.SecondsLeft);
 
             var level = annie.Level;
             var rec = Play(run, NuzlolTestData.Annie, win: true);
-            Assert.Equal(new List<int> { 3068 }, rec.BuildCheck!.LateItems);
-            Assert.Equal(level, annie.Level);
+            Assert.True(rec.BuildCheck!.Ok);
+            Assert.Empty(rec.BuildCheck.LateItems);
+            Assert.True(annie.Level > level);
             Assert.Null(run.LiveCheck);
+        }
+
+        /// <summary>
+        /// Every placement game is a capture game, even without a round open (a capture game lost before): never an
+        /// objective or a double XP game there.
+        /// </summary>
+        [Fact]
+        public void EveryPlacementGameIsACaptureGame()
+        {
+            var (run, _, _) = Run();
+            run.ValidGames = 2;
+            run.Rounds.Pending = 0;
+            run.NextEvent = new NuzlolGameEvent { Kind = "objective", Type = "kills", N = 10, Gold = 100 };
+
+            Assert.True(NuzlolEngine.NextIsCapture(run));
+            var rec = Play(run, NuzlolTestData.Annie, win: true);
+            Assert.True(rec.Capture);
+            Assert.Equal("capture", rec.Event!.Kind);
+
+            run.ValidGames = run.Rules.PlacementGames;
+            run.Rounds.Pending = 0;
+            Assert.False(NuzlolEngine.NextIsCapture(run));
+        }
+
+        /// <summary>
+        /// A run read during its placements with an objective planned next gets its capture game instead.
+        /// </summary>
+        [Fact]
+        public void APlacementRunReadPlansItsCaptureGame()
+        {
+            var (run, _, _) = Run();
+            run.ValidGames = 1;
+            run.NextEvent = new NuzlolGameEvent { Kind = "objective", Type = "kills", N = 10, Gold = 100 };
+
+            NuzlolEngine.UpgradeRun(run);
+
+            Assert.Equal("capture", run.NextEvent!.Kind);
+
+            run.ValidGames = run.Rules.PlacementGames;
+            run.NextEvent = new NuzlolGameEvent { Kind = "doubleXp" };
+            NuzlolEngine.UpgradeRun(run);
+            Assert.Equal("doubleXp", run.NextEvent.Kind);
+        }
+
+        /// <summary>
+        /// A champion on the PC never leaves, even with a PC limit set by an admin: every counted game takes one
+        /// affinity point, down to 0 and no lower, and it is never at risk.
+        /// </summary>
+        [Fact]
+        public void APcChampionNeverLeavesAndCoolsDownToZero()
+        {
+            var (run, _, garen) = Run();
+            run.Team.Remove(garen.Uid);
+            run.Pc.Add(garen.Uid);
+            run.Rules.PcLeaveAfter = 1;
+            garen.Affinity = 2;
+
+            Play(run, NuzlolTestData.Annie, win: true);
+            Assert.Equal(1, garen.Affinity);
+            for (var i = 0; i < 4; i++)
+            {
+                Play(run, NuzlolTestData.Annie, win: true);
+            }
+
+            Assert.Equal("alive", garen.Status);
+            Assert.Contains(garen.Uid, run.Pc);
+            Assert.Equal(0, garen.Affinity);
+            Assert.False(garen.Sad);
+            Assert.Empty(NuzlolRuleBook.LeaveRisks(run, garen));
+        }
+
+        /// <summary>
+        /// The live client's raw champion names, in both the old and the late-2026 form, find the champion; a plain
+        /// ID still does, and nothing else is invented.
+        /// </summary>
+        [Fact]
+        public void TheLiveClientsRawChampionNamesAreRead()
+        {
+            var catalog = new DataDragonCatalog
+            {
+                Champions = new List<DataDragonChampion>
+                {
+                    new DataDragonChampion { Id = "Aatrox", Key = "266", Name = "Aatrox" },
+                    new DataDragonChampion { Id = "MonkeyKing", Key = "62", Name = "Wukong" },
+                },
+            };
+
+            Assert.Equal("266", catalog.ChampionById("Character_Aatrox_Name")?.Key);
+            Assert.Equal("266", catalog.ChampionById("game_character_displayname_Aatrox")?.Key);
+            Assert.Equal("266", catalog.ChampionById("aatrox")?.Key);
+            Assert.Equal("62", catalog.ChampionById("Character_MonkeyKing_Name")?.Key);
+            Assert.Null(catalog.ChampionById("Character__Name"));
+            Assert.Null(catalog.ChampionById(" "));
+            Assert.Null(catalog.ChampionById(null));
+        }
+
+        /// <summary>
+        /// An extra item picked among another mode's copies (a Locket at 2600 gold) becomes the Rift's; another mode's
+        /// own item frees its slot. Nothing moves the second time.
+        /// </summary>
+        [Fact]
+        public void ItemsFromAnotherModeAreRepaired()
+        {
+            var catalog = new DataDragonCatalog
+            {
+                Version = "test",
+                Items = new Dictionary<int, DataDragonItem>
+                {
+                    [3190] = new DataDragonItem { Id = 3190, Name = "Locket of the Iron Solari", Gold = 2200 },
+                    [323190] = new DataDragonItem { Id = 323190, Name = "Locket of the Iron Solari", Gold = 2600, OnSummonersRift = false },
+                    [3172] = new DataDragonItem { Id = 3172, Name = "Gunmetal Greaves", Gold = 1100 },
+                    [663172] = new DataDragonItem { Id = 663172, Name = "Zephyr", Gold = 2500, OnSummonersRift = false },
+                },
+            };
+            var (run, annie, _) = Run();
+            annie.ExtraItems = new List<int> { 323190, 663172 };
+
+            Assert.True(NuzlolEngine.RepairRiftItems(run, catalog));
+            Assert.Equal(new List<int> { 3190, 0 }, annie.ExtraItems);
+            Assert.False(NuzlolEngine.RepairRiftItems(run, catalog));
+        }
+
+        /// <summary>
+        /// The games ahead are announced as the draw will make them: capture games for the placements and the open
+        /// rounds, the planned event next, then the event each game's own seed draws.
+        /// </summary>
+        [Fact]
+        public void TheNextGamesAreAnnounced()
+        {
+            var (run, _, _) = Run();
+            run.Id = 42;
+            run.ValidGames = run.Rules.PlacementGames - 2;
+            run.Rounds.Pending = 0;
+
+            var placements = NuzlolEngine.UpcomingEvents(run, NuzlolEngine.UpcomingCount);
+            Assert.Equal(NuzlolEngine.UpcomingCount, placements.Count);
+            Assert.All(placements.Take(2), e => Assert.Equal("capture", e.Kind));
+            Assert.All(placements.Skip(2), e => Assert.NotEqual("capture", e.Kind));
+
+            run.ValidGames = 20;
+            run.Rounds.Pending = 1;
+            run.NextEvent = NuzlolRuleBook.CaptureEvent();
+            var ahead = NuzlolEngine.UpcomingEvents(run, 6);
+            Assert.Equal("capture", ahead[0].Kind);
+
+            // Game k is what the run will plan once it counts k more valid games.
+            for (var k = 1; k < ahead.Count; k++)
+            {
+                run.ValidGames = 20 + k;
+                run.Rounds.Pending = 0;
+                run.NextEvent = null;
+                var next = NuzlolEngine.UpcomingEvents(run, 1)[0];
+                Assert.Equal((ahead[k].Kind, ahead[k].Type, ahead[k].N, ahead[k].Gold), (next.Kind, next.Type, next.N, next.Gold));
+            }
+
+            // The next game is the event already planned.
+            run.NextEvent = new NuzlolGameEvent { Kind = "doubleXp" };
+            Assert.Equal("doubleXp", NuzlolEngine.UpcomingEvents(run, 1)[0].Kind);
+
+            run.Status = "over";
+            Assert.Empty(NuzlolEngine.UpcomingEvents(run, NuzlolEngine.UpcomingCount));
+        }
+
+        /// <summary>
+        /// A build read with two items the shop sells one of (two Hydras) keeps the first one; the slot fills with the
+        /// next game's item.
+        /// </summary>
+        [Fact]
+        public void AnImpossibleBuildKeepsOneItemOfAGroup()
+        {
+            var (run, annie, _) = Run();
+            annie.Kit.Items = new List<int> { 6631, 3074, 3031, 3036, 3094, 3009 };
+
+            NuzlolEngine.UpgradeRun(run);
+
+            Assert.Equal(new List<int> { 6631, 3031, 3036, 3094, 3009 }, annie.Kit.Items);
+
+            // Last Whisper holds Lord Dominik's, Mortal Reminder, Black Cleaver and Terminus, which is also a Void item.
+            annie.Kit.Items = new List<int> { 3071, 3036, 3033, 3302, 3135, 3009 };
+
+            NuzlolEngine.UpgradeRun(run);
+
+            Assert.Equal(new List<int> { 3071, 3135, 3009 }, annie.Kit.Items);
+        }
+
+        /// <summary>
+        /// A damage support archetype on a build without the support quest item (a kill drop whose victim had not
+        /// finished it) becomes the damage the build deals; a build without items keeps it.
+        /// </summary>
+        [Fact]
+        public void ADamageSupportNeedsTheSupportItem()
+        {
+            var (run, annie, garen) = Run();
+            annie.Build = "Support AP";
+            garen.Build = "Support AD";
+            garen.Kit = new NuzlolKit { From = "archetype", Recorded = true };
+
+            Assert.True(NuzlolEngine.RepairSupportArchetypes(run, NuzlolTestData.Catalog));
+            Assert.Equal("AP", annie.Build);
+            Assert.Equal("Support AD", garen.Build);
+            Assert.False(NuzlolEngine.RepairSupportArchetypes(run, NuzlolTestData.Catalog));
+
+            annie.Build = "Support AP";
+            annie.Kit.Items = new List<int> { 3871, 3118, 4646, 4645, 3020, 3116 };
+            Assert.False(NuzlolEngine.RepairSupportArchetypes(run, NuzlolTestData.Catalog));
+            Assert.Equal("Support AP", annie.Build);
         }
 
         /// <summary>

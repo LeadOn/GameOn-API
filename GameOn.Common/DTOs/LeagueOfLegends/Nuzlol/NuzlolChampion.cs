@@ -124,7 +124,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int Idle { get; set; }
 
         /// <summary>
-        /// Gets or sets how many counted games it spent on the PC since it was last played.
+        /// Gets or sets how many counted games it spent on the PC since it was last played. No longer counted since
+        /// 2026-12-10 (a champion never leaves the PC); old runs keep their last value.
         /// </summary>
         public int PcIdle { get; set; }
 

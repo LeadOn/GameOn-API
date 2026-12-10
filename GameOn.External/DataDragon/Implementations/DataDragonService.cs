@@ -147,6 +147,10 @@ namespace GameOn.External.DataDragon.Implementations
                     }
                 }
 
+                // Data Dragon also lists other modes' copies of Rift items under six-digit ids (323190, a Locket of the
+                // Iron Solari at 2600 gold besides the real 3190 at 2200; 66xxxx, another mode's own items), and they
+                // still claim map 11: the Rift's shop only sells four-digit ids.
+                var onRift = id < 10000 && ((bool?)it["maps"]?["11"] ?? true);
                 result[id] = new DataDragonItem
                 {
                     Id = id,
@@ -157,7 +161,7 @@ namespace GameOn.External.DataDragon.Implementations
                     Into = (it["into"] as JArray)?.Count ?? 0,
                     From = (it["from"] as JArray)?.Select(x => int.TryParse((string?)x, out var f) ? f : 0).Where(f => f > 0).ToList() ?? new List<int>(),
                     Depth = (int?)it["depth"] ?? 1,
-                    OnSummonersRift = (bool?)it["maps"]?["11"] ?? true,
+                    OnSummonersRift = onRift,
                     Purchasable = (bool?)it["gold"]?["purchasable"] ?? true,
                     Consumed = (bool?)it["consumed"] ?? false,
                 };

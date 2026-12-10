@@ -20,8 +20,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
         // Far above the five enemies of a game: only there to refuse a body that is not a game.
         private const int MaxEnemies = 10;
 
-        // Six item slots and the trinket.
-        private const int MaxItems = 7;
+        // Six item slots, the trinket and the role-bound item (a bot laner's boots once the role quest is done).
+        private const int MaxItems = 8;
 
         private readonly IApplicationDbContext context;
         private readonly IDataDragonService dataDragon;
@@ -118,12 +118,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
             var status = new NuzlolLiveStatusDto
             {
                 Counts = true,
-                Capture = run.Rounds.Pending > 0,
+                Capture = NuzlolEngine.NextIsCapture(run),
                 DropOnDefeat = run.Rules.DropOnDefeat,
-                Event = run.Rounds.Pending > 0 ? NuzlolRuleBook.CaptureEvent() : run.NextEvent,
+                Event = NuzlolEngine.NextIsCapture(run) ? NuzlolRuleBook.CaptureEvent() : run.NextEvent,
+                Build = LiveBuild(played),
+                Version = catalog.Version,
             };
 
-            // The items held, against the build: two minutes of game time to change one outside it (desktop app).
+            // The items held, against the build (desktop app): a warning, the game being judged on the items it ends with.
             if (live.Items is not null && !string.IsNullOrWhiteSpace(live.GameId))
             {
                 status.ItemWarning = await this.runs.CheckLiveItems(entity.Id, played.Key, live.GameId, live.GameTime, live.Items.Take(MaxItems).ToList(), catalog, cancellationToken);
@@ -157,5 +159,21 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
 
             return status;
         }
+
+        // The run read here is never saved: its kits can be handed over as they are.
+        private static NuzlolLiveBuild LiveBuild(NuzlolChampion played) => new NuzlolLiveBuild
+        {
+            Uid = played.Uid,
+            ChampionId = played.ChampionId,
+            Name = NuzlolEngine.Display(played),
+            Level = played.Level,
+            Shiny = played.Shiny,
+            Archetype = played.Build,
+            Kit = played.Kit,
+            Kit2 = played.Kit2,
+            ExtraItems = played.ExtraItems.ToList(),
+            ExtraKeystone = played.ExtraKeystone,
+            ExtraSpells = played.ExtraSpells.ToList(),
+        };
     }
 }

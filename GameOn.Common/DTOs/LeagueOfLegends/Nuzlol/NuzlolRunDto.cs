@@ -73,6 +73,13 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public Dictionary<string, List<NuzlolSkinDto>> OwnedSkins { get; set; } = new Dictionary<string, List<NuzlolSkinDto>>();
 
         /// <summary>
+        /// Gets or sets what the next games that count are worth, the next one first: computed on each read, never
+        /// stored, empty for a run that is not in progress. A round opened by LP turns the game it falls on into a
+        /// capture game.
+        /// </summary>
+        public List<NuzlolGameEvent> Upcoming { get; set; } = new List<NuzlolGameEvent>();
+
+        /// <summary>
         /// Gets or sets the other crew runs that played the same games, by match ID; empty when the run played alone.
         /// </summary>
         public Dictionary<string, List<NuzlolMateDto>> Mates { get; set; } = new Dictionary<string, List<NuzlolMateDto>>();
