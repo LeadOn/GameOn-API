@@ -74,7 +74,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SetNuzlolOwnedSkins
                 : player;
             if (account is null)
             {
-                throw new NuzlolEngineException("Le client LoL est connecté sur un compte qui n'est ni le tien ni un de tes smurfs : ses skins ne sont pas enregistrés.", 409);
+                throw new NuzlolEngineException("Le client LoL est connecté sur un compte qui n'est ni le tien ni un de tes smurfs : ses skins ne sont pas enregistrés.", 409, NuzlolErrorCodes.WrongAccount);
             }
 
             var skinsJson = NuzlolJson.Write(clean);

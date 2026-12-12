@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.8.1-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.9.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -87,6 +87,13 @@ Data Dragon and CommunityDragon. Served to JungleDiff.
   the queue (Normal 1, Flex 1.5, Solo/Duo 2) × the average elo (Iron 1, 0.5 more per tier).
   `GET lol/nuzlol/games?matchIds=…&playerId=` tells which runs recorded some crew games, with each
   game's record in the run: JungleDiff's NuzLoL badges in a match history and its match page band.
+  The fronts only show the rules: the meta gives the slots each level opens (`levelSlots`) and the
+  summoner spells allowed (`summonerSpells`), a run gives each living champion's slots and egg wait
+  (`championStatus`), `GET lol/nuzlol/runs/{id}/eggs/preview?parents=…` what an egg could hatch.
+  A refusal answers `{ message, code }`: the French message for the player, a stable code for the
+  front (`run_changed`, `queue_taken`, `nothing_to_undo`, `run_not_found`, `not_owner`,
+  `unknown_action`, `riot_id_missing`, `wrong_account`, else `refused`, `unauthenticated`,
+  `forbidden`, `not_found`, `conflict` or `unavailable` by status). A toast carries `shiny`.
 - **Queues** (`lol/Queue`): Riot's queue list, synchronised daily.
 
 ### 🎯 Valorant
@@ -235,6 +242,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.9.0** (2026-12-12) | NuzLoL serves what the fronts used to work out: the meta's `levelSlots` (extra item and spell slots by level) and `summonerSpells` (the spells a run may allow, with their Data Dragon IDs); on each living champion's `championStatus`, `extraItemSlots`, `extraSpellSlots`, `eggWait` and `eggParent`; `GET lol/nuzlol/runs/{id}/eggs/preview?parents=…` (what an egg from these parents could hatch, refused like the buy). Every NuzLoL refusal now answers `{ message, code }` (`NuzlolErrorCodes`: `run_changed` for a run changed since it was read, `queue_taken`, `nothing_to_undo`…), and a toast says `shiny`. All additive. |
 | **8.8.1** (2026-12-12) | NuzLoL: a run is shown as outdated (`outdated`) only when created before the last major rules version (`NuzlolEngine.LatestMajorVersion`, version 2). A minor version, such as version 3 and its retouched values, no longer flags the runs already going. |
 | **8.8.0** (2026-12-12) | The changelog leaves the API: the `Changelog` routes and `latestChangelog` in `GET Common/home` are gone, and migration `Removed_Changelog` drops the table. Each front now ships its players' changelog with its bundle; the API's is this table and the GitHub releases. GameOn! Front must stop calling those routes before this version is deployed. |
 | **8.7.0** (2026-12-12) | NuzLoL rune pages as League builds them: the meta gives each tree's rows (`rows`) and the shards by row (`shardRows`); from rules version 2 the level 2 change (`keystone`) takes the whole new `page`, checked by `NuzlolRunePages` (keystone and one rune per row of the primary tree, another tree for two runes from two rows, a shard per row) — a keystone alone, which left the old tree's runes under it, is refused. An admin edit that changes a page is checked the same way. |

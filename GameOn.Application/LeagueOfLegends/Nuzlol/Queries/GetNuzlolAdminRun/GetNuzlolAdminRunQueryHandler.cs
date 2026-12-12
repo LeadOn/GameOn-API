@@ -34,7 +34,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolAdminRun
                 .AsNoTracking()
                 .Include(x => x.Player)
                 .FirstOrDefaultAsync(x => x.Id == request.RunId, cancellationToken)
-                ?? throw new NuzlolEngineException("Run introuvable.", 404);
+                ?? throw new NuzlolEngineException("Run introuvable.", 404, NuzlolErrorCodes.RunNotFound);
 
             var state = NuzlolJson.ReadRun(entity.State);
             state.Id = entity.Id;

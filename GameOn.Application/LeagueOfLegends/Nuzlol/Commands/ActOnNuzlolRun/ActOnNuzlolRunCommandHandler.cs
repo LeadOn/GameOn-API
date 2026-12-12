@@ -94,7 +94,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                     return NuzlolEngine.BuyItem(run, Required(p.Item, "Objet"), p.Parents, ctx);
                 },
                 "use" => (run, ctx) => NuzlolEngine.UseItem(run, Required(p.Item, "Objet"), p.Target, ctx.Now),
-                _ => throw new NuzlolEngineException($"Action inconnue : {request.Action}.", 404),
+                _ => throw new NuzlolEngineException($"Action inconnue : {request.Action}.", 404, NuzlolErrorCodes.UnknownAction),
             };
 
             return await this.runs.Act(request.RunId, player.Id, keepUndo, action, cancellationToken);

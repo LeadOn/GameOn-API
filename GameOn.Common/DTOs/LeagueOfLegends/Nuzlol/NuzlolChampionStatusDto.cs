@@ -21,5 +21,27 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the risks of leaving, and what to do.
         /// </summary>
         public List<NuzlolLeaveRisk> Risks { get; set; } = new List<NuzlolLeaveRisk>();
+
+        /// <summary>
+        /// Gets or sets how many extra item slots the champion's level opens (one per level from 2, nine at most). A shiny
+        /// fills none: it plays what it wants.
+        /// </summary>
+        public int ExtraItemSlots { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many extra summoner spell slots the champion's level opens (one at levels 3, 5 and 8). A shiny
+        /// fills none.
+        /// </summary>
+        public int ExtraSpellSlots { get; set; }
+
+        /// <summary>
+        /// Gets or sets the valid games the champion still waits before it may parent another egg; 0 when it may.
+        /// </summary>
+        public int EggWait { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the champion may parent an egg right now.
+        /// </summary>
+        public bool EggParent { get; set; }
     }
 }

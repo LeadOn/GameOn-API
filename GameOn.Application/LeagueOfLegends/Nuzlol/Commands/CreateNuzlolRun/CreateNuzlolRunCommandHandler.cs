@@ -46,7 +46,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun
             var player = await NuzlolPlayers.Require(this.mediator, request.ConnectedPlayer, cancellationToken);
             if (string.IsNullOrEmpty(player.RiotGamesPUUID))
             {
-                throw new NuzlolEngineException("Renseigne d’abord ton Riot ID dans Paramètres : la run suit les games de ce compte.", 409);
+                throw new NuzlolEngineException("Renseigne d’abord ton Riot ID dans Paramètres : la run suit les games de ce compte.", 409, NuzlolErrorCodes.RiotIdMissing);
             }
 
             var mode = NuzlolRuleBook.NormMode(request.Request.Mode);

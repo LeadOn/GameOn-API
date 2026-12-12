@@ -126,6 +126,10 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 {
                     Resting = NuzlolRuleBook.IsResting(c),
                     Risks = NuzlolRuleBook.LeaveRisks(run, c),
+                    ExtraItemSlots = NuzlolRuleBook.ExtraSlotsAt(c.Level),
+                    ExtraSpellSlots = NuzlolRuleBook.SpellSlotsAt(c.Level),
+                    EggWait = NuzlolRuleBook.EggWait(run, c),
+                    EggParent = NuzlolRuleBook.CanParentEgg(run, c),
                 };
             }
 

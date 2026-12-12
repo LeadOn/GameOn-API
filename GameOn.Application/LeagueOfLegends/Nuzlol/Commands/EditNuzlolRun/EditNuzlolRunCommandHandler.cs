@@ -45,12 +45,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.EditNuzlolRun
                 var entity = await this.context.NuzlolRuns
                     .Include(x => x.Player)
                     .FirstOrDefaultAsync(x => x.Id == request.RunId, cancellationToken)
-                    ?? throw new NuzlolEngineException("Run introuvable.", 404);
+                    ?? throw new NuzlolEngineException("Run introuvable.", 404, NuzlolErrorCodes.RunNotFound);
 
                 // A game applied or an action taken since the editor read the run would be wiped out.
                 if (NuzlolAdminEdits.Revision(entity.State) != request.Request.Revision)
                 {
-                    throw new NuzlolEngineException("La run a changé depuis que tu l’as ouverte (une game, une action) : recharge-la avant de la modifier.", 409);
+                    throw new NuzlolEngineException("La run a changé depuis que tu l’as ouverte (une game, une action) : recharge-la avant de la modifier.", 409, NuzlolErrorCodes.RunChanged);
                 }
 
                 var stored = NuzlolJson.ReadRun(entity.State);
@@ -73,7 +73,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.EditNuzlolRun
                         .FirstOrDefaultAsync(cancellationToken);
                     if (other is not null)
                     {
-                        throw new NuzlolEngineException($"La run #{other} est déjà jouée dans cette file : mets-la de côté ou termine-la d’abord.", 409);
+                        throw new NuzlolEngineException($"La run #{other} est déjà jouée dans cette file : mets-la de côté ou termine-la d’abord.", 409, NuzlolErrorCodes.QueueTaken);
                     }
                 }
 

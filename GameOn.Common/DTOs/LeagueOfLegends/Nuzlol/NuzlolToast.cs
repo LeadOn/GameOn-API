@@ -36,5 +36,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the UID of the champion that just joined the run (drop, egg), so its arrival window can name it.
         /// </summary>
         public string? Uid { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the champion it is about arrived shiny (a capture, a drop, a hatched
+        /// egg). The title still opens with « ✦ SHINY ! » for the fronts that read it there.
+        /// </summary>
+        public bool Shiny { get; set; }
     }
 }

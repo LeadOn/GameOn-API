@@ -11,6 +11,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncNuzlolRun;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolAdminRun;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolAdminRuns;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolEggPreview;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolGameLinks;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLeaderboard;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus;
@@ -121,6 +122,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
             var viewer = this.User.Identity?.IsAuthenticated == true ? this.User.GetConnectedPlayer() : null;
             return this.Ok(await this.mediator.Send(new GetNuzlolRunQuery { RunId = id, ConnectedPlayer = viewer }));
         }
+
+        /// <summary>
+        /// What an egg from the parents chosen so far could hatch in a run, by the rule its buy applies. Draws nothing.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="parents">The UIDs of the parents chosen: one or two.</param>
+        /// <returns>The preview.</returns>
+        [HttpGet("runs/{id:int}/eggs/preview")]
+        [SwaggerOperation(Summary = "The champions an egg from these parents could hatch (400 when a parent may not be one, 503 without positions and regions).")]
+        public async Task<ActionResult<NuzlolEggPreviewDto>> GetEggPreview(int id, [FromQuery] List<string> parents)
+            => this.Ok(await this.mediator.Send(new GetNuzlolEggPreviewQuery { RunId = id, Parents = parents }));
 
         /// <summary>
         /// Starts a new run; the run being played is archived. Rules sent by a player who is not an admin are ignored.

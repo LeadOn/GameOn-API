@@ -48,6 +48,16 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public Dictionary<int, string> LevelPerks { get; set; } = new Dictionary<int, string>();
 
         /// <summary>
+        /// Gets or sets the extra item and summoner spell slots each level opens, levels 1 to 10.
+        /// </summary>
+        public Dictionary<int, NuzlolLevelSlotsDto> LevelSlots { get; set; } = new Dictionary<int, NuzlolLevelSlotsDto>();
+
+        /// <summary>
+        /// Gets or sets the summoner spells a run may allow (its kit's and the extra ones), Flash first.
+        /// </summary>
+        public List<NuzlolMetaSpellDto> SummonerSpells { get; set; } = new List<NuzlolMetaSpellDto>();
+
+        /// <summary>
         /// Gets or sets the stat shards a page may take, row by row (offence, flex, defence).
         /// </summary>
         public List<List<int>> ShardRows { get; set; } = new List<List<int>>();

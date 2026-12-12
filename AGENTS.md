@@ -183,6 +183,19 @@ Persistence`.
   en `OwnedChampions`, null sans le contexte du propriétaire (réponse d'un undo comprise). La règle
   `UnownedHalfDecay` (runs neuves) fait perdre à un champion non possédé un point d'affinité une game sur deux
   (`HalfDecay`) ; sans liste connue, rien ne change.
+- **Les fronts affichent les règles, ils ne les décident pas** : tout ce qu'un front devrait recalculer est servi.
+  La méta donne `LevelSlots` (objets et sorts en plus par niveau, de `ExtraSlotsAt` / `SpellSlotsAt`) et
+  `SummonerSpells` (`RiftSpells`, avec l'ID Data Dragon de `RiftSpellKeys`, dans l'ordre `RiftSpellOrder`) ; le
+  `ChampionStatus` de chaque champion en vie, `ExtraItemSlots`, `ExtraSpellSlots`, `EggWait` et `EggParent`
+  (`NuzlolRuleBook.EggWait` / `CanParentEgg`, ceux de l'achat d'œuf) ; `GET runs/{id}/eggs/preview?parents=`
+  (`NuzlolEngine.EggPreview`) ce qu'un œuf de ces parents pourrait donner, refusé comme l'achat — l'achat et
+  l'aperçu partagent `EggParentOrFail` et `EggPool` : ne pas les dédoubler. Une règle qu'un front recopie est un
+  champ à ajouter ici.
+- **Codes d'erreur** : `[NuzlolErrors]` répond `{ message, code }`. `NuzlolEngineException` prend un code de
+  `NuzlolErrorCodes` (sinon celui de son statut : `refused`, `not_found`, `conflict`…) ; un
+  `DbUpdateConcurrencyException` et la `Revision` périmée d'une modification admin sont tous deux `run_changed`.
+  Les codes sont un contrat : en ajouter, ne jamais en renommer. Un toast porte `Shiny` (capture, drop, éclosion) ;
+  son titre garde « ✦ SHINY ! » pour les fronts plus anciens.
 - Les builds viennent d'OP.GG (`lol-api-champion.op.gg`), avec un instantané livré
   (`Services/NuzlolBuildSnapshot.json`, régénéré par `scripts/generate_nuzlol_build_snapshot.cs`).
 - Data Dragon liste des copies d'objets d'autres modes sous des ids à 6 chiffres : seuls les ids < 10 000 sont
