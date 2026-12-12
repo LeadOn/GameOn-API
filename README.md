@@ -1,5 +1,8 @@
 <p align="center">
-    <img src="./images/gameon-logo.png" alt="GameOn!" width="128" />
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-logo-dark.svg" />
+        <img src="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-logo-light.svg" alt="GameOn!" width="420" />
+    </picture>
 </p>
 
 <h1 align="center">GameOn! API</h1>
@@ -10,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.0.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.2.1-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -21,7 +24,7 @@
     <a href="https://gameon-api.valentinvirot.fr/swagger">API documentation</a> ·
     <a href="https://github.com/LeadOn/Jungle-Diff">JungleDiff</a> ·
     <a href="https://github.com/LeadOn/PeekDiff">PeekDiff</a> ·
-    <a href="https://github.com/LeadOn/GameOn-Front">GameOn! Front</a>
+    <a href="https://gameon.valentinvirot.fr">GameOn! Front</a>
 </p>
 
 GameOn! is an ASP.NET Core API on .NET 10, built with Clean Architecture and CQRS (MediatR). It started
@@ -35,7 +38,7 @@ synchronises their accounts with the game publishers, computes what the publishe
 | --- | --- | --- | --- |
 | <img src="https://raw.githubusercontent.com/LeadOn/Jungle-Diff/main/app/assets/img/JungleDiff_Logo.png" alt="" width="40" /> | [**JungleDiff**](https://github.com/LeadOn/Jungle-Diff) ([junglediff.fr](https://junglediff.fr)) | League of Legends | `lol/...`, `Player`, plus a desktop app that reads the League client and relays through the site |
 | <img src="https://raw.githubusercontent.com/LeadOn/Jungle-Diff/main/app/assets/img/PeekDiff_Logo.png" alt="" width="40" /> | [**PeekDiff**](https://github.com/LeadOn/PeekDiff) ([val.junglediff.fr](https://val.junglediff.fr)) | Valorant | `val/...`, `Player` |
-| <img src="./images/gameon-logo.png" alt="" width="40" /> | [**GameOn! Front**](https://github.com/LeadOn/GameOn-Front) | FIFA and the shared content | `fifa/...`, `Common`, `Player`, `Platform`, `Highlight`, `Changelog` |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-shield-dark.svg" /><img src="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-shield-light.svg" alt="" width="40" /></picture> | [**GameOn! Front**](https://github.com/LeadOn/GameOn-Front) ([gameon.valentinvirot.fr](https://gameon.valentinvirot.fr)) | FIFA and the shared content | `fifa/...`, `Common`, `Player`, `Platform`, `Highlight`, `Changelog` |
 
 All three share one Keycloak realm: a player signs in once, and their `Player` (created on their first
 `GET /Player/me`) is the same in every game. Crew membership, archiving and smurf links live on that
@@ -123,7 +126,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.0.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.2.1). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -229,7 +232,10 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
-| **8.0.0** (2026-12-09) | The League client through the JungleDiff desktop app: exact LP per game (`LoLGameClientRankReport`, migration `Added_LoLGameClientRankReport`), custom games sent by players, skins per account, `BACKGROUND_JOBS_DISABLED` |
+| **8.2.1** (2026-12-12) | NuzLoL: a placement game lost without a round open no longer opens one; the assistants' instructions rewritten into a single `AGENTS.md` |
+| 8.2.0 (2026-12-10) | NuzLoL players' feedback: five capture games in placement, the next ten games announced, a lenient build check, the role-bound item (migration `Added_LoLGameParticipantRoleBoundItem`), the live build for the desktop app's overlays |
+| 8.1.0 (2026-12-09) | NuzLoL rules version 2, summoner spells kept on every participant (migration `Added_LoLGameParticipantSummonerSpells`), Garage as S3 storage |
+| 8.0.0 (2026-12-09) | The League client through the JungleDiff desktop app: exact LP per game (`LoLGameClientRankReport`, migration `Added_LoLGameClientRankReport`), custom games sent by players, skins per account, `BACKGROUND_JOBS_DISABLED` |
 | 7.13.0 (2026-12-07) | NuzLoL; NuGet packages updated |
 | 7.x | Valorant (HenrikDev), rAImmus the AI coach, LP per game, the LoL home and records, admin routes |
 
