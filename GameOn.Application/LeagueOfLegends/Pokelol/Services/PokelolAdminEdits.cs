@@ -9,6 +9,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.Domain;
+    using GameOn.External.DataDragon.Models;
 
     /// <summary>
     /// An admin's edit of a run, for the exceptional cases the rules did not foresee: the whole document is replaced,
@@ -55,8 +56,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <param name="edited">The document sent, settled in place.</param>
         /// <param name="reason">Why, for the journal.</param>
         /// <param name="now">Now (UTC).</param>
+        /// <param name="trees">The catalog's rune trees: a rune page changed by the edit must be one League accepts.</param>
         /// <exception cref="PokelolEngineException">The document cannot be stored, with the reason in French.</exception>
-        public static void Settle(PokelolRunState stored, PokelolRunState edited, string? reason, DateTime now)
+        public static void Settle(PokelolRunState stored, PokelolRunState edited, string? reason, DateTime now, IReadOnlyList<DataDragonRuneTree>? trees = null)
         {
             edited.Id = stored.Id;
             edited.PlayerId = stored.PlayerId;
@@ -93,6 +95,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             edited.Eggs ??= new List<PokelolEgg>();
 
             CheckChampions(edited);
+            if (trees is not null && edited.Version >= PokelolEngine.RulesV2)
+            {
+                CheckRunePages(stored, edited, trees);
+            }
+
             CheckPlaces(edited);
 
             if (edited.Gold < 0 || edited.TeamChanges < 0 || edited.SlotsBought < 0 || edited.Inventory.Values.Any(x => x < 0))
@@ -159,6 +166,40 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             dto.HasUndo = hasUndo;
             return dto;
         }
+
+        // Only the pages the edit changes: a page recorded long ago (or by a former rule) is not judged again.
+        private static void CheckRunePages(PokelolRunState stored, PokelolRunState edited, IReadOnlyList<DataDragonRuneTree> trees)
+        {
+            var before = stored.Champions.Where(c => !string.IsNullOrEmpty(c.Uid)).GroupBy(c => c.Uid).ToDictionary(g => g.Key, g => g.First());
+            foreach (var c in edited.Champions)
+            {
+                before.TryGetValue(c.Uid, out var old);
+                var name = string.IsNullOrWhiteSpace(c.Nickname) ? c.Name : c.Nickname;
+                foreach (var (kit, oldKit, label) in new[] { (c.Kit, old?.Kit, "page"), (c.Kit2, old?.Kit2, "page du 2e build") })
+                {
+                    var page = kit?.Page;
+                    if (kit is null || page is null || SamePage(page, oldKit?.Page))
+                    {
+                        continue;
+                    }
+
+                    var problem = PokelolRunePages.Problem(page, trees);
+                    if (problem is not null)
+                    {
+                        throw new PokelolEngineException($"{name}, {label} de runes : {problem}");
+                    }
+
+                    if (kit.Keystone != page.Keystone)
+                    {
+                        throw new PokelolEngineException($"{name} : la rune majeure du kit et celle de sa page de runes diffèrent.");
+                    }
+                }
+            }
+        }
+
+        private static bool SamePage(PokelolRunePage page, PokelolRunePage? other)
+            => other is not null && page.Keystone == other.Keystone && page.Primary == other.Primary && page.Sub == other.Sub
+                && page.Perks.SequenceEqual(other.Perks) && page.Shards.SequenceEqual(other.Shards);
 
         private static void CheckChampions(PokelolRunState run)
         {

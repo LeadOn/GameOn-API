@@ -48,6 +48,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public Dictionary<int, string> LevelPerks { get; set; } = new Dictionary<int, string>();
 
         /// <summary>
+        /// Gets or sets the stat shards a page may take, row by row (offence, flex, defence).
+        /// </summary>
+        public List<List<int>> ShardRows { get; set; } = new List<List<int>>();
+
+        /// <summary>
         /// Gets or sets the build archetypes.
         /// </summary>
         public List<string> Archetypes { get; set; } = new List<string>();

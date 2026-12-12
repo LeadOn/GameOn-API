@@ -8,6 +8,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun
     using GameOn.Application.LeagueOfLegends.Pokelol.Services;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.Common.Interfaces;
+    using GameOn.External.DataDragon.Interfaces;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
 
@@ -18,22 +19,26 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun
     {
         private readonly IApplicationDbContext context;
         private readonly IPokelolRunLock runLock;
+        private readonly IDataDragonService dataDragon;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EditPokelolRunCommandHandler"/> class.
         /// </summary>
         /// <param name="context">Database context.</param>
         /// <param name="runLock">Run lock.</param>
-        public EditPokelolRunCommandHandler(IApplicationDbContext context, IPokelolRunLock runLock)
+        /// <param name="dataDragon">Data Dragon: the rune trees a changed rune page is checked against.</param>
+        public EditPokelolRunCommandHandler(IApplicationDbContext context, IPokelolRunLock runLock, IDataDragonService dataDragon)
         {
             this.context = context;
             this.runLock = runLock;
+            this.dataDragon = dataDragon;
         }
 
         /// <inheritdoc/>
         public async Task<PokelolAdminRunDocumentDto> Handle(EditPokelolRunCommand request, CancellationToken cancellationToken)
         {
             var edited = request.Request.State ?? throw new PokelolEngineException("Document de run manquant.");
+            var catalog = await this.dataDragon.GetCatalog(cancellationToken);
 
             using (await this.runLock.Acquire(request.RunId, cancellationToken))
             {
@@ -55,7 +60,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun
                 stored.Mode = entity.Mode;
 
                 var now = DateTime.UtcNow;
-                PokelolAdminEdits.Settle(stored, edited, request.Request.Reason, now);
+                PokelolAdminEdits.Settle(stored, edited, request.Request.Reason, now, catalog.Runes);
 
                 if (PokelolAdminEdits.Playing.Contains(edited.Status) && !PokelolAdminEdits.Playing.Contains(entity.Status))
                 {
