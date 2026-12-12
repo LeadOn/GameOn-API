@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.8.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.8.1-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -235,6 +235,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.8.1** (2026-12-12) | PokeLoL: a run is shown as outdated (`outdated`) only when created before the last major rules version (`PokelolEngine.LatestMajorVersion`, version 2). A minor version, such as version 3 and its retouched values, no longer flags the runs already going. |
 | **8.8.0** (2026-12-12) | The changelog leaves the API: the `Changelog` routes and `latestChangelog` in `GET Common/home` are gone, and migration `Removed_Changelog` drops the table. Each front now ships its players' changelog with its bundle; the API's is this table and the GitHub releases. GameOn! Front must stop calling those routes before this version is deployed. |
 | **8.7.0** (2026-12-12) | PokeLoL rune pages as League builds them: the meta gives each tree's rows (`rows`) and the shards by row (`shardRows`); from rules version 2 the level 2 change (`keystone`) takes the whole new `page`, checked by `PokelolRunePages` (keystone and one rune per row of the primary tree, another tree for two runes from two rows, a shard per row) — a keystone alone, which left the old tree's runes under it, is refused. An admin edit that changes a page is checked the same way. |
 | **8.6.0** (2026-12-12) | PokeLoL admin: `GET lol/pokelol/admin/runs` (every run, any status), `GET lol/pokelol/admin/runs/{id}` (a run and its whole document) and `PUT lol/pokelol/admin/runs/{id}` (replaces the document, for the cases the rules did not foresee), `gameon_admin` only. The edit is refused (409) when the run's document changed since it was read (`revision`, a fingerprint of it: a sync rewrites an active run every few minutes) or when it would make two runs played in one queue, checked so the engine can read it back (`PokelolAdminEdits`: identity and mode kept, statuses, team and PC, levels, nothing negative), drops the undo point and is written in the run's journal (`admin`). |

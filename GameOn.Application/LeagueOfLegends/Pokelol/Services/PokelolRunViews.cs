@@ -102,7 +102,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 Summary = Summary(run, now),
                 Team = team,
                 Starter = run.Champions.FirstOrDefault(c => c.ObtainedHow == "starter"),
-                Outdated = run.Version < PokelolEngine.CurrentVersion,
+                Outdated = PokelolEngine.IsOutdated(run),
                 Won = run.Won,
             };
         }
@@ -135,7 +135,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 Run = run,
                 Player = PlayerRef(player),
                 CanEdit = owner,
-                Outdated = run.Version < PokelolEngine.CurrentVersion,
+                Outdated = PokelolEngine.IsOutdated(run),
                 CanUndo = owner && entity.UndoState is not null && run.Status is "active" or "paused" or "over",
                 TeamSize = PokelolEngine.TeamSize(run),
                 CanEditTeam = PokelolEngine.CanEditTeam(run),
