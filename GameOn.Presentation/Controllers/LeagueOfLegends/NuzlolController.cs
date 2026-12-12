@@ -8,6 +8,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SetNuzlolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolGameLinks;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLeaderboard;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMe;
@@ -94,6 +95,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [HttpGet("player/{playerId:int}/runs")]
         public async Task<ActionResult<List<NuzlolRunCardDto>>> GetPlayerRuns(int playerId)
             => this.Ok(await this.mediator.Send(new GetNuzlolPlayerRunsQuery { PlayerId = playerId }));
+
+        /// <summary>
+        /// Gets the NuzLoL runs that recorded some crew games.
+        /// </summary>
+        /// <param name="matchIds">Match IDs, repeated or comma-separated (at most 50 are read).</param>
+        /// <param name="playerId">LoL account to keep to, or none for every crew account in those games.</param>
+        /// <returns>One entry per run and game, in the order the match IDs were given.</returns>
+        [HttpGet("games")]
+        [SwaggerOperation(Summary = "Which runs recorded these games, with each game's record in the run.")]
+        public async Task<ActionResult<List<NuzlolGameLinkDto>>> GetGameLinks([FromQuery] List<string> matchIds, [FromQuery] int? playerId)
+            => this.Ok(await this.mediator.Send(new GetNuzlolGameLinksQuery { MatchIds = matchIds, PlayerId = playerId }));
 
         /// <summary>
         /// Gets a run.

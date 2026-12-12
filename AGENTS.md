@@ -149,6 +149,11 @@ Persistence`.
   conçoit lui-même.
 - **Classement** : `Summary.Score` = games survécues × file (Normale 1, Flex 1,5, Solo/Duo 2) × elo moyen (Fer 1,
   +0,5 par palier, Challenger 5,5 ; 1 en Normale). Le meilleur run de chacun et le classement se trient dessus.
+- **Games et runs** : une run garde ses games dans son document, il n'y a pas de table de liens.
+  `GET lol/nuzlol/games` (`NuzlolGameLinks`) les retrouve à la lecture : les participants suivis de ces
+  games, puis les runs de ces comptes ouvertes à ce moment (`StartedOn` ≤ fin, `EndedOn` ≥ début, à une heure
+  près), lues pour confirmer par `MatchId`. Une run appartient au compte LoL qui la joue (`NuzlolRun.PlayerId`),
+  smurf compris. Les `Mates` d'une run restent calculés à part.
 - Les builds viennent d'OP.GG (`lol-api-champion.op.gg`), avec un instantané livré
   (`Services/NuzlolBuildSnapshot.json`, régénéré par `scripts/generate_nuzlol_build_snapshot.cs`).
 - Data Dragon liste des copies d'objets d'autres modes sous des ids à 6 chiffres : seuls les ids < 10 000 sont
