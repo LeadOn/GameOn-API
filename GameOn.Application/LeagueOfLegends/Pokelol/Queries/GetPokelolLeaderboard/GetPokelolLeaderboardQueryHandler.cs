@@ -49,9 +49,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboa
                 .GroupBy(c => c.Player.Id)
                 .Select(g =>
                 {
-                    // Survival first, then the elo held along the way, then the wins: the order runs are compared in.
+                    // The score first (survival weighed by queue and elo), then survival, the elo held along the way and
+                    // the wins: the order runs are compared in.
                     var ordered = g
-                        .OrderByDescending(c => c.Summary.Survived)
+                        .OrderByDescending(c => c.Summary.Score)
+                        .ThenByDescending(c => c.Summary.Survived)
                         .ThenByDescending(c => c.Summary.AvgAbs ?? -1)
                         .ThenByDescending(c => c.Summary.Wins)
                         .ToList();
@@ -65,7 +67,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboa
                         Runs = g.Count(),
                     };
                 })
-                .OrderByDescending(e => e.BestRun.Summary.Survived)
+                .OrderByDescending(e => e.BestRun.Summary.Score)
+                .ThenByDescending(e => e.BestRun.Summary.Survived)
                 .ThenByDescending(e => e.BestRun.Summary.AvgAbs ?? -1)
                 .ThenByDescending(e => e.BestRun.Summary.Wins)
                 .Select((e, i) =>

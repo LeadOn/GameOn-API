@@ -27,5 +27,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the skins owned: champion key to skin numbers, base skin excluded.
         /// </summary>
         public Dictionary<string, List<int>> Skins { get; set; } = new Dictionary<string, List<int>>();
+
+        /// <summary>
+        /// Gets or sets the keys of the champions the account owns (rented ones excluded). Null from a desktop app that
+        /// does not read them yet: the ones known before are kept.
+        /// </summary>
+        public List<string>? Champions { get; set; }
     }
 }

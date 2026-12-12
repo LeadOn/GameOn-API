@@ -35,5 +35,10 @@ namespace GameOn.External.DataDragon.Models
         /// Gets or sets the tree's other runes, slot by slot.
         /// </summary>
         public List<DataDragonRune> Minors { get; set; } = new List<DataDragonRune>();
+
+        /// <summary>
+        /// Gets or sets the ids of the tree's other runes, row by row (three rows): a page takes one per row.
+        /// </summary>
+        public List<List<int>> Rows { get; set; } = new List<List<int>>();
     }
 }

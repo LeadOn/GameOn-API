@@ -69,11 +69,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMeta
                         Icon = t.Icon,
                         Keystones = t.Keystones.Select(k => new PokelolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
                         Runes = t.Minors.Select(k => new PokelolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
+                        Rows = t.Rows.Select(row => row.ToList()).ToList(),
                     })
                     .ToList(),
                 DefaultRules = PokelolRuleBook.DefaultRules(),
                 ShopItems = PokelolRuleBook.ShopItems.ToList(),
                 LevelPerks = PokelolRuleBook.LevelPerks.ToDictionary(x => x.Key, x => x.Value),
+                ShardRows = PokelolRunePages.ShardRows.Select(row => row.ToList()).ToList(),
                 Archetypes = PokelolArchetypes.All.ToList(),
             };
         }

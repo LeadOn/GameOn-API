@@ -34,6 +34,12 @@ namespace GameOn.Domain
         public DateTime? OwnedSkinsUpdatedOn { get; set; }
 
         /// <summary>
+        /// Gets or sets the keys of the champions owned, as a JSON list, read with the skins and for the same account.
+        /// Null until a desktop app that reads them has sent them.
+        /// </summary>
+        public string? OwnedChampions { get; set; }
+
+        /// <summary>
         /// Gets or sets the rules last used to create a run, as JSON, offered again for the next one.
         /// </summary>
         public string? DefaultRules { get; set; }

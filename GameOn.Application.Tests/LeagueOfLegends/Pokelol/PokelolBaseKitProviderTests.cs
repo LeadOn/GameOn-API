@@ -67,6 +67,59 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// The summoner spells are drawn with the build and stay with it once the champion joins the run: they are
+        /// imposed from its first game, not fixed by it.
+        /// </summary>
+        /// <returns>A task.</returns>
+        [Fact]
+        public async Task DrawnBuildComesWithItsSpells()
+        {
+            var provider = new PokelolBaseKitProvider(new FakeOpgg(), NullLogger<PokelolBaseKitProvider>.Instance);
+            var ctx = new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow };
+            var run = StarterRun(number: 5);
+            var champion = new PokelolChampion { Uid = "c1", ChampionId = "Annie", Key = PokelolTestData.Annie, Name = "Annie", Status = "alive", Build = "AP" };
+            run.Champions.Add(champion);
+
+            await provider.Fill(run, ctx, CancellationToken.None);
+
+            var option = run.StarterOptions.Single().Kit!;
+            Assert.Equal(PokelolBuildPool.DefaultSpells(option.Role), option.Spells);
+            Assert.Equal(2, option.Spells.Count);
+            Assert.Equal("opgg", champion.Kit.From);
+            Assert.Equal(PokelolBuildPool.DefaultSpells(champion.Kit.Role), champion.Kit.Spells);
+            Assert.Equal(2, champion.Kit.Spells.Count);
+        }
+
+        /// <summary>
+        /// A build drawn before its spells were kept gets them back while the champion has not played; a champion
+        /// that played keeps the ones its games fixed.
+        /// </summary>
+        [Fact]
+        public void UnplayedBuildGetsItsSpellsBack()
+        {
+            var provider = new PokelolBaseKitProvider(new FakeOpgg(), NullLogger<PokelolBaseKitProvider>.Instance);
+            var run = StarterRun(number: 5);
+            var option = run.StarterOptions.Single();
+            option.Kit = new PokelolKit { Items = new List<int> { 3118, 4646, 4645, 3020, 3116, 3152 }, Keystone = 8112, From = "snapshot", Role = "Mid", Recorded = true };
+            var played = new PokelolChampion
+            {
+                Uid = "c1",
+                Key = PokelolTestData.Annie,
+                Name = "Annie",
+                Status = "alive",
+                Build = "AP",
+                Stats = new PokelolChampionStats { Games = 2 },
+                Kit = new PokelolKit { Items = new List<int> { 3118, 4646, 4645, 3020, 3116, 3152 }, Keystone = 8112, From = "opgg", Role = "Mid", Recorded = true },
+            };
+            run.Champions.Add(played);
+
+            provider.Ensure(run, new PokelolContext { Catalog = PokelolTestData.Catalog });
+
+            Assert.Equal(new List<int> { 4, 14 }, option.Kit.Spells);
+            Assert.Empty(played.Kit.Spells);
+        }
+
+        /// <summary>
         /// Once OP.GG has fixed the build, another read leaves it alone.
         /// </summary>
         /// <returns>A task.</returns>

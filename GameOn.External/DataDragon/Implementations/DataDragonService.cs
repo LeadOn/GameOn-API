@@ -203,6 +203,7 @@ namespace GameOn.External.DataDragon.Implementations
                     Icon = (string?)t["icon"] ?? string.Empty,
                     Keystones = Read(t["slots"]?.FirstOrDefault()),
                     Minors = (t["slots"] as JArray ?? new JArray()).Skip(1).SelectMany(Read).ToList(),
+                    Rows = (t["slots"] as JArray ?? new JArray()).Skip(1).Select(slot => Read(slot).Select(r => r.Id).ToList()).ToList(),
                 })
                 .ToList();
         }

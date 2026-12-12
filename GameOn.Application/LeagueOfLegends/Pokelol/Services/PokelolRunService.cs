@@ -76,11 +76,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     .OrderByDescending(x => x.OwnedSkinsUpdatedOn)
                     .FirstOrDefaultAsync(cancellationToken);
             var owned = PokelolJson.ReadOrDefault<Dictionary<string, List<int>>>(profile?.OwnedSkins);
+            var champions = PokelolJson.ReadOrDefault<List<string>>(profile?.OwnedChampions);
 
             return new PokelolContext
             {
                 Catalog = catalog,
                 OwnedSkins = owned,
+                OwnedChampions = champions?.ToHashSet(),
                 Rng = new Random(),
                 Now = DateTime.UtcNow,
             };

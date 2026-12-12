@@ -2005,6 +2005,10 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("default_rules");
 
+                    b.Property<string>("OwnedChampions")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("owned_champions");
+
                     b.Property<string>("OwnedSkins")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("owned_skins");

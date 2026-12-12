@@ -100,13 +100,15 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// Sad from four games at 0 affinity, gone for sure at ten.
+        /// Rules saved before 2026-12-12 (no LeaveChances): sad from four games at 0 affinity, gone for sure at ten,
+        /// never before.
         /// </summary>
         [Fact]
         public void ANeglectedChampionLeavesAtTen()
         {
             var (run, annie, _) = Run();
             run.Rules.ObedienceLimit = 0;
+            run.Rules.NeglectAfter = 4;
             annie.Affinity = 0;
             for (var i = 0; i < 4; i++)
             {
@@ -242,6 +244,30 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// A champion dropped on a kill comes with the summoner spells of the player killed, imposed from its first
+        /// game; a drop stored before they were kept gets them back while it has not played.
+        /// </summary>
+        [Fact]
+        public void KillDropKeepsTheVictimsSpells()
+        {
+            const string ahri = "103";
+            var (run, _, _) = Run();
+            run.Rules.KillDropChance = 100;
+            var game = Game(run, PokelolTestData.Annie, win: true, spells: new List<int> { 4, 14 });
+            game.Enemies.Add(new PokelolNormalizedEnemy { ChampionKey = ahri, KillsByMe = 1, Items = AnnieItems.ToList(), Perks = AnniePage, Spells = new List<int> { 4, 12 } });
+            PokelolEngine.ApplyGame(run, game, Context());
+
+            var dropped = run.Champions.Single(c => c.Key == ahri);
+            Assert.Equal("kill", dropped.Kit.From);
+            Assert.Equal(new List<int> { 4, 12 }, dropped.Kit.Spells);
+
+            dropped.Kit.Spells = new List<int>();
+            Assert.True(PokelolEngine.RepairKitSpells(run, _ => null));
+            Assert.Equal(new List<int> { 4, 12 }, dropped.Kit.Spells);
+            Assert.False(PokelolEngine.RepairKitSpells(run, _ => null));
+        }
+
+        /// <summary>
         /// An item outside the build held during the game is only a warning, however long: the game is judged on the
         /// items it ends with.
         /// </summary>
@@ -345,10 +371,12 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             Assert.Equal("capture", run.NextEvent!.Kind);
 
+            // Past the placements, a double XP or an objective planned before 2026-12-12 is dropped.
             run.ValidGames = run.Rules.PlacementGames;
+            run.Rounds.Pending = 0;
             run.NextEvent = new PokelolGameEvent { Kind = "doubleXp" };
             PokelolEngine.UpgradeRun(run);
-            Assert.Equal("doubleXp", run.NextEvent.Kind);
+            Assert.Null(run.NextEvent);
         }
 
         /// <summary>
@@ -430,8 +458,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// The games ahead are announced as the draw will make them: capture games for the placements and the open
-        /// rounds, the planned event next, then the event each game's own seed draws.
+        /// The games ahead are announced: capture games for the placements and the open rounds, nothing for the others
+        /// (no double XP and no gold objective since 2026-12-12).
         /// </summary>
         [Fact]
         public void TheNextGamesAreAnnounced()
@@ -443,28 +471,15 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             var placements = PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount);
             Assert.Equal(PokelolEngine.UpcomingCount, placements.Count);
-            Assert.All(placements.Take(2), e => Assert.Equal("capture", e.Kind));
-            Assert.All(placements.Skip(2), e => Assert.NotEqual("capture", e.Kind));
+            Assert.All(placements.Take(2), e => Assert.Equal("capture", e!.Kind));
+            Assert.All(placements.Skip(2), Assert.Null);
 
             run.ValidGames = 20;
             run.Rounds.Pending = 1;
             run.NextEvent = PokelolRuleBook.CaptureEvent();
             var ahead = PokelolEngine.UpcomingEvents(run, 6);
-            Assert.Equal("capture", ahead[0].Kind);
-
-            // Game k is what the run will plan once it counts k more valid games.
-            for (var k = 1; k < ahead.Count; k++)
-            {
-                run.ValidGames = 20 + k;
-                run.Rounds.Pending = 0;
-                run.NextEvent = null;
-                var next = PokelolEngine.UpcomingEvents(run, 1)[0];
-                Assert.Equal((ahead[k].Kind, ahead[k].Type, ahead[k].N, ahead[k].Gold), (next.Kind, next.Type, next.N, next.Gold));
-            }
-
-            // The next game is the event already planned.
-            run.NextEvent = new PokelolGameEvent { Kind = "doubleXp" };
-            Assert.Equal("doubleXp", PokelolEngine.UpcomingEvents(run, 1)[0].Kind);
+            Assert.Equal("capture", ahead[0]!.Kind);
+            Assert.All(ahead.Skip(1), Assert.Null);
 
             run.Status = "over";
             Assert.Empty(PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount));
