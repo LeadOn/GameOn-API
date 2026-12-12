@@ -65,11 +65,6 @@ namespace GameOn.Persistence
         public DbSet<TournamentPlayer> TournamentPlayers { get; set; } = null!;
 
         /// <summary>
-        /// Gets or sets Changelog.
-        /// </summary>
-        public DbSet<Changelog> Changelogs { get; set; } = null!;
-
-        /// <summary>
         /// Gets or sets LoL Rank History.
         /// </summary>
         public DbSet<LeagueOfLegendsRankHistory> LeagueOfLegendsRankHistory { get; set; } = null!;
@@ -758,54 +753,6 @@ namespace GameOn.Persistence
                     .HasForeignKey(e => e.FifaGameId)
                     .HasConstraintName("FK_FifaTeamPlayer_FifaGamePlayed")
                     .OnDelete(DeleteBehavior.Cascade);
-            });
-
-            modelBuilder.Entity<Changelog>(entity =>
-            {
-                entity.ToTable("Changelog");
-
-                entity.Property(e => e.Id)
-                    .ValueGeneratedOnAdd()
-                    .HasColumnName("id")
-                    .IsRequired();
-
-                entity.HasKey(e => e.Id);
-
-                entity.Property(e => e.PublicationDate)
-                    .HasColumnName("publication_date")
-                    .HasDefaultValue(new DateTime(1999, 5, 21, 00, 00, 00));
-
-                entity.Property(e => e.Name)
-                    .HasColumnName("name")
-                    .HasMaxLength(100);
-
-                entity.Property(e => e.Type)
-                    .HasColumnName("type")
-                    .HasDefaultValue(0);
-
-                entity.Property(e => e.Published)
-                    .HasColumnName("published")
-                    .HasDefaultValue(false);
-
-                entity.Property(e => e.Version)
-                    .HasColumnName("version")
-                    .HasMaxLength(10);
-
-                entity.Property(e => e.Context)
-                    .HasColumnName("context")
-                    .HasMaxLength(500);
-
-                entity.Property(e => e.NewFeatures)
-                    .HasColumnName("new_features")
-                    .HasMaxLength(500);
-
-                entity.Property(e => e.UpdatedFeatures)
-                    .HasColumnName("updated_features")
-                    .HasMaxLength(500);
-
-                entity.Property(e => e.RemovedFeatures)
-                    .HasColumnName("removed_features")
-                    .HasMaxLength(500);
             });
 
             modelBuilder.Entity<LeagueOfLegendsRankHistory>(entity =>

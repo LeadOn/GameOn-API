@@ -10,12 +10,16 @@ un groupe fermé de joueurs, sur trois jeux, et sert trois fronts :
 
 | Front | Jeu | Routes |
 | --- | --- | --- |
-| [GameOn! Front](https://github.com/LeadOn/GameOn-Front) (`gameon.valentinvirot.fr`) | FIFA / EA FC + contenu commun | `fifa/...`, `Player`, `Platform`, `Highlight`, `Changelog`, `Common` |
+| [GameOn! Front](https://github.com/LeadOn/GameOn-Front) (`gameon.valentinvirot.fr`) | FIFA / EA FC + contenu commun | `fifa/...`, `Player`, `Platform`, `Highlight`, `Common` |
 | [JungleDiff](https://github.com/LeadOn/Jungle-Diff) (`junglediff.fr`) + son appli desktop | League of Legends | `lol/...` |
 | [PeekDiff](https://github.com/LeadOn/PeekDiff) (`val.junglediff.fr`) | Valorant | `val/...` |
 
 Un seul royaume Keycloak : un `Player` est le même dans les trois jeux. L'appartenance au crew (`InCrew`),
 l'archivage (`Archived`) et les smurfs (`PrimaryPlayerId`) vivent sur `Player` et valent pour tous les jeux.
+
+**L'API n'a pas de changelog** (table `Changelog` retirée le 2026-12-12) : celui des joueurs vit dans chaque
+front, livré avec son bundle ; celui de l'API, ce sont le tableau « Versions » du README et les releases GitHub.
+Ne pas le remettre en base.
 
 Le README décrit les fonctionnalités, la configuration (variables d'environnement) et le lancement : ne pas
 le dupliquer ici.
