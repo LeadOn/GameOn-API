@@ -8,6 +8,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRun
     using GameOn.Common.Interfaces;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
@@ -16,19 +17,19 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRun
     public class SyncActiveNuzlolRunsCommandHandler : IRequestHandler<SyncActiveNuzlolRunsCommand, int>
     {
         private readonly IApplicationDbContext context;
-        private readonly INuzlolRunService runs;
+        private readonly IServiceScopeFactory scopes;
         private readonly ILogger<SyncActiveNuzlolRunsCommandHandler> logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SyncActiveNuzlolRunsCommandHandler"/> class.
         /// </summary>
         /// <param name="context">Database context.</param>
-        /// <param name="runs">Run service.</param>
+        /// <param name="scopes">Scope factory: one scope, and one database context, per run.</param>
         /// <param name="logger">Logger.</param>
-        public SyncActiveNuzlolRunsCommandHandler(IApplicationDbContext context, INuzlolRunService runs, ILogger<SyncActiveNuzlolRunsCommandHandler> logger)
+        public SyncActiveNuzlolRunsCommandHandler(IApplicationDbContext context, IServiceScopeFactory scopes, ILogger<SyncActiveNuzlolRunsCommandHandler> logger)
         {
             this.context = context;
-            this.runs = runs;
+            this.scopes = scopes;
             this.logger = logger;
         }
 
@@ -46,9 +47,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRun
             foreach (var run in active)
             {
                 var refresh = run.LolRefreshedOn is null || now - run.LolRefreshedOn > request.RefreshAfter;
+
+                // A context per run: a save that fails leaves its changes tracked, and a shared context would try them
+                // again with every run after it.
+                using var scope = this.scopes.CreateScope();
                 try
                 {
-                    await this.runs.Sync(run.Id, null, refresh, cancellationToken);
+                    await scope.ServiceProvider.GetRequiredService<INuzlolRunService>().SyncInBackground(run.Id, refresh, cancellationToken);
                     synced++;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

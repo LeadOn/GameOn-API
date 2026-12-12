@@ -778,6 +778,11 @@ namespace GameOn.Persistence.Migrations
 
                     b.HasIndex("PlayerId");
 
+                    b.HasIndex("Puuid")
+                        .HasDatabaseName("IX_LoLGameParticipant_Puuid");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Puuid"), new[] { "MatchId" });
+
                     b.ToTable("LeagueOfLegendsGameParticipant", (string)null);
                 });
 
@@ -2065,6 +2070,13 @@ namespace GameOn.Persistence.Migrations
                     b.Property<int>("PlayerId")
                         .HasColumnType("int")
                         .HasColumnName("player_id");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
 
                     b.Property<DateTime?>("StartedOn")
                         .HasColumnType("datetime2")

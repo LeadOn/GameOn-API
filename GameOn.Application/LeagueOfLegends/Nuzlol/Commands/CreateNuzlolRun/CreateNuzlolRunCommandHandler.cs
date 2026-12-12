@@ -56,19 +56,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun
             using (await this.runLock.Acquire(-player.Id, cancellationToken))
             {
                 var now = DateTime.UtcNow;
-                var mine = await this.context.NuzlolRuns.Where(x => x.PlayerId == player.Id).ToListAsync(cancellationToken);
 
-                // Several runs, one played per queue: a new run sets the one being played in its queue aside.
-                foreach (var current in mine.Where(x => x.Mode == mode && x.Status is "starter" or "active" or "paused"))
-                {
-                    using (await this.runLock.Acquire(current.Id, cancellationToken))
-                    {
-                        var state = NuzlolJson.ReadRun(current.State);
-                        NuzlolEngine.ParkRun(state, now);
-                        current.UndoState = null;
-                        NuzlolRunViews.WriteColumns(current, state, now);
-                    }
-                }
+                // The columns only: the runs set aside below are read again under their own lock.
+                var mine = await this.context.NuzlolRuns
+                    .AsNoTracking()
+                    .Where(x => x.PlayerId == player.Id)
+                    .Select(x => new { x.Id, x.Number, x.Mode, x.Status })
+                    .ToListAsync(cancellationToken);
 
                 var account = new NuzlolAccount { Puuid = player.RiotGamesPUUID, RiotId = NuzlolRunViews.PlayerRef(player).RiotId };
                 var rank = await this.runs.CurrentRank(player.Id, mode, cancellationToken);
@@ -84,26 +78,55 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun
                 var run = NuzlolEngine.CreateRun(ctx, player.Id, mine.Count == 0 ? 1 : mine.Max(x => x.Number) + 1, mode, rules, account, rank, solo);
                 await this.baseKits.Fill(run, ctx, cancellationToken);
 
-                var entity = new NuzlolRun { PlayerId = player.Id, Number = run.Number, CreatedOn = now };
-                NuzlolRunViews.WriteColumns(entity, run, now);
-                this.context.NuzlolRuns.Add(entity);
-
-                // The rules just chosen become the ones offered for the next run.
-                var profile = await this.context.NuzlolProfiles.FirstOrDefaultAsync(x => x.PlayerId == player.Id, cancellationToken);
-                if (profile is null)
+                // Several runs, one played per queue: a new run sets the one being played in its queue aside. Each is
+                // read under its lock and the lock is held until the new run is saved with it: a game applied to it in
+                // between would otherwise be overwritten by the document read before.
+                var held = new List<IDisposable>();
+                try
                 {
-                    profile = new NuzlolProfile { PlayerId = player.Id };
-                    this.context.NuzlolProfiles.Add(profile);
+                    foreach (var id in mine.Where(x => x.Mode == mode && x.Status is "starter" or "active" or "paused").Select(x => x.Id).Order())
+                    {
+                        held.Add(await this.runLock.Acquire(id, cancellationToken));
+                        var current = await this.context.NuzlolRuns.FirstAsync(x => x.Id == id, cancellationToken);
+                        var state = NuzlolJson.ReadRun(current.State);
+                        if (state.Status is not "starter" and not "active" and not "paused")
+                        {
+                            continue;
+                        }
+
+                        NuzlolEngine.ParkRun(state, now);
+                        current.UndoState = null;
+                        NuzlolRunViews.WriteColumns(current, state, now);
+                    }
+
+                    var entity = new NuzlolRun { PlayerId = player.Id, Number = run.Number, CreatedOn = now };
+                    NuzlolRunViews.WriteColumns(entity, run, now);
+                    this.context.NuzlolRuns.Add(entity);
+
+                    // The rules just chosen become the ones offered for the next run.
+                    var profile = await this.context.NuzlolProfiles.FirstOrDefaultAsync(x => x.PlayerId == player.Id, cancellationToken);
+                    if (profile is null)
+                    {
+                        profile = new NuzlolProfile { PlayerId = player.Id };
+                        this.context.NuzlolProfiles.Add(profile);
+                    }
+
+                    profile.DefaultRules = NuzlolJson.Write(run.Rules);
+                    await this.context.SaveChangesAsync(cancellationToken);
+
+                    // The document carries its own ID, known only once saved.
+                    NuzlolRunViews.WriteColumns(entity, run, now);
+                    await this.context.SaveChangesAsync(cancellationToken);
+
+                    return await this.runs.View(entity.Id, player.Id, cancellationToken);
                 }
-
-                profile.DefaultRules = NuzlolJson.Write(run.Rules);
-                await this.context.SaveChangesAsync(cancellationToken);
-
-                // The document carries its own ID, known only once saved.
-                NuzlolRunViews.WriteColumns(entity, run, now);
-                await this.context.SaveChangesAsync(cancellationToken);
-
-                return await this.runs.View(entity.Id, player.Id, cancellationToken);
+                finally
+                {
+                    foreach (var release in held)
+                    {
+                        release.Dispose();
+                    }
+                }
             }
         }
     }

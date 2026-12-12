@@ -62,6 +62,26 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         Task<NuzlolActionResultDto> Sync(int runId, int? viewerId, bool refresh, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Applies the games the run has not seen yet, in order, for nobody in particular (the background job): the
+        /// run's view, and the crew runs met in its games, are not worked out.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="refresh">Whether to ask Riot for new games first.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>A task.</returns>
+        Task SyncInBackground(int runId, bool refresh, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Draws the skins a run still waits for, once the owned skins of the account it is played on are known.
+        /// Nothing is read beyond the run, nor written, when the run is played on another account or draws nothing.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="puuid">The account whose owned skins were just read, in its stored form.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>Whether a skin was drawn (and the run saved).</returns>
+        Task<bool> DrawPendingSkins(int runId, string puuid, CancellationToken cancellationToken);
+
+        /// <summary>
         /// Reads a run.
         /// </summary>
         /// <param name="runId">Run ID.</param>

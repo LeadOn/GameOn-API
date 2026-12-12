@@ -61,14 +61,14 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
-        /// Annie support with the quest item and mage items is a support build: the support item decides.
+        /// Annie support with the quest item and mage items is a support build, an AP one: the support item decides.
         /// </summary>
         [Fact]
-        public void AnnieSupportWithMageItemsReadsAsSupport()
+        public void AnnieSupportWithMageItemsReadsAsSupportAp()
         {
             var items = new[] { 3871, 3118, 4646, 4645, 3020, 3116 };
 
-            Assert.Equal("Support", NuzlolArchetypes.ClassifyItems(items, NuzlolTestData.Catalog));
+            Assert.Equal("Support AP", NuzlolArchetypes.ClassifyItems(items, NuzlolTestData.Catalog));
         }
 
         /// <summary>
@@ -80,7 +80,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
             var items = new[] { 3871, 3118, 4646, 3020 };
 
             Assert.Equal("AP", NuzlolArchetypes.FairLabel(items, NuzlolTestData.Catalog, "AP"));
-            Assert.Equal("Support", NuzlolArchetypes.FairLabel(items, NuzlolTestData.Catalog, "Support"));
+            Assert.Equal("Support AP", NuzlolArchetypes.FairLabel(items, NuzlolTestData.Catalog, "Support AP"));
         }
 
         /// <summary>
@@ -106,33 +106,33 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
-        /// An enchanter build is a support build, quest item or not.
+        /// An enchanter build reads as Enchanter, quest item or not.
         /// </summary>
         [Fact]
-        public void EnchanterBuildReadsAsSupport()
+        public void EnchanterBuildReadsAsEnchanter()
         {
-            Assert.Equal("Support", NuzlolArchetypes.ClassifyItems(new[] { 3871, 6617, 3107, 2065, 3504, 3158 }, NuzlolTestData.Catalog));
-            Assert.Equal("Support", NuzlolArchetypes.ClassifyItems(new[] { 6617, 3107, 3222, 3158 }, NuzlolTestData.Catalog));
+            Assert.Equal("Enchanter", NuzlolArchetypes.ClassifyItems(new[] { 3871, 6617, 3107, 2065, 3504, 3158 }, NuzlolTestData.Catalog));
+            Assert.Equal("Enchanter", NuzlolArchetypes.ClassifyItems(new[] { 6617, 3107, 3222, 3158 }, NuzlolTestData.Catalog));
         }
 
         /// <summary>
-        /// A tank support build (Locket, Knight's Vow, Zeke's) is a support build.
+        /// A tank support build (Locket, Knight's Vow, Zeke's) reads as Support tank.
         /// </summary>
         [Fact]
-        public void TankSupportBuildReadsAsSupport()
+        public void TankSupportBuildReadsAsSupportTank()
         {
             var items = new[] { 3871, 3190, 3109, 3050, 3075, 3020 };
 
-            Assert.Equal("Support", NuzlolArchetypes.ClassifyItems(items, NuzlolTestData.Catalog));
+            Assert.Equal("Support tank", NuzlolArchetypes.ClassifyItems(items, NuzlolTestData.Catalog));
         }
 
         /// <summary>
-        /// The quest item alone is a support build.
+        /// The quest item alone does not tell which support build it is (Enchanter, tank, AP, AD): nothing to read.
         /// </summary>
         [Fact]
-        public void QuestItemAloneReadsAsSupport()
+        public void QuestItemAloneTellsNoArchetype()
         {
-            Assert.Equal("Support", NuzlolArchetypes.ClassifyItems(new[] { 3871, 3020 }, NuzlolTestData.Catalog));
+            Assert.Null(NuzlolArchetypes.ClassifyItems(new[] { 3871, 3020 }, NuzlolTestData.Catalog));
         }
     }
 }
