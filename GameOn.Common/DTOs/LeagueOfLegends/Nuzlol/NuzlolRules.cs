@@ -55,6 +55,13 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public bool? SupportAssistDrops { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether a champion the player does not own in League loses its affinity half as
+        /// fast: one point every other game it is not played, team and PC alike. Only when the League client told which
+        /// champions the account owns. Null on rules saved before 2026-12-12: one point a game for all.
+        /// </summary>
+        public bool? UnownedHalfDecay { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether kill drops are kept on a lost game.
         /// </summary>
         public bool DropOnDefeat { get; set; }

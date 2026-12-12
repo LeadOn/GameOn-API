@@ -142,6 +142,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 Summary = Summary(run, now),
                 ChampionStatus = status,
                 OwnedSkins = ctx is null ? new Dictionary<string, List<NuzlolSkinDto>>() : OwnedSkins(run, ctx),
+                OwnedChampions = ctx?.OwnedChampions?.OrderBy(k => int.TryParse(k, out var n) ? n : int.MaxValue).ToList(),
                 Upcoming = NuzlolEngine.UpcomingEvents(run, NuzlolEngine.UpcomingCount),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,

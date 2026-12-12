@@ -76,11 +76,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                     .OrderByDescending(x => x.OwnedSkinsUpdatedOn)
                     .FirstOrDefaultAsync(cancellationToken);
             var owned = NuzlolJson.ReadOrDefault<Dictionary<string, List<int>>>(profile?.OwnedSkins);
+            var champions = NuzlolJson.ReadOrDefault<List<string>>(profile?.OwnedChampions);
 
             return new NuzlolContext
             {
                 Catalog = catalog,
                 OwnedSkins = owned,
+                OwnedChampions = champions?.ToHashSet(),
                 Rng = new Random(),
                 Now = DateTime.UtcNow,
             };

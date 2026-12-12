@@ -656,8 +656,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             Log(run, rec.Win ? "victory" : "defeat", $"{(rec.Win ? "Victoire" : "Défaite")} avec {Short(played)} ({kda})", now, no, played.Uid);
 
             // Affinity: the team's, then the PC's, which only cools down
-            UpdateAffinity(run, played, rec, now, outcome.Toasts);
-            PcAffinity(run);
+            UpdateAffinity(run, played, rec, ctx.OwnedChampions, now, outcome.Toasts);
+            PcAffinity(run, ctx.OwnedChampions);
 
             // A defeat is a death. One life, shiny included.
             if (!rec.Win && run.Rules.DefeatKills && played.PreEvolution is not null)
@@ -2431,9 +2431,10 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// Affinity: +1 for the champion played, -1 for the rest of the team. At the limit the champion rests for a
         /// few games (it cannot be played), then comes back one point under it. At 0 the neglect counter runs: sad
         /// from NeglectAfter, then a chance to leave at each game (LeaveChances, rules from 2026-12-12), gone at
-        /// LeaveAfter (for sure at 100 %).
+        /// LeaveAfter (for sure at 100 %). A champion the player does not own loses its point every other game
+        /// (UnownedHalfDecay, rules from 2026-12-12).
         /// </summary>
-        private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
+        private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, ISet<string>? ownedChampions, DateTime now, List<NuzlolToast> toasts)
         {
             var r = run.Rules;
             foreach (var c in TeamChamps(run).Where(c => c.Status == "alive"))
@@ -2443,6 +2444,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     c.Idle = 0;
                     c.Sad = false;
+                    c.HalfDecay = false;
                     c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
 
                     // Played while resting: nobody else could be (NuzlolRuleBook.BlockedByRest), the rest goes on.
@@ -2479,7 +2481,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
 
                 var before = c.Affinity;
-                c.Affinity = Math.Max(0, before - 1);
+                NuzlolRuleBook.Decay(r, c, ownedChampions);
 
                 // Affinity does not count for a shiny, and the game it drops to 0 does not count either.
                 if (c.Shiny || before > 0)
@@ -2518,12 +2520,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         // On the PC a champion never leaves (since 2026-12-10, whatever PcLeaveAfter says): every counted game takes one
-        // affinity point, down to 0 and no lower — no neglect counter, no sadness there. A resting one's affinity waits.
-        private static void PcAffinity(NuzlolRunState run)
+        // affinity point, down to 0 and no lower — no neglect counter, no sadness there. A resting one's affinity waits. One
+        // the player does not own loses its point every other game, as in the team.
+        private static void PcAffinity(NuzlolRunState run, ISet<string>? ownedChampions)
         {
             foreach (var c in PcChamps(run).Where(c => c.Status == "alive" && c.RestLeft == 0 && c.Affinity > 0))
             {
-                c.Affinity--;
+                NuzlolRuleBook.Decay(run.Rules, c, ownedChampions);
             }
         }
 
