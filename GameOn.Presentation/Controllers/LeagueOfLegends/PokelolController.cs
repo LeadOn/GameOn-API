@@ -8,6 +8,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolGameLinks;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboard;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatus;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe;
@@ -94,6 +95,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [HttpGet("player/{playerId:int}/runs")]
         public async Task<ActionResult<List<PokelolRunCardDto>>> GetPlayerRuns(int playerId)
             => this.Ok(await this.mediator.Send(new GetPokelolPlayerRunsQuery { PlayerId = playerId }));
+
+        /// <summary>
+        /// Gets the PokeLoL runs that recorded some crew games.
+        /// </summary>
+        /// <param name="matchIds">Match IDs, repeated or comma-separated (at most 50 are read).</param>
+        /// <param name="playerId">LoL account to keep to, or none for every crew account in those games.</param>
+        /// <returns>One entry per run and game, in the order the match IDs were given.</returns>
+        [HttpGet("games")]
+        [SwaggerOperation(Summary = "Which runs recorded these games, with each game's record in the run.")]
+        public async Task<ActionResult<List<PokelolGameLinkDto>>> GetGameLinks([FromQuery] List<string> matchIds, [FromQuery] int? playerId)
+            => this.Ok(await this.mediator.Send(new GetPokelolGameLinksQuery { MatchIds = matchIds, PlayerId = playerId }));
 
         /// <summary>
         /// Gets a run.
