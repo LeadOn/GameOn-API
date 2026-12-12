@@ -130,10 +130,10 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
         /// <summary>
         /// Annie drawn at support buys the support item first, then mage items: the support item is part of every
-        /// path, and the build reads as Support, with support runes.
+        /// path, and the build reads as Support AP, with support runes.
         /// </summary>
         [Fact]
-        public void AnnieSupportBuildReadsAsSupport()
+        public void AnnieSupportBuildReadsAsSupportAp()
         {
             var pool = PokelolBuildPool.Build(new[] { PokelolTestData.AnnieSupport() }, PokelolTestData.Catalog);
             var kit = PokelolBuildPool.Draw(pool, "build:7:1:1", "opgg", PokelolTestData.Catalog);
@@ -144,8 +144,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(6, kit.Items.Count);
             Assert.Equal(3871, kit.Items[0]);
             var (_, build) = PokelolEngine.BaseKitFor(kit, null, PokelolTestData.Catalog, "Support");
-            Assert.Equal("Support", build);
-            Assert.True(PokelolArchetypes.KeystoneFits("Support", kit.Keystone), $"keystone {kit.Keystone}");
+            Assert.Equal("Support AP", build);
+            Assert.True(PokelolArchetypes.KeystoneFits("Support AP", kit.Keystone), $"keystone {kit.Keystone}");
         }
 
         /// <summary>

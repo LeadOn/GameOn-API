@@ -61,8 +61,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             provider.Ensure(run, new PokelolContext { Catalog = PokelolTestData.Catalog });
 
-            Assert.Equal("Support", option.Build);
-            Assert.True(PokelolArchetypes.KeystoneFits("Support", option.Kit.Keystone), $"keystone {option.Kit.Keystone}");
+            Assert.Equal("Support AP", option.Build);
+            Assert.True(PokelolArchetypes.KeystoneFits("Support AP", option.Kit.Keystone), $"keystone {option.Kit.Keystone}");
             Assert.Equal(option.Kit.Keystone, option.Kit.Page!.Keystone);
         }
 

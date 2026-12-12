@@ -56,19 +56,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun
             using (await this.runLock.Acquire(-player.Id, cancellationToken))
             {
                 var now = DateTime.UtcNow;
-                var mine = await this.context.PokelolRuns.Where(x => x.PlayerId == player.Id).ToListAsync(cancellationToken);
 
-                // Several runs, one played per queue: a new run sets the one being played in its queue aside.
-                foreach (var current in mine.Where(x => x.Mode == mode && x.Status is "starter" or "active" or "paused"))
-                {
-                    using (await this.runLock.Acquire(current.Id, cancellationToken))
-                    {
-                        var state = PokelolJson.ReadRun(current.State);
-                        PokelolEngine.ParkRun(state, now);
-                        current.UndoState = null;
-                        PokelolRunViews.WriteColumns(current, state, now);
-                    }
-                }
+                // The columns only: the runs set aside below are read again under their own lock.
+                var mine = await this.context.PokelolRuns
+                    .AsNoTracking()
+                    .Where(x => x.PlayerId == player.Id)
+                    .Select(x => new { x.Id, x.Number, x.Mode, x.Status })
+                    .ToListAsync(cancellationToken);
 
                 var account = new PokelolAccount { Puuid = player.RiotGamesPUUID, RiotId = PokelolRunViews.PlayerRef(player).RiotId };
                 var rank = await this.runs.CurrentRank(player.Id, mode, cancellationToken);
@@ -84,26 +78,55 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun
                 var run = PokelolEngine.CreateRun(ctx, player.Id, mine.Count == 0 ? 1 : mine.Max(x => x.Number) + 1, mode, rules, account, rank, solo);
                 await this.baseKits.Fill(run, ctx, cancellationToken);
 
-                var entity = new PokelolRun { PlayerId = player.Id, Number = run.Number, CreatedOn = now };
-                PokelolRunViews.WriteColumns(entity, run, now);
-                this.context.PokelolRuns.Add(entity);
-
-                // The rules just chosen become the ones offered for the next run.
-                var profile = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == player.Id, cancellationToken);
-                if (profile is null)
+                // Several runs, one played per queue: a new run sets the one being played in its queue aside. Each is
+                // read under its lock and the lock is held until the new run is saved with it: a game applied to it in
+                // between would otherwise be overwritten by the document read before.
+                var held = new List<IDisposable>();
+                try
                 {
-                    profile = new PokelolProfile { PlayerId = player.Id };
-                    this.context.PokelolProfiles.Add(profile);
+                    foreach (var id in mine.Where(x => x.Mode == mode && x.Status is "starter" or "active" or "paused").Select(x => x.Id).Order())
+                    {
+                        held.Add(await this.runLock.Acquire(id, cancellationToken));
+                        var current = await this.context.PokelolRuns.FirstAsync(x => x.Id == id, cancellationToken);
+                        var state = PokelolJson.ReadRun(current.State);
+                        if (state.Status is not "starter" and not "active" and not "paused")
+                        {
+                            continue;
+                        }
+
+                        PokelolEngine.ParkRun(state, now);
+                        current.UndoState = null;
+                        PokelolRunViews.WriteColumns(current, state, now);
+                    }
+
+                    var entity = new PokelolRun { PlayerId = player.Id, Number = run.Number, CreatedOn = now };
+                    PokelolRunViews.WriteColumns(entity, run, now);
+                    this.context.PokelolRuns.Add(entity);
+
+                    // The rules just chosen become the ones offered for the next run.
+                    var profile = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == player.Id, cancellationToken);
+                    if (profile is null)
+                    {
+                        profile = new PokelolProfile { PlayerId = player.Id };
+                        this.context.PokelolProfiles.Add(profile);
+                    }
+
+                    profile.DefaultRules = PokelolJson.Write(run.Rules);
+                    await this.context.SaveChangesAsync(cancellationToken);
+
+                    // The document carries its own ID, known only once saved.
+                    PokelolRunViews.WriteColumns(entity, run, now);
+                    await this.context.SaveChangesAsync(cancellationToken);
+
+                    return await this.runs.View(entity.Id, player.Id, cancellationToken);
                 }
-
-                profile.DefaultRules = PokelolJson.Write(run.Rules);
-                await this.context.SaveChangesAsync(cancellationToken);
-
-                // The document carries its own ID, known only once saved.
-                PokelolRunViews.WriteColumns(entity, run, now);
-                await this.context.SaveChangesAsync(cancellationToken);
-
-                return await this.runs.View(entity.Id, player.Id, cancellationToken);
+                finally
+                {
+                    foreach (var release in held)
+                    {
+                        release.Dispose();
+                    }
+                }
             }
         }
     }

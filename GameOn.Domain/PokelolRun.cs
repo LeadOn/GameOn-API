@@ -35,7 +35,7 @@ namespace GameOn.Domain
         public string Mode { get; set; } = "solo";
 
         /// <summary>
-        /// Gets or sets the run status: starter, active, paused, over or abandoned.
+        /// Gets or sets the run status: starter, active, paused, parked, over or abandoned.
         /// </summary>
         public string Status { get; set; } = "starter";
 
@@ -88,6 +88,13 @@ namespace GameOn.Domain
         /// Gets or sets what the last synchronisation had to say, when it held a game back (waiting for its LP), in French.
         /// </summary>
         public string? SyncMessage { get; set; }
+
+        /// <summary>
+        /// Gets or sets the row version SQL Server bumps on every write. Runs are changed under an in-memory lock; this
+        /// is the safety net behind it: a write made from a stale read is refused instead of silently overwriting.
+        /// </summary>
+        [JsonIgnore]
+        public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
         /// <summary>
         /// Gets or sets the player.

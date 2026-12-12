@@ -70,7 +70,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [HttpPost("me/skins")]
         [Authorize]
         public async Task<ActionResult<PokelolMeDto>> SetSkins([FromBody] PokelolOwnedSkinsRequest request)
-            => this.Ok(await this.mediator.Send(new SetPokelolOwnedSkinsCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), Request = request }));
+            => this.Ok(await this.mediator.Send(new SetPokelolOwnedSkinsCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), Request = request }));
 
         /// <summary>
         /// What the game in progress means for the signed-in player's run.
