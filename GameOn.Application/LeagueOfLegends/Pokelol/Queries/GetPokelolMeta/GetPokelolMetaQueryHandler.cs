@@ -75,6 +75,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMeta
                 DefaultRules = PokelolRuleBook.DefaultRules(),
                 ShopItems = PokelolRuleBook.ShopItems.ToList(),
                 LevelPerks = PokelolRuleBook.LevelPerks.ToDictionary(x => x.Key, x => x.Value),
+                LevelSlots = PokelolRuleBook.LevelSlots(),
+                SummonerSpells = PokelolRuleBook.SummonerSpells(),
                 ShardRows = PokelolRunePages.ShardRows.Select(row => row.ToList()).ToList(),
                 Archetypes = PokelolArchetypes.All.ToList(),
             };

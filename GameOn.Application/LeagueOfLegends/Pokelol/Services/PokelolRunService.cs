@@ -134,7 +134,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 var entity = await this.LoadOwned(runId, playerId, cancellationToken);
                 if (entity.UndoState is null)
                 {
-                    throw new PokelolEngineException("Rien à annuler : seule la dernière game peut l’être, juste après avoir été comptée.", 409);
+                    throw new PokelolEngineException("Rien à annuler : seule la dernière game peut l’être, juste après avoir été comptée.", 409, PokelolErrorCodes.NothingToUndo);
                 }
 
                 var current = Read(entity);
@@ -201,7 +201,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .AsNoTracking()
                 .Include(x => x.Player)
                 .FirstOrDefaultAsync(x => x.Id == runId, cancellationToken)
-                ?? throw new PokelolEngineException("Run introuvable.", 404);
+                ?? throw new PokelolEngineException("Run introuvable.", 404, PokelolErrorCodes.RunNotFound);
 
             var run = Read(entity);
             var ctx = run.Status is "starter" or "active" or "paused" ? await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken) : null;
@@ -241,7 +241,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .Where(x => x.Id == runId && x.PlayerId == playerId)
                 .Select(x => new { x.Mode, x.Status })
                 .FirstOrDefaultAsync(cancellationToken)
-                ?? throw new PokelolEngineException("Run introuvable.", 404);
+                ?? throw new PokelolEngineException("Run introuvable.", 404, PokelolErrorCodes.RunNotFound);
             if (head.Status != "parked")
             {
                 throw new PokelolEngineException("Cette run n’est pas mise de côté.");
@@ -307,7 +307,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .Where(x => x.Id == runId)
                 .Select(x => new { x.Status, x.PlayerId, x.Player.RiotGamesPUUID, x.Player.LolRefreshedOn })
                 .FirstOrDefaultAsync(cancellationToken)
-                ?? throw new PokelolEngineException("Run introuvable.", 404);
+                ?? throw new PokelolEngineException("Run introuvable.", 404, PokelolErrorCodes.RunNotFound);
 
             // Riot is asked outside the run's lock: an import takes seconds and the page must stay usable meanwhile.
             if (refresh
@@ -450,14 +450,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
         private async Task<PokelolRun> Load(int runId, CancellationToken cancellationToken)
             => await this.context.PokelolRuns.Include(x => x.Player).FirstOrDefaultAsync(x => x.Id == runId, cancellationToken)
-               ?? throw new PokelolEngineException("Run introuvable.", 404);
+               ?? throw new PokelolEngineException("Run introuvable.", 404, PokelolErrorCodes.RunNotFound);
 
         private async Task<PokelolRun> LoadOwned(int runId, int playerId, CancellationToken cancellationToken)
         {
             var entity = await this.Load(runId, cancellationToken);
             if (entity.PlayerId != playerId)
             {
-                throw new PokelolEngineException("Cette run n’est pas la tienne : tu peux la regarder, pas la jouer.", 403);
+                throw new PokelolEngineException("Cette run n’est pas la tienne : tu peux la regarder, pas la jouer.", 403, PokelolErrorCodes.NotOwner);
             }
 
             return entity;

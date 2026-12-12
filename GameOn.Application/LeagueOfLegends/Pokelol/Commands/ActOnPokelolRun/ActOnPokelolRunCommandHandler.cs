@@ -94,7 +94,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                     return PokelolEngine.BuyItem(run, Required(p.Item, "Objet"), p.Parents, ctx);
                 },
                 "use" => (run, ctx) => PokelolEngine.UseItem(run, Required(p.Item, "Objet"), p.Target, ctx.Now),
-                _ => throw new PokelolEngineException($"Action inconnue : {request.Action}.", 404),
+                _ => throw new PokelolEngineException($"Action inconnue : {request.Action}.", 404, PokelolErrorCodes.UnknownAction),
             };
 
             return await this.runs.Act(request.RunId, player.Id, keepUndo, action, cancellationToken);

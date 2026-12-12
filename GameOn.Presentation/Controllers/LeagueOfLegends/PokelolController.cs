@@ -11,6 +11,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncPokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRuns;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolEggPreview;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolGameLinks;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboard;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatus;
@@ -121,6 +122,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
             var viewer = this.User.Identity?.IsAuthenticated == true ? this.User.GetConnectedPlayer() : null;
             return this.Ok(await this.mediator.Send(new GetPokelolRunQuery { RunId = id, ConnectedPlayer = viewer }));
         }
+
+        /// <summary>
+        /// What an egg from the parents chosen so far could hatch in a run, by the rule its buy applies. Draws nothing.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="parents">The UIDs of the parents chosen: one or two.</param>
+        /// <returns>The preview.</returns>
+        [HttpGet("runs/{id:int}/eggs/preview")]
+        [SwaggerOperation(Summary = "The champions an egg from these parents could hatch (400 when a parent may not be one, 503 without positions and regions).")]
+        public async Task<ActionResult<PokelolEggPreviewDto>> GetEggPreview(int id, [FromQuery] List<string> parents)
+            => this.Ok(await this.mediator.Send(new GetPokelolEggPreviewQuery { RunId = id, Parents = parents }));
 
         /// <summary>
         /// Starts a new run; the run being played is archived. Rules sent by a player who is not an admin are ignored.

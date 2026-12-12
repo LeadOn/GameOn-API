@@ -45,12 +45,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun
                 var entity = await this.context.PokelolRuns
                     .Include(x => x.Player)
                     .FirstOrDefaultAsync(x => x.Id == request.RunId, cancellationToken)
-                    ?? throw new PokelolEngineException("Run introuvable.", 404);
+                    ?? throw new PokelolEngineException("Run introuvable.", 404, PokelolErrorCodes.RunNotFound);
 
                 // A game applied or an action taken since the editor read the run would be wiped out.
                 if (PokelolAdminEdits.Revision(entity.State) != request.Request.Revision)
                 {
-                    throw new PokelolEngineException("La run a changé depuis que tu l’as ouverte (une game, une action) : recharge-la avant de la modifier.", 409);
+                    throw new PokelolEngineException("La run a changé depuis que tu l’as ouverte (une game, une action) : recharge-la avant de la modifier.", 409, PokelolErrorCodes.RunChanged);
                 }
 
                 var stored = PokelolJson.ReadRun(entity.State);
@@ -73,7 +73,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun
                         .FirstOrDefaultAsync(cancellationToken);
                     if (other is not null)
                     {
-                        throw new PokelolEngineException($"La run #{other} est déjà jouée dans cette file : mets-la de côté ou termine-la d’abord.", 409);
+                        throw new PokelolEngineException($"La run #{other} est déjà jouée dans cette file : mets-la de côté ou termine-la d’abord.", 409, PokelolErrorCodes.QueueTaken);
                     }
                 }
 

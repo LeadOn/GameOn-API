@@ -46,7 +46,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun
             var player = await PokelolPlayers.Require(this.mediator, request.ConnectedPlayer, cancellationToken);
             if (string.IsNullOrEmpty(player.RiotGamesPUUID))
             {
-                throw new PokelolEngineException("Renseigne d’abord ton Riot ID dans Paramètres : la run suit les games de ce compte.", 409);
+                throw new PokelolEngineException("Renseigne d’abord ton Riot ID dans Paramètres : la run suit les games de ce compte.", 409, PokelolErrorCodes.RiotIdMissing);
             }
 
             var mode = PokelolRuleBook.NormMode(request.Request.Mode);

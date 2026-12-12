@@ -34,7 +34,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRun
                 .AsNoTracking()
                 .Include(x => x.Player)
                 .FirstOrDefaultAsync(x => x.Id == request.RunId, cancellationToken)
-                ?? throw new PokelolEngineException("Run introuvable.", 404);
+                ?? throw new PokelolEngineException("Run introuvable.", 404, PokelolErrorCodes.RunNotFound);
 
             var state = PokelolJson.ReadRun(entity.State);
             state.Id = entity.Id;

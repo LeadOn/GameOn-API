@@ -74,7 +74,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
                 : player;
             if (account is null)
             {
-                throw new PokelolEngineException("Le client LoL est connecté sur un compte qui n'est ni le tien ni un de tes smurfs : ses skins ne sont pas enregistrés.", 409);
+                throw new PokelolEngineException("Le client LoL est connecté sur un compte qui n'est ni le tien ni un de tes smurfs : ses skins ne sont pas enregistrés.", 409, PokelolErrorCodes.WrongAccount);
             }
 
             var skinsJson = PokelolJson.Write(clean);

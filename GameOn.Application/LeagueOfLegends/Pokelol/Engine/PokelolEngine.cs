@@ -1381,6 +1381,38 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
+        /// What an egg from these parents could hatch, by the rule the buy applies (a champion not yet in the run
+        /// sharing a parent's main position or region), and refused the same way when a parent may not be one. Draws
+        /// nothing and changes nothing.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="parentUids">The parents chosen so far: one or two.</param>
+        /// <param name="traits">Champion positions and regions; null when unavailable (503).</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>The preview.</returns>
+        public static PokelolEggPreviewDto EggPreview(PokelolRunState run, IReadOnlyList<string> parentUids, PokelolTraits? traits, DataDragonCatalog catalog)
+        {
+            var uids = parentUids.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToList();
+            if (uids.Count is 0 or > 2)
+            {
+                Fail("Choisis un ou deux parents.");
+            }
+
+            var parents = uids.Select(uid => EggParentOrFail(run, uid)).ToList();
+            var known = traits ?? throw TraitsUnavailable();
+            var described = parents.Select(c => EggParentOf(c, "chosen", known)).ToList();
+            var (roles, regions, pool) = EggPool(run, described, known, catalog);
+            return new PokelolEggPreviewDto
+            {
+                Parents = described,
+                Roles = roles,
+                Regions = regions,
+                RegionNames = regions.Select(known.RegionName).ToList(),
+                Pool = pool,
+            };
+        }
+
+        /// <summary>
         /// Sets the run aside: it no longer receives games, until it is taken back. Another run of its queue can be
         /// played meanwhile.
         /// </summary>
@@ -1724,7 +1756,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             Log(run, "capture", $"Capture de {Display(ch)}{(ch.Shiny ? " ✦ SHINY" : string.Empty)}{(dest == "pc" ? " (au PC)" : string.Empty)}", now, w.GameNo, ch.Uid);
             return new PokelolOutcome
             {
-                Toasts = { Toast("capture", $"{(ch.Shiny ? "✦ SHINY ! " : string.Empty)}{Short(ch)} capturé·e !", dest == "team" ? "Rejoint l’équipe" : "Rangé·e au PC", ch.ChampionId) },
+                Toasts = { Toast("capture", $"{(ch.Shiny ? "✦ SHINY ! " : string.Empty)}{Short(ch)} capturé·e !", dest == "team" ? "Rejoint l’équipe" : "Rangé·e au PC", ch.ChampionId, shiny: ch.Shiny) },
             };
         }
 
@@ -2170,8 +2202,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
         }
 
-        private static PokelolToast Toast(string kind, string title, string text, string? icon = null, string? uid = null)
-            => new PokelolToast { Kind = kind, Title = title, Text = text, Icon = icon, Uid = uid };
+        private static PokelolToast Toast(string kind, string title, string text, string? icon = null, string? uid = null, bool shiny = false)
+            => new PokelolToast { Kind = kind, Title = title, Text = text, Icon = icon, Uid = uid, Shiny = shiny };
 
         private static PokelolKit Recorded(PokelolKit kit) => new PokelolKit
         {
@@ -2869,7 +2901,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 var on = hit > e.KillsByMe ? "assist" : "kill";
                 Log(run, "drop", $"Drop sur {on} : {e.Name}{(shiny ? " ✦ SHINY" : string.Empty)} (build du joueur, {(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, rec.No, ch.Uid);
                 var skinText = skin.Num > 0 ? $" · {skin.Name}" : string.Empty;
-                toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{e.Name} droppé·e !", $"Avec le build exact du joueur{skinText} · {(dest == "team" ? "rejoint l’équipe" : "rangé·e au PC")}", ch.ChampionId, ch.Uid));
+                toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{e.Name} droppé·e !", $"Avec le build exact du joueur{skinText} · {(dest == "team" ? "rejoint l’équipe" : "rangé·e au PC")}", ch.ChampionId, ch.Uid, shiny));
             }
         }
 
@@ -3024,11 +3056,62 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             toasts.Add(Toast("capture", "Game de capture gagnée !", $"La roue t’attend : {n}"));
         }
 
+        private static PokelolEngineException TraitsUnavailable()
+            => new PokelolEngineException("Les postes et régions des champions sont indisponibles pour l’instant : réessaie dans un moment.", 503);
+
+        // A parent the player chose: alive in the run, and past its last egg's wait.
+        private static PokelolChampion EggParentOrFail(PokelolRunState run, string uid)
+        {
+            var c = GetChamp(run, uid);
+            if (c is null || c.Status != "alive")
+            {
+                Fail("Un parent doit être un champion en vie de ta run.");
+            }
+
+            if (!PokelolRuleBook.CanParentEgg(run, c!))
+            {
+                Fail($"{Short(c!)} est déjà parent d’un œuf récent : encore {PokelolRuleBook.EggWait(run, c!)} game(s) à attendre.");
+            }
+
+            return c!;
+        }
+
+        private static PokelolEggParent EggParentOf(PokelolChampion champion, string how, PokelolTraits traits)
+        {
+            var region = traits.RegionOf(champion.Key);
+            return new PokelolEggParent
+            {
+                Uid = champion.Uid,
+                Key = champion.Key,
+                ChampionId = champion.ChampionId,
+                Name = champion.Name,
+                Role = traits.RoleOf(champion.Key),
+                Region = region,
+                RegionName = region is null ? null : traits.RegionName(region),
+                How = how,
+            };
+        }
+
+        // What may hatch: any champion not yet in the run that shares a parent's main position or region.
+        private static (List<string> Roles, List<string> Regions, List<string> Pool) EggPool(PokelolRunState run, IReadOnlyList<PokelolEggParent> parents, PokelolTraits traits, DataDragonCatalog catalog)
+        {
+            var roles = parents.Select(x => x.Role).OfType<string>().Distinct().ToList();
+            var regions = parents.Select(x => x.Region).OfType<string>().Distinct().ToList();
+            var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            var pool = catalog.Champions
+                .Where(c => !owned.Contains(c.Key))
+                .Where(c => (traits.RoleOf(c.Key) is string r && roles.Contains(r)) || (traits.RegionOf(c.Key) is string g && regions.Contains(g)))
+                .Select(c => c.Key)
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToList();
+            return (roles, regions, pool);
+        }
+
         private static PokelolEgg NewEgg(PokelolRunState run, PokelolShopItem item, IReadOnlyList<string>? chosenUids, PokelolContext ctx, int? gameNo)
         {
-            var traits = ctx.Traits ?? throw new PokelolEngineException("Les postes et régions des champions sont indisponibles pour l’instant : réessaie dans un moment.", 503);
+            var traits = ctx.Traits ?? throw TraitsUnavailable();
             var cooldown = run.Rules.EggCooldown;
-            var available = run.Champions.Where(c => c.Status == "alive" && run.ValidGames >= c.EggCooldownUntil).ToList();
+            var available = run.Champions.Where(c => PokelolRuleBook.CanParentEgg(run, c)).ToList();
 
             // The parents: the chosen ones first, then a draw among the run's other available champions.
             var chosen = (chosenUids ?? Array.Empty<string>()).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct().ToList();
@@ -3042,21 +3125,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 });
             }
 
-            var picked = new List<(PokelolChampion Champion, string How)>();
-            foreach (var uid in chosen)
-            {
-                var c = available.FirstOrDefault(x => x.Uid == uid);
-                if (c is null)
-                {
-                    var known = GetChamp(run, uid);
-                    Fail(known is null || known.Status != "alive"
-                        ? "Un parent doit être un champion en vie de ta run."
-                        : $"{Short(known)} est déjà parent d’un œuf récent : encore {known.EggCooldownUntil - run.ValidGames} game(s) à attendre.");
-                }
-
-                picked.Add((c!, "chosen"));
-            }
-
+            var picked = chosen.Select(uid => (Champion: EggParentOrFail(run, uid), How: "chosen")).ToList();
             while (picked.Count < 2)
             {
                 var rest = available.Where(c => picked.All(x => x.Champion.Uid != c.Uid)).ToList();
@@ -3068,32 +3137,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 picked.Add((rest[ctx.Rng.Next(rest.Count)], "random"));
             }
 
-            var parents = picked.Select(x =>
-            {
-                var region = traits.RegionOf(x.Champion.Key);
-                return new PokelolEggParent
-                {
-                    Uid = x.Champion.Uid,
-                    Key = x.Champion.Key,
-                    ChampionId = x.Champion.ChampionId,
-                    Name = x.Champion.Name,
-                    Role = traits.RoleOf(x.Champion.Key),
-                    Region = region,
-                    RegionName = region is null ? null : traits.RegionName(region),
-                    How = x.How,
-                };
-            }).ToList();
-
-            // What may hatch: any champion not yet in the run that shares a parent's main position or region.
-            var roles = parents.Select(x => x.Role).OfType<string>().Distinct().ToList();
-            var regions = parents.Select(x => x.Region).OfType<string>().Distinct().ToList();
-            var owned = run.Champions.Select(c => c.Key).ToHashSet();
-            var pool = ctx.Catalog.Champions
-                .Where(c => !owned.Contains(c.Key))
-                .Where(c => (traits.RoleOf(c.Key) is string r && roles.Contains(r)) || (traits.RegionOf(c.Key) is string g && regions.Contains(g)))
-                .Select(c => c.Key)
-                .OrderBy(k => k, StringComparer.Ordinal)
-                .ToList();
+            var parents = picked.Select(x => EggParentOf(x.Champion, x.How, traits)).ToList();
+            var (roles, regions, pool) = EggPool(run, parents, traits, ctx.Catalog);
             if (pool.Count == 0)
             {
                 Fail($"Aucun champion hors de ta run ne partage le poste ou la région de {parents[0].Name} et {parents[1].Name}.");
@@ -3319,7 +3364,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var dest = Place(run, ch);
             egg.ResultUid = ch.Uid;
             Log(run, "hatch", $"{egg.Name} éclos : {ch.Name}{(shiny ? " ✦ SHINY" : string.Empty)} ({(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, gameNo, ch.Uid);
-            toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{egg.Name} éclos !", $"{ch.Name} {(dest == "team" ? "rejoint l’équipe" : "est rangé·e au PC")}", ch.ChampionId, ch.Uid));
+            toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{egg.Name} éclos !", $"{ch.Name} {(dest == "team" ? "rejoint l’équipe" : "est rangé·e au PC")}", ch.ChampionId, ch.Uid, shiny));
         }
     }
 }

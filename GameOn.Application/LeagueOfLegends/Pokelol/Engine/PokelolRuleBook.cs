@@ -20,6 +20,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public const int NormalFlat = 15;
 
         /// <summary>
+        /// The highest level a champion reaches under any rules (<see cref="PokelolRules.MaxLevel"/> is clamped to it).
+        /// </summary>
+        public const int TopLevel = 10;
+
+        /// <summary>
         /// The shop.
         /// </summary>
         public static readonly IReadOnlyList<PokelolShopItem> ShopItems = new List<PokelolShopItem>
@@ -61,6 +66,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             [4] = "Saut éclair", [14] = "Embrasement", [12] = "Téléportation", [11] = "Châtiment", [7] = "Soins",
             [6] = "Fantôme", [21] = "Barrière", [3] = "Fatigue", [1] = "Purge",
         };
+
+        /// <summary>
+        /// The Data Dragon IDs of <see cref="RiftSpells"/> (their icon's name), by spell ID.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<int, string> RiftSpellKeys = new Dictionary<int, string>
+        {
+            [4] = "SummonerFlash", [14] = "SummonerDot", [12] = "SummonerTeleport", [11] = "SummonerSmite", [7] = "SummonerHeal",
+            [6] = "SummonerHaste", [21] = "SummonerBarrier", [3] = "SummonerExhaust", [1] = "SummonerBoost",
+        };
+
+        /// <summary>
+        /// The order <see cref="RiftSpells"/> are offered in: Flash first, then the most picked.
+        /// </summary>
+        public static readonly IReadOnlyList<int> RiftSpellOrder = new[] { 4, 14, 12, 11, 7, 6, 21, 3, 1 };
 
         /// <summary>
         /// Summoner's Rift queues, by ID, in French (to flag a game played in the wrong one).
@@ -248,7 +267,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             r.ShinyOdds = Clamp(r.ShinyOdds, 0, 100000);
             r.TeamSize = Clamp(r.TeamSize, 1, 10);
             r.TeamChangeEvery = Clamp(r.TeamChangeEvery, 1, 50);
-            r.MaxLevel = Clamp(r.MaxLevel, 1, 10);
+            r.MaxLevel = Clamp(r.MaxLevel, 1, TopLevel);
             r.ObedienceLimit = Clamp(r.ObedienceLimit, 0, 30);
             r.RestGames = Clamp(r.RestGames, 0, 10);
             r.AffinityStart = Clamp(r.AffinityStart, 0, 10);
@@ -420,6 +439,36 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="id">Spell ID.</param>
         /// <returns>Its name, or "sort {id}".</returns>
         public static string SpellName(int id) => RiftSpells.TryGetValue(id, out var name) ? name : $"sort {id}";
+
+        /// <summary>
+        /// The extra slots each level opens, levels 1 to <see cref="TopLevel"/>, as the meta serves them.
+        /// </summary>
+        /// <returns>The slots by level.</returns>
+        public static Dictionary<int, PokelolLevelSlotsDto> LevelSlots()
+            => Enumerable.Range(1, TopLevel).ToDictionary(level => level, level => new PokelolLevelSlotsDto { Items = ExtraSlotsAt(level), Spells = SpellSlotsAt(level) });
+
+        /// <summary>
+        /// The summoner spells a run may allow, in <see cref="RiftSpellOrder"/>, as the meta serves them.
+        /// </summary>
+        /// <returns>The spells.</returns>
+        public static List<PokelolMetaSpellDto> SummonerSpells()
+            => RiftSpellOrder.Select(id => new PokelolMetaSpellDto { Id = id, Name = RiftSpells[id], Key = RiftSpellKeys[id] }).ToList();
+
+        /// <summary>
+        /// Valid games a champion still waits before it may parent another egg; 0 when it may.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="champion">Champion.</param>
+        /// <returns>The games left.</returns>
+        public static int EggWait(PokelolRunState run, PokelolChampion champion) => Math.Max(0, champion.EggCooldownUntil - run.ValidGames);
+
+        /// <summary>
+        /// Whether a champion may parent an egg right now: alive, and past its last egg's wait.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="champion">Champion.</param>
+        /// <returns>True when it may.</returns>
+        public static bool CanParentEgg(PokelolRunState run, PokelolChampion champion) => champion.Status == "alive" && EggWait(run, champion) == 0;
 
         /// <summary>
         /// The affinity at which a champion turns capricious.

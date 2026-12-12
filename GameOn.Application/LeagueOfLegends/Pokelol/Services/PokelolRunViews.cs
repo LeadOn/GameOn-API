@@ -126,6 +126,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 {
                     Resting = PokelolRuleBook.IsResting(c),
                     Risks = PokelolRuleBook.LeaveRisks(run, c),
+                    ExtraItemSlots = PokelolRuleBook.ExtraSlotsAt(c.Level),
+                    ExtraSpellSlots = PokelolRuleBook.SpellSlotsAt(c.Level),
+                    EggWait = PokelolRuleBook.EggWait(run, c),
+                    EggParent = PokelolRuleBook.CanParentEgg(run, c),
                 };
             }
 

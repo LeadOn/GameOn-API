@@ -26,15 +26,22 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         /// <param name="message">Message shown to the player, in French.</param>
         /// <param name="statusCode">HTTP status the API answers with (400, 403, 404, 409).</param>
-        public PokelolEngineException(string message, int statusCode)
+        /// <param name="code">Machine-readable code (<see cref="PokelolErrorCodes"/>); null takes the status's.</param>
+        public PokelolEngineException(string message, int statusCode, string? code = null)
             : base(message)
         {
             this.StatusCode = statusCode;
+            this.Code = code ?? PokelolErrorCodes.ForStatus(statusCode);
         }
 
         /// <summary>
         /// Gets the HTTP status the API answers with.
         /// </summary>
         public int StatusCode { get; }
+
+        /// <summary>
+        /// Gets the machine-readable code the API answers with beside the message (<see cref="PokelolErrorCodes"/>).
+        /// </summary>
+        public string Code { get; }
     }
 }
