@@ -1250,6 +1250,12 @@ namespace GameOn.Persistence
                 entity.HasAlternateKey(e => new { e.MatchId, e.Puuid })
                     .HasName("AK_LoLGameParticipant_MatchId_Puuid");
 
+                // An account's games (PokeLoL looks for a run's new games by PUUID alone): the alternate key leads with
+                // the match and cannot serve it.
+                entity.HasIndex(e => e.Puuid)
+                    .HasDatabaseName("IX_LoLGameParticipant_Puuid")
+                    .IncludeProperties(e => e.MatchId);
+
                 entity.HasOne(e => e.Player)
                     .WithMany(f => f.LeagueOfLegendsGameParticipants)
                     .HasForeignKey(e => e.PlayerId)
@@ -1388,6 +1394,10 @@ namespace GameOn.Persistence
                 entity.Property(e => e.SyncMessage)
                     .HasColumnName("sync_message")
                     .HasMaxLength(200);
+
+                entity.Property(e => e.RowVersion)
+                    .HasColumnName("row_version")
+                    .IsRowVersion();
 
                 entity.HasIndex(e => new { e.PlayerId, e.Number })
                     .IsUnique()

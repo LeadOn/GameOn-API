@@ -13,6 +13,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     using GameOn.External.DataDragon.Models;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
@@ -39,7 +40,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         private readonly IDataDragonService dataDragon;
         private readonly IPokelolBaseKitProvider baseKits;
         private readonly IPokelolRunLock runLock;
-        private readonly ISender mediator;
+        private readonly IServiceScopeFactory scopes;
         private readonly ILogger<PokelolRunService> logger;
 
         /// <summary>
@@ -49,15 +50,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <param name="dataDragon">Data Dragon client.</param>
         /// <param name="baseKits">Base builds.</param>
         /// <param name="runLock">Run locks.</param>
-        /// <param name="mediator">Mediator.</param>
+        /// <param name="scopes">Scope factory, for the Riot refresh.</param>
         /// <param name="logger">Logger.</param>
-        public PokelolRunService(IApplicationDbContext context, IDataDragonService dataDragon, IPokelolBaseKitProvider baseKits, IPokelolRunLock runLock, ISender mediator, ILogger<PokelolRunService> logger)
+        public PokelolRunService(IApplicationDbContext context, IDataDragonService dataDragon, IPokelolBaseKitProvider baseKits, IPokelolRunLock runLock, IServiceScopeFactory scopes, ILogger<PokelolRunService> logger)
         {
             this.context = context;
             this.dataDragon = dataDragon;
             this.baseKits = baseKits;
             this.runLock = runLock;
-            this.mediator = mediator;
+            this.scopes = scopes;
             this.logger = logger;
         }
 
@@ -153,61 +154,43 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <inheritdoc/>
         public async Task<PokelolActionResultDto> Sync(int runId, int? viewerId, bool refresh, CancellationToken cancellationToken)
         {
-            var head = await this.context.PokelolRuns
-                .AsNoTracking()
-                .Where(x => x.Id == runId)
-                .Select(x => new { x.Status, x.PlayerId, x.Player.RiotGamesPUUID, x.Player.LolRefreshedOn })
-                .FirstOrDefaultAsync(cancellationToken)
-                ?? throw new PokelolEngineException("Run introuvable.", 404);
+            var (entity, run, ctx, toasts, now) = await this.SyncCore(runId, refresh, cancellationToken);
+            return new PokelolActionResultDto { Run = await this.WithMates(PokelolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), cancellationToken), Toasts = toasts };
+        }
 
-            // Riot is asked outside the run's lock: an import takes seconds and the page must stay usable meanwhile.
-            if (refresh
-                && head.Status is "active" or "paused"
-                && !string.IsNullOrEmpty(head.RiotGamesPUUID)
-                && (head.LolRefreshedOn is null || DateTime.UtcNow - head.LolRefreshedOn > RefreshCooldown))
-            {
-                await this.Refresh(head.PlayerId, cancellationToken);
-            }
+        /// <inheritdoc/>
+        public async Task SyncInBackground(int runId, bool refresh, CancellationToken cancellationToken)
+            => await this.SyncCore(runId, refresh, cancellationToken);
 
+        /// <inheritdoc/>
+        public async Task<bool> DrawPendingSkins(int runId, string puuid, CancellationToken cancellationToken)
+        {
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
-                var entity = await this.Load(runId, cancellationToken);
-                var run = Read(entity);
-                var toasts = new List<PokelolToast>();
-                var now = DateTime.UtcNow;
-                PokelolContext? ctx = null;
-
-                if (run.Status is "active" or "paused")
+                var entity = await this.context.PokelolRuns.FirstOrDefaultAsync(x => x.Id == runId, cancellationToken);
+                if (entity is null)
                 {
-                    var player = entity.Player;
-                    run.Account ??= new PokelolAccount();
-                    if (string.IsNullOrEmpty(run.Account.Puuid) && !string.IsNullOrEmpty(player.RiotGamesPUUID))
-                    {
-                        run.Account.Puuid = player.RiotGamesPUUID;
-                        run.Account.RiotId = PokelolRunViews.PlayerRef(player).RiotId;
-                    }
-
-                    ctx = await this.CreateContext(entity.PlayerId, run.Account.Puuid, cancellationToken);
-                    await this.AdoptRank(run, entity.PlayerId, now, cancellationToken);
-
-                    // A build is fixed before any game is judged.
-                    this.baseKits.Ensure(run, ctx);
-                    var (message, undo) = await this.ApplyNewGames(run, ctx, toasts, cancellationToken);
-                    await this.baseKits.Fill(run, ctx, cancellationToken);
-
-                    if (undo is not null)
-                    {
-                        entity.UndoState = undo;
-                    }
-
-                    entity.SyncMessage = message;
-                    PokelolRunViews.WriteColumns(entity, run, now);
+                    return false;
                 }
 
-                entity.LastSyncOn = now;
-                await this.context.SaveChangesAsync(cancellationToken);
+                var run = Read(entity);
+                if (run.Account?.Puuid != puuid)
+                {
+                    return false;
+                }
 
-                return new PokelolActionResultDto { Run = await this.WithMates(PokelolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), cancellationToken), Toasts = toasts };
+                var ctx = await this.CreateContext(entity.PlayerId, puuid, cancellationToken);
+
+                // Still unknown for this account (no list read for it): the pending skins keep waiting.
+                if (ctx.OwnedSkins is null || PokelolEngine.ApplyOwnedSkins(run, ctx) == 0)
+                {
+                    return false;
+                }
+
+                // The undo point is kept: it only brings back the game before, the skins are drawn again after it.
+                PokelolRunViews.WriteColumns(entity, run, ctx.Now);
+                await this.context.SaveChangesAsync(cancellationToken);
+                return true;
             }
         }
 
@@ -317,6 +300,66 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         private static PokelolRank ToRank(LeagueOfLegendsRankHistory snapshot)
             => new PokelolRank { Tier = snapshot.Tier, Division = snapshot.Rank, Lp = snapshot.LeaguePoints };
 
+        private async Task<(PokelolRun Entity, PokelolRunState Run, PokelolContext? Ctx, List<PokelolToast> Toasts, DateTime Now)> SyncCore(int runId, bool refresh, CancellationToken cancellationToken)
+        {
+            var head = await this.context.PokelolRuns
+                .AsNoTracking()
+                .Where(x => x.Id == runId)
+                .Select(x => new { x.Status, x.PlayerId, x.Player.RiotGamesPUUID, x.Player.LolRefreshedOn })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new PokelolEngineException("Run introuvable.", 404);
+
+            // Riot is asked outside the run's lock: an import takes seconds and the page must stay usable meanwhile.
+            if (refresh
+                && head.Status is "active" or "paused"
+                && !string.IsNullOrEmpty(head.RiotGamesPUUID)
+                && (head.LolRefreshedOn is null || DateTime.UtcNow - head.LolRefreshedOn > RefreshCooldown))
+            {
+                await this.Refresh(head.PlayerId, cancellationToken);
+            }
+
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.Load(runId, cancellationToken);
+                var run = Read(entity);
+                var toasts = new List<PokelolToast>();
+                var now = DateTime.UtcNow;
+                PokelolContext? ctx = null;
+
+                if (run.Status is "active" or "paused")
+                {
+                    var player = entity.Player;
+                    run.Account ??= new PokelolAccount();
+                    if (string.IsNullOrEmpty(run.Account.Puuid) && !string.IsNullOrEmpty(player.RiotGamesPUUID))
+                    {
+                        run.Account.Puuid = player.RiotGamesPUUID;
+                        run.Account.RiotId = PokelolRunViews.PlayerRef(player).RiotId;
+                    }
+
+                    ctx = await this.CreateContext(entity.PlayerId, run.Account.Puuid, cancellationToken);
+                    await this.AdoptRank(run, entity.PlayerId, now, cancellationToken);
+
+                    // A build is fixed before any game is judged.
+                    this.baseKits.Ensure(run, ctx);
+                    var (message, undo) = await this.ApplyNewGames(run, ctx, toasts, cancellationToken);
+                    await this.baseKits.Fill(run, ctx, cancellationToken);
+
+                    if (undo is not null)
+                    {
+                        entity.UndoState = undo;
+                    }
+
+                    entity.SyncMessage = message;
+                    PokelolRunViews.WriteColumns(entity, run, now);
+                }
+
+                entity.LastSyncOn = now;
+                await this.context.SaveChangesAsync(cancellationToken);
+
+                return (entity, run, ctx, toasts, now);
+            }
+        }
+
         /// <summary>
         /// Finds the other crew runs that played this run's recent games: a game shared by two Nuzlockers shows both runs.
         /// Computed on read, so a mate whose run syncs later still appears; nothing is stored.
@@ -335,7 +378,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             var seen = await this.context.LeagueOfLegendsGameParticipants
                 .AsNoTracking()
                 .Where(p => matchIds.Contains(p.MatchId) && (p.PlayerId != null || p.Puuid == puuid))
-                .Select(p => new { p.MatchId, p.Puuid, p.TeamId })
+                .Select(p => new { p.MatchId, p.Puuid, p.TeamId, p.PlayerId })
                 .ToListAsync(cancellationToken);
             var others = seen.Where(p => p.Puuid != puuid).ToList();
             if (others.Count == 0)
@@ -343,12 +386,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 return dto;
             }
 
+            // A run belongs to the tracked account that plays it: only the runs of the players met are read, and only
+            // those open while these games were played.
+            var playerIds = others.Select(p => p.PlayerId!.Value).Distinct().ToList();
             var myTeam = seen.Where(p => p.Puuid == puuid).GroupBy(p => p.MatchId).ToDictionary(x => x.Key, x => x.First().TeamId);
-            var from = run.Games.Where(g => matchIds.Contains(g.MatchId)).Min(g => g.EndedOn).AddHours(-2);
+            var games = run.Games.Where(g => matchIds.Contains(g.MatchId)).ToList();
+            var from = games.Min(g => g.EndedOn).AddHours(-2);
+            var to = games.Max(g => g.EndedOn).AddHours(2);
             var candidates = await this.context.PokelolRuns
                 .AsNoTracking()
                 .Include(x => x.Player)
-                .Where(x => x.Id != run.Id && x.StartedOn != null && (x.EndedOn == null || x.EndedOn >= from))
+                .Where(x => x.Id != run.Id && playerIds.Contains(x.PlayerId) && x.StartedOn != null && x.StartedOn <= to && (x.EndedOn == null || x.EndedOn >= from))
                 .ToListAsync(cancellationToken);
             var puuids = others.Select(p => p.Puuid).ToHashSet();
             foreach (var entity in candidates)
@@ -424,9 +472,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
         private async Task Refresh(int playerId, CancellationToken cancellationToken)
         {
+            // A scope of its own: a refresh that fails half-way (Riot down after the rank was read) leaves its changes in
+            // its own context, never in the one the run is saved with.
+            using var scope = this.scopes.CreateScope();
             try
             {
-                await this.mediator.Send(new UpdatePlayerSummonerCommand { Player = new Player { Id = playerId } }, cancellationToken);
+                var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
+                await mediator.Send(new UpdatePlayerSummonerCommand { Player = new Player { Id = playerId } }, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins
 {
+    using System.Globalization;
     using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe;
     using GameOn.Application.LeagueOfLegends.Pokelol.Services;
@@ -51,15 +52,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
                 throw new PokelolEngineException("Liste de skins illisible.");
             }
 
-            // Champion keys only, as Data Dragon writes them ("103"): anything else is dropped.
+            // Champion keys only, as Data Dragon writes them ("103"), for the champions and the skins alike: anything
+            // else is dropped.
             var champions = request.Request.Champions?
-                .Where(x => int.TryParse(x, out var key) && key > 0 && key.ToString() == x)
+                .Where(IsChampionKey)
                 .Distinct()
                 .OrderBy(int.Parse)
                 .ToList();
 
             var clean = skins
-                .Where(x => int.TryParse(x.Key, out _))
+                .Where(x => IsChampionKey(x.Key))
+                .OrderBy(x => int.Parse(x.Key))
                 .ToDictionary(x => x.Key, x => x.Value.Where(n => n > 0).Distinct().OrderBy(n => n).ToList());
 
             // Skins belong to a Riot account, and a player may sign the client in on their main or on any
@@ -74,45 +77,82 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
                 throw new PokelolEngineException("Le client LoL est connecté sur un compte qui n'est ni le tien ni un de tes smurfs : ses skins ne sont pas enregistrés.", 409);
             }
 
-            var profile = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == account.Id, cancellationToken);
+            var skinsJson = PokelolJson.Write(clean);
+            var championsJson = champions is null ? null : PokelolJson.Write(champions);
+            var now = DateTime.UtcNow;
+            var puuid = account.RiotGamesPUUID;
+            void Apply(PokelolProfile profile)
+            {
+                // A list sent again unchanged writes nothing but the time it was read: the context only sends the
+                // columns whose value changed.
+                profile.OwnedSkins = skinsJson;
+                if (championsJson is not null)
+                {
+                    profile.OwnedChampions = championsJson;
+                }
+
+                // The stored form of the PUUID, the one runs carry (`run.Account.Puuid`), never the client's.
+                profile.OwnedSkinsPuuid = puuid;
+                profile.OwnedSkinsUpdatedOn = now;
+            }
+
+            await this.SaveProfile(account.Id, Apply, cancellationToken);
+
+            // The champions waiting for their skin draw it now, in the runs played on this account only; a run is
+            // written only when one is drawn.
+            if (!string.IsNullOrEmpty(puuid))
+            {
+                var playing = await this.context.PokelolRuns
+                    .AsNoTracking()
+                    .Where(x => (x.PlayerId == player.Id || x.PlayerId == account.Id) && (x.Status == "starter" || x.Status == "active" || x.Status == "paused"))
+                    .Select(x => x.Id)
+                    .ToListAsync(cancellationToken);
+                foreach (var runId in playing)
+                {
+                    await this.runs.DrawPendingSkins(runId, puuid, cancellationToken);
+                }
+            }
+
+            // The player's page, with the skins of the account just read: the client may be signed in on a smurf,
+            // whose list is not the main's the page shows otherwise.
+            var me = await this.mediator.Send(new GetPokelolMeQuery { ConnectedPlayer = request.ConnectedPlayer, IsAdmin = request.IsAdmin }, cancellationToken);
+            me.OwnedSkins = clean.Values.Sum(x => x.Count);
+            me.OwnedSkinsUpdatedOn = now;
+            return me;
+        }
+
+        private static bool IsChampionKey(string? value)
+            => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var key) && key > 0 && key.ToString(CultureInfo.InvariantCulture) == value;
+
+        private async Task SaveProfile(int accountId, Action<PokelolProfile> apply, CancellationToken cancellationToken)
+        {
+            var profile = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == accountId, cancellationToken);
+            var created = profile is null;
             if (profile is null)
             {
-                profile = new PokelolProfile { PlayerId = account.Id };
+                profile = new PokelolProfile { PlayerId = accountId };
                 this.context.PokelolProfiles.Add(profile);
             }
 
-            profile.OwnedSkins = PokelolJson.Write(clean);
-            if (champions is not null)
+            apply(profile);
+            try
             {
-                profile.OwnedChampions = PokelolJson.Write(champions);
+                await this.context.SaveChangesAsync(cancellationToken);
             }
-
-            // The stored form of the PUUID, the one runs carry (`run.Account.Puuid`), never the client's.
-            profile.OwnedSkinsPuuid = account.RiotGamesPUUID;
-            profile.OwnedSkinsUpdatedOn = DateTime.UtcNow;
-            await this.context.SaveChangesAsync(cancellationToken);
-
-            // The champions waiting for their skin draw it now; the others keep theirs.
-            var waiting = await this.context.PokelolRuns
-                .AsNoTracking()
-                .Where(x => x.PlayerId == player.Id && (x.Status == "starter" || x.Status == "active" || x.Status == "paused"))
-                .Select(x => x.Id)
-                .ToListAsync(cancellationToken);
-            foreach (var runId in waiting)
+            catch (DbUpdateException) when (created)
             {
-                await this.runs.Act(
-                    runId,
-                    player.Id,
-                    true,
-                    (run, ctx) =>
-                    {
-                        PokelolEngine.ApplyOwnedSkins(run, ctx);
-                        return new PokelolOutcome();
-                    },
-                    cancellationToken);
-            }
+                // Another request created the profile meanwhile (a run created at the same time): the insert that lost
+                // is dropped and the list written over the one that won. Anything else rethrows.
+                this.context.PokelolProfiles.Remove(profile);
+                var existing = await this.context.PokelolProfiles.FirstOrDefaultAsync(x => x.PlayerId == accountId, cancellationToken);
+                if (existing is null)
+                {
+                    throw;
+                }
 
-            return await this.mediator.Send(new GetPokelolMeQuery { ConnectedPlayer = request.ConnectedPlayer }, cancellationToken);
+                apply(existing);
+                await this.context.SaveChangesAsync(cancellationToken);
+            }
         }
     }
 }
