@@ -35,7 +35,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
                 Assert.Equal(kit.Keystone, kit.Page!.Keystone);
             }
 
-            Assert.Equal(new HashSet<string?> { "AP", "Critique" }, archetypes);
+            Assert.Equal(new HashSet<string?> { "AP", "Crit" }, archetypes);
         }
 
         /// <summary>

@@ -61,8 +61,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
 
             provider.Ensure(run, new NuzlolContext { Catalog = NuzlolTestData.Catalog });
 
-            Assert.Equal("Support", option.Build);
-            Assert.True(NuzlolArchetypes.KeystoneFits("Support", option.Kit.Keystone), $"keystone {option.Kit.Keystone}");
+            Assert.Equal("Support AP", option.Build);
+            Assert.True(NuzlolArchetypes.KeystoneFits("Support AP", option.Kit.Keystone), $"keystone {option.Kit.Keystone}");
             Assert.Equal(option.Kit.Keystone, option.Kit.Page!.Keystone);
         }
 

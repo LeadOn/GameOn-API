@@ -20,6 +20,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SetNuzlolOwnedSkins
         public ConnectedPlayerDto ConnectedPlayer { get; set; } = new ConnectedPlayerDto();
 
         /// <summary>
+        /// Gets or sets a value indicating whether the user is an admin, for the default rules of the answer.
+        /// </summary>
+        public bool IsAdmin { get; set; }
+
+        /// <summary>
         /// Gets or sets the skins.
         /// </summary>
         public NuzlolOwnedSkinsRequest Request { get; set; } = new NuzlolOwnedSkinsRequest();

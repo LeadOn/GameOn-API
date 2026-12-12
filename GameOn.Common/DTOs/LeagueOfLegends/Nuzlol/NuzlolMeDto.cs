@@ -48,12 +48,13 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public NuzlolRules DefaultRules { get; set; } = new NuzlolRules();
 
         /// <summary>
-        /// Gets or sets how many skins the player owns, once the League client was read.
+        /// Gets or sets how many skins the player owns on their main account, once the League client was read. The
+        /// answer to <c>POST me/skins</c> gives those of the account just read instead (a smurf, maybe).
         /// </summary>
         public int? OwnedSkins { get; set; }
 
         /// <summary>
-        /// Gets or sets when the owned skins were last read.
+        /// Gets or sets when the owned skins were last read (same account as <see cref="OwnedSkins"/>).
         /// </summary>
         public DateTime? OwnedSkinsUpdatedOn { get; set; }
     }
