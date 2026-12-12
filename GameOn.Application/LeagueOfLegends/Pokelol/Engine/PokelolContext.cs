@@ -25,6 +25,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public Dictionary<string, List<int>>? OwnedSkins { get; set; }
 
         /// <summary>
+        /// Gets or sets the keys of the champions the player owns, null until the League client told them.
+        /// </summary>
+        public HashSet<string>? OwnedChampions { get; set; }
+
+        /// <summary>
         /// Gets or sets the random source of the non-deterministic draws (starters, wheels, eggs).
         /// </summary>
         public Random Rng { get; set; } = new Random();

@@ -154,6 +154,11 @@ Persistence`.
   games, puis les runs de ces comptes ouvertes à ce moment (`StartedOn` ≤ fin, `EndedOn` ≥ début, à une heure
   près), lues pour confirmer par `MatchId`. Une run appartient au compte LoL qui la joue (`PokelolRun.PlayerId`),
   smurf compris. Les `Mates` d'une run restent calculés à part.
+- **Champions possédés** : seule l'app desktop les connaît ; elle les envoie avec les skins (`champions`, null =
+  garder la liste d'avant, liste vide = ne possède rien) dans `PokelolProfile.OwnedChampions`. Une run les rend
+  en `OwnedChampions`, null sans le contexte du propriétaire (réponse d'un undo comprise). La règle
+  `UnownedHalfDecay` (runs neuves) fait perdre à un champion non possédé un point d'affinité une game sur deux
+  (`HalfDecay`) ; sans liste connue, rien ne change.
 - Les builds viennent d'OP.GG (`lol-api-champion.op.gg`), avec un instantané livré
   (`Services/PokelolBuildSnapshot.json`, régénéré par `scripts/generate_pokelol_build_snapshot.cs`).
 - Data Dragon liste des copies d'objets d'autres modes sous des ids à 6 chiffres : seuls les ids < 10 000 sont

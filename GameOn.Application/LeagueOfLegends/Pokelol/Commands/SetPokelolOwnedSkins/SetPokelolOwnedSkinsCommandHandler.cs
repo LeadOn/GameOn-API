@@ -45,10 +45,18 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
         {
             var player = await PokelolPlayers.Require(this.mediator, request.ConnectedPlayer, cancellationToken);
             var skins = request.Request.Skins ?? new Dictionary<string, List<int>>();
-            if (skins.Count > MaxChampions || skins.Values.Any(x => x is null || x.Count > MaxSkinsPerChampion))
+            if (skins.Count > MaxChampions || skins.Values.Any(x => x is null || x.Count > MaxSkinsPerChampion)
+                || request.Request.Champions?.Count > MaxChampions)
             {
                 throw new PokelolEngineException("Liste de skins illisible.");
             }
+
+            // Champion keys only, as Data Dragon writes them ("103"): anything else is dropped.
+            var champions = request.Request.Champions?
+                .Where(x => int.TryParse(x, out var key) && key > 0 && key.ToString() == x)
+                .Distinct()
+                .OrderBy(int.Parse)
+                .ToList();
 
             var clean = skins
                 .Where(x => int.TryParse(x.Key, out _))
@@ -74,6 +82,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
             }
 
             profile.OwnedSkins = PokelolJson.Write(clean);
+            if (champions is not null)
+            {
+                profile.OwnedChampions = PokelolJson.Write(champions);
+            }
 
             // The stored form of the PUUID, the one runs carry (`run.Account.Puuid`), never the client's.
             profile.OwnedSkinsPuuid = account.RiotGamesPUUID;

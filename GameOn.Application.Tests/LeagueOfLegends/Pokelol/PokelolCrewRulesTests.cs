@@ -30,6 +30,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(new List<int> { 10, 20, 50 }, fresh.LeaveChances);
             Assert.Equal(1, fresh.KillDropStep);
             Assert.True(fresh.SupportAssistDrops);
+            Assert.True(fresh.UnownedHalfDecay);
 
             var saved = PokelolRuleBook.FillNewRules(new PokelolRules { ObedienceLimit = 5, NeglectAfter = 4 });
             Assert.Equal((3, 6), (saved.ObedienceLimit, saved.NeglectAfter));
@@ -43,6 +44,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Null(stored.LeaveChances);
             Assert.Null(stored.KillDropStep);
             Assert.Null(stored.SupportAssistDrops);
+            Assert.Null(stored.UnownedHalfDecay);
             Assert.Equal(2, PokelolRuleBook.KillDropChanceAt(stored, 5));
             Assert.Equal(0, PokelolRuleBook.LeaveChanceAt(stored, 8));
         }
@@ -114,6 +116,67 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             Assert.Equal("gone", annie.Status);
             Assert.Equal(goneAt, played);
+        }
+
+        /// <summary>
+        /// A champion the player does not own loses one affinity point every other game, in the team as on the PC; an
+        /// owned one, or any when the owned champions are unknown or the run's rules predate it, one a game.
+        /// </summary>
+        /// <param name="owned">Keys of the champions owned, comma-separated; null when unknown.</param>
+        /// <param name="halfRule">The run's <see cref="PokelolRules.UnownedHalfDecay"/>.</param>
+        /// <param name="expected">Annie's affinity after each of four games without her, comma-separated.</param>
+        [Theory]
+        [InlineData("86", true, "4,3,3,2")]
+        [InlineData("86,1", true, "3,2,1,0")]
+        [InlineData(null, true, "3,2,1,0")]
+        [InlineData("86", null, "3,2,1,0")]
+        public void AnUnownedChampionCoolsDownHalfAsFast(string? owned, bool? halfRule, string expected)
+        {
+            foreach (var onPc in new[] { false, true })
+            {
+                var rules = PokelolRuleBook.DefaultRules();
+                rules.ObedienceLimit = 0;
+                rules.UnownedHalfDecay = halfRule;
+                var (run, annie) = SadRun(rules);
+                annie.Affinity = 4;
+                if (onPc)
+                {
+                    run.Team.Remove(annie.Uid);
+                    run.Pc.Add(annie.Uid);
+                }
+
+                var ctx = new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow, OwnedChampions = owned?.Split(',').ToHashSet() };
+                var seen = new List<int>();
+                for (var i = 0; i < 4; i++)
+                {
+                    PokelolEngine.ApplyGame(run, Game(run), ctx);
+                    seen.Add(annie.Affinity);
+                }
+
+                Assert.Equal(expected, string.Join(",", seen));
+                Assert.Equal(0, annie.Idle);
+            }
+        }
+
+        /// <summary>
+        /// The half point lost is forgotten once the champion is played, or once it is owned again.
+        /// </summary>
+        [Fact]
+        public void TheHalfPointIsForgottenOncePlayedOrOwned()
+        {
+            var rules = PokelolRuleBook.DefaultRules();
+            var annie = new PokelolChampion { Key = PokelolTestData.Annie, Affinity = 2 };
+            var none = new HashSet<string>();
+
+            PokelolRuleBook.Decay(rules, annie, none);
+            Assert.Equal((2, true), (annie.Affinity, annie.HalfDecay));
+            PokelolRuleBook.Decay(rules, annie, new HashSet<string> { PokelolTestData.Annie });
+            Assert.Equal((1, false), (annie.Affinity, annie.HalfDecay));
+            PokelolRuleBook.Decay(rules, annie, none);
+            PokelolRuleBook.Decay(rules, annie, none);
+            Assert.Equal((0, false), (annie.Affinity, annie.HalfDecay));
+            PokelolRuleBook.Decay(rules, annie, none);
+            Assert.Equal((0, false), (annie.Affinity, annie.HalfDecay));
         }
 
         /// <summary>

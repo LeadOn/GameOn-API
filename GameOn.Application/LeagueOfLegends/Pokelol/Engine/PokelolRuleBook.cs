@@ -115,7 +115,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// Brings rules saved before 2026-12-12 (an admin's defaults, which carry no <see cref="PokelolRules.LeaveChances"/>)
         /// to that day's: affinity up to 3, sad from 6 games at 0 affinity, a growing chance to leave from the 7th, drops
-        /// more likely on each takedown and on a support's assists. Only for a run about to start: a run's own rules are
+        /// more likely on each takedown and on a support's assists, half the affinity lost for a champion the player does
+        /// not own. Only for a run about to start: a run's own rules are
         /// never touched, a run started before keeps playing as it did. Idempotent.
         /// </summary>
         /// <param name="rules">Rules about to start a run.</param>
@@ -132,7 +133,51 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             rules.KillDropStep ??= 1;
             rules.SupportAssistDrops ??= true;
+            rules.UnownedHalfDecay ??= true;
             return rules;
+        }
+
+        /// <summary>
+        /// Whether a champion loses its affinity half as fast: the player does not own it in League, so cannot play it as
+        /// freely (<see cref="PokelolRules.UnownedHalfDecay"/>). Never while the owned champions are unknown.
+        /// </summary>
+        /// <param name="rules">Rules.</param>
+        /// <param name="champion">Champion.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
+        /// <returns>True when it loses one point every other game.</returns>
+        public static bool DecaysAtHalf(PokelolRules rules, PokelolChampion champion, ISet<string>? ownedChampions)
+            => rules.UnownedHalfDecay == true && ownedChampions is not null && !ownedChampions.Contains(champion.Key);
+
+        /// <summary>
+        /// Takes one affinity point from a champion that was not played, or half of one: a champion the player does not own
+        /// loses its point every other game. Never below 0.
+        /// </summary>
+        /// <param name="rules">Rules.</param>
+        /// <param name="champion">Champion.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
+        public static void Decay(PokelolRules rules, PokelolChampion champion, ISet<string>? ownedChampions)
+        {
+            if (champion.Affinity <= 0)
+            {
+                champion.Affinity = 0;
+                champion.HalfDecay = false;
+                return;
+            }
+
+            if (DecaysAtHalf(rules, champion, ownedChampions))
+            {
+                champion.HalfDecay = !champion.HalfDecay;
+                if (champion.HalfDecay)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                champion.HalfDecay = false;
+            }
+
+            champion.Affinity--;
         }
 
         /// <summary>
