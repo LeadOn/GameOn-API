@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.6.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.7.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -129,7 +129,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.6.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.7.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -235,6 +235,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.7.0** (2026-12-12) | NuzLoL rune pages as League builds them: the meta gives each tree's rows (`rows`) and the shards by row (`shardRows`); from rules version 2 the level 2 change (`keystone`) takes the whole new `page`, checked by `NuzlolRunePages` (keystone and one rune per row of the primary tree, another tree for two runes from two rows, a shard per row) — a keystone alone, which left the old tree's runes under it, is refused. An admin edit that changes a page is checked the same way. |
 | **8.6.0** (2026-12-12) | NuzLoL admin: `GET lol/nuzlol/admin/runs` (every run, any status), `GET lol/nuzlol/admin/runs/{id}` (a run and its whole document) and `PUT lol/nuzlol/admin/runs/{id}` (replaces the document, for the cases the rules did not foresee), `gameon_admin` only. The edit is refused (409) when the run's document changed since it was read (`revision`, a fingerprint of it: a sync rewrites an active run every few minutes) or when it would make two runs played in one queue, checked so the engine can read it back (`NuzlolAdminEdits`: identity and mode kept, statuses, team and PC, levels, nothing negative), drops the undo point and is written in the run's journal (`admin`). |
 | **8.5.0** (2026-12-12) | NuzLoL: the champions an account owns in League, sent by the desktop app with the skins (`champions` on `POST lol/nuzlol/me/skins`, stored in `NuzlolProfile.OwnedChampions`; migration `Added_NuzlolProfileOwnedChampions`) and returned on a run as `ownedChampions` (null while unknown). New rule `unownedHalfDecay` (new runs only): a champion not owned loses one affinity point every other game it is not played (`halfDecay` on the champion). |
 | **8.4.0** (2026-12-12) | NuzLoL: `GET lol/nuzlol/games` links crew games to the runs that recorded them (the runs of the accounts that played them, open at the time; 50 match IDs per call, optionally one account), with each game's record in the run. |

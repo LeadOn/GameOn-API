@@ -58,6 +58,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int? Keystone { get; set; }
 
         /// <summary>
+        /// Gets or sets the new rune page (`keystone`, from rules version 2: the whole page changes, never the keystone alone).
+        /// </summary>
+        public NuzlolRunePage? Page { get; set; }
+
+        /// <summary>
         /// Gets or sets the build perk: build or second.
         /// </summary>
         public string? Perk { get; set; }

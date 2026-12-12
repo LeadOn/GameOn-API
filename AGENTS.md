@@ -161,7 +161,13 @@ Persistence`.
   journal) ; les règles du jeu ne sont pas rejugées. La modification passe sous le verrou de la run, est refusée
   (409) si le document a changé depuis la lecture (`Revision`, une empreinte du document : pas `UpdatedOn`, qu'une
   synchro réécrit toutes les quelques minutes sur une run active) ou si deux runs se joueraient dans une file, et retire le point
-  d'annulation (un undo ramènerait le document d'avant).
+  d'annulation (un undo ramènerait le document d'avant). Une page de runes que la modification change doit être
+  valide (`NuzlolRunePages`) ; les autres ne sont pas rejugées.
+- **Pages de runes** : `NuzlolRunePages.Problem` dit ce que League refuserait (rune majeure et une rune par rangée
+  de l'arbre principal, un autre arbre pour deux runes de deux rangées, un fragment par rangée, `ShardRows`) ; les
+  rangées viennent de Data Dragon (`DataDragonRuneTree.Rows`, servies par la méta). Dès la v2, le changement de
+  niveau 2 (`keystone`) prend la page entière (`page`) : changer la rune majeure seule laissait sous elle les runes
+  de l'ancien arbre, une page injouable.
 - **Champions possédés** : seule l'app desktop les connaît ; elle les envoie avec les skins (`champions`, null =
   garder la liste d'avant, liste vide = ne possède rien) dans `NuzlolProfile.OwnedChampions`. Une run les rend
   en `OwnedChampions`, null sans le contexte du propriétaire (réponse d'un undo comprise). La règle

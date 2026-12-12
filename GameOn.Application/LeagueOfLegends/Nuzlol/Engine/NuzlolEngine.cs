@@ -1410,20 +1410,44 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// Level 2: change the imposed keystone (once).
+        /// Level 2: change the imposed runes (once). From rules version 2 the whole page is imposed, so the whole page
+        /// changes, and it must be one League accepts: a new keystone over the old tree's runes could not be played.
+        /// Version 1 imposes the keystone alone.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="uid">Champion UID.</param>
-        /// <param name="keystone">Keystone rune.</param>
+        /// <param name="keystone">Keystone rune (version 1).</param>
+        /// <param name="page">The new page (version 2 and later).</param>
+        /// <param name="catalog">Data Dragon catalog: the rune trees and their rows.</param>
         /// <param name="now">Current time.</param>
         /// <returns>The outcome.</returns>
-        public static NuzlolOutcome ChangeKeystone(NuzlolRunState run, string uid, int keystone, DateTime now)
+        public static NuzlolOutcome ChangeKeystone(NuzlolRunState run, string uid, int keystone, NuzlolRunePage? page, DataDragonCatalog catalog, DateTime now)
         {
             var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
             NeedLevel(c, 2, "Le changement de runes");
             if (c.PerksUsed.Runes)
             {
                 Fail("Changement de runes : déjà utilisé (c’est définitif).");
+            }
+
+            if (run.Version >= RulesV2)
+            {
+                if (page is null)
+                {
+                    Fail("Choisis la page de runes entière : la rune majeure seule ne suffit pas.");
+                }
+
+                var problem = NuzlolRunePages.Problem(page, catalog.Runes);
+                if (problem is not null)
+                {
+                    Fail(problem);
+                }
+
+                c.Kit.Page = NuzlolRunePages.Ordered(page!, catalog.Runes);
+                c.Kit.Keystone = page!.Keystone;
+                c.PerksUsed.Runes = true;
+                Log(run, "build", $"{Short(c)} change de page de runes (définitif)", now, champ: c.Uid);
+                return new NuzlolOutcome();
             }
 
             if (keystone <= 0)

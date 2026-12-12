@@ -8,6 +8,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.EditNuzlolRun
     using GameOn.Application.LeagueOfLegends.Nuzlol.Services;
     using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
     using GameOn.Common.Interfaces;
+    using GameOn.External.DataDragon.Interfaces;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
 
@@ -18,22 +19,26 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.EditNuzlolRun
     {
         private readonly IApplicationDbContext context;
         private readonly INuzlolRunLock runLock;
+        private readonly IDataDragonService dataDragon;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EditNuzlolRunCommandHandler"/> class.
         /// </summary>
         /// <param name="context">Database context.</param>
         /// <param name="runLock">Run lock.</param>
-        public EditNuzlolRunCommandHandler(IApplicationDbContext context, INuzlolRunLock runLock)
+        /// <param name="dataDragon">Data Dragon: the rune trees a changed rune page is checked against.</param>
+        public EditNuzlolRunCommandHandler(IApplicationDbContext context, INuzlolRunLock runLock, IDataDragonService dataDragon)
         {
             this.context = context;
             this.runLock = runLock;
+            this.dataDragon = dataDragon;
         }
 
         /// <inheritdoc/>
         public async Task<NuzlolAdminRunDocumentDto> Handle(EditNuzlolRunCommand request, CancellationToken cancellationToken)
         {
             var edited = request.Request.State ?? throw new NuzlolEngineException("Document de run manquant.");
+            var catalog = await this.dataDragon.GetCatalog(cancellationToken);
 
             using (await this.runLock.Acquire(request.RunId, cancellationToken))
             {
@@ -55,7 +60,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.EditNuzlolRun
                 stored.Mode = entity.Mode;
 
                 var now = DateTime.UtcNow;
-                NuzlolAdminEdits.Settle(stored, edited, request.Request.Reason, now);
+                NuzlolAdminEdits.Settle(stored, edited, request.Request.Reason, now, catalog.Runes);
 
                 if (NuzlolAdminEdits.Playing.Contains(edited.Status) && !NuzlolAdminEdits.Playing.Contains(entity.Status))
                 {

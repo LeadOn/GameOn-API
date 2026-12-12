@@ -36,5 +36,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the tree's other runes, slot by slot: the rest of a rune page.
         /// </summary>
         public List<NuzlolMetaRuneDto> Runes { get; set; } = new List<NuzlolMetaRuneDto>();
+
+        /// <summary>
+        /// Gets or sets the ids of <see cref="Runes"/>, row by row: a page takes one rune per row of its primary tree,
+        /// and two runes from two rows of its secondary tree.
+        /// </summary>
+        public List<List<int>> Rows { get; set; } = new List<List<int>>();
     }
 }

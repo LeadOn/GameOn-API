@@ -42,7 +42,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static readonly IReadOnlyDictionary<int, string> LevelPerks = new Dictionary<int, string>
         {
             [1] = "Tout est imposé : objets, page de runes et sorts d’invocateur",
-            [2] = "Changer de rune majeure (1 fois) · 1 objet en plus",
+            [2] = "Changer sa page de runes (1 fois) · 1 objet en plus",
             [3] = "Une 2e rune majeure · 2 objets en plus · 1 sort d’invocateur en plus",
             [4] = "3 objets en plus",
             [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus · 1 sort d’invocateur en plus",
