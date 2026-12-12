@@ -6,8 +6,11 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
 {
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRuns;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolGameLinks;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboard;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatus;
@@ -152,5 +155,36 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Authorize]
         public async Task<ActionResult<PokelolActionResultDto>> Act(int id, string name, [FromBody] PokelolActionRequest? request)
             => this.Ok(await this.mediator.Send(new ActOnPokelolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new PokelolActionRequest() }));
+
+        /// <summary>
+        /// Lists every run, any status, the latest changed first. Admins only.
+        /// </summary>
+        /// <returns>The runs.</returns>
+        [HttpGet("admin/runs")]
+        [Authorize(Roles = "gameon_admin")]
+        public async Task<ActionResult<List<PokelolAdminRunDto>>> GetAdminRuns()
+            => this.Ok(await this.mediator.Send(new GetPokelolAdminRunsQuery()));
+
+        /// <summary>
+        /// Gets a run with its whole document, to edit it. Admins only.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <returns>The run and its document.</returns>
+        [HttpGet("admin/runs/{id:int}")]
+        [Authorize(Roles = "gameon_admin")]
+        public async Task<ActionResult<PokelolAdminRunDocumentDto>> GetAdminRun(int id)
+            => this.Ok(await this.mediator.Send(new GetPokelolAdminRunQuery { RunId = id }));
+
+        /// <summary>
+        /// Replaces a run's document, for the cases the rules did not foresee. Admins only. Refused (409) when the run
+        /// document changed since it was read (its revision), or when it would make two runs played in one queue; the undo point is dropped.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="request">The document, when it was read and why.</param>
+        /// <returns>The run as stored.</returns>
+        [HttpPut("admin/runs/{id:int}")]
+        [Authorize(Roles = "gameon_admin")]
+        public async Task<ActionResult<PokelolAdminRunDocumentDto>> EditRun(int id, [FromBody] PokelolAdminRunEditRequest request)
+            => this.Ok(await this.mediator.Send(new EditPokelolRunCommand { RunId = id, Request = request }));
     }
 }

@@ -154,6 +154,14 @@ Persistence`.
   games, puis les runs de ces comptes ouvertes à ce moment (`StartedOn` ≤ fin, `EndedOn` ≥ début, à une heure
   près), lues pour confirmer par `MatchId`. Une run appartient au compte LoL qui la joue (`PokelolRun.PlayerId`),
   smurf compris. Les `Mates` d'une run restent calculés à part.
+- **Administration** : `lol/pokelol/admin/runs` (`gameon_admin`) liste les runs, sert le document entier et le
+  remplace (`PUT`) pour les cas que les règles n'ont pas prévus. `PokelolAdminEdits.Settle` vérifie seulement ce
+  qui garde le document lisible par le moteur (identité, numéro et mode gardés, statuts connus, équipe et PC cohérents,
+  niveaux bornés, rien de négatif) et règle ce qui en découle (compteur d'IDs, date de fin, ligne « admin » au
+  journal) ; les règles du jeu ne sont pas rejugées. La modification passe sous le verrou de la run, est refusée
+  (409) si le document a changé depuis la lecture (`Revision`, une empreinte du document : pas `UpdatedOn`, qu'une
+  synchro réécrit toutes les quelques minutes sur une run active) ou si deux runs se joueraient dans une file, et retire le point
+  d'annulation (un undo ramènerait le document d'avant).
 - **Champions possédés** : seule l'app desktop les connaît ; elle les envoie avec les skins (`champions`, null =
   garder la liste d'avant, liste vide = ne possède rien) dans `PokelolProfile.OwnedChampions`. Une run les rend
   en `OwnedChampions`, null sans le contexte du propriétaire (réponse d'un undo comprise). La règle
