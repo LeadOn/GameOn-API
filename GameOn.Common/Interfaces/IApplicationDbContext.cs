@@ -59,11 +59,6 @@ namespace GameOn.Common.Interfaces
         DbSet<TournamentPlayer> TournamentPlayers { get; set; }
 
         /// <summary>
-        /// Gets or sets Changelogs.
-        /// </summary>
-        DbSet<Changelog> Changelogs { get; set; }
-
-        /// <summary>
         /// Gets or sets League of Legends Rank History.
         /// </summary>
         DbSet<LeagueOfLegendsRankHistory> LeagueOfLegendsRankHistory { get; set; }

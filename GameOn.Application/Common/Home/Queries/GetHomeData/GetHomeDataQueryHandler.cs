@@ -4,7 +4,6 @@
 
 namespace GameOn.Application.Common.Home.Queries.GetHomeData
 {
-    using GameOn.Application.Common.Changelogs.Queries.GetLatestChangelog;
     using GameOn.Application.FIFA.Seasons.Queries.GetCurrentSeason;
     using GameOn.Application.FIFA.Tournaments.Queries.GetFeaturedTournaments;
     using GameOn.Common.DTOs.Common;
@@ -34,10 +33,7 @@ namespace GameOn.Application.Common.Home.Queries.GetHomeData
         /// <inheritdoc />
         public async Task<HomeDataDto> Handle(GetHomeDataQuery request, CancellationToken cancellationToken)
         {
-            var homeData = new HomeDataDto
-            {
-                LatestChangelog = await this.mediator.Send(new GetLatestChangelogQuery(), cancellationToken),
-            };
+            var homeData = new HomeDataDto();
 
             var currentSeason = await this.mediator.Send(new GetCurrentSeasonQuery(), cancellationToken);
             if (currentSeason is not null)
