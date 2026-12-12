@@ -103,12 +103,86 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static NuzlolRules DefaultRules()
         {
             var rules = new NuzlolRules();
+            FillNewRules(rules);
             foreach (var item in ShopItems)
             {
                 rules.Prices[item.Id] = item.Price;
             }
 
             return rules;
+        }
+
+        /// <summary>
+        /// Brings rules saved before 2026-12-12 (an admin's defaults, which carry no <see cref="NuzlolRules.LeaveChances"/>)
+        /// to that day's: affinity up to 3, sad from 6 games at 0 affinity, a growing chance to leave from the 7th, drops
+        /// more likely on each takedown and on a support's assists. Only for a run about to start: a run's own rules are
+        /// never touched, a run started before keeps playing as it did. Idempotent.
+        /// </summary>
+        /// <param name="rules">Rules about to start a run.</param>
+        /// <returns>The same rules.</returns>
+        public static NuzlolRules FillNewRules(NuzlolRules rules)
+        {
+            var defaults = new NuzlolRules();
+            if (rules.LeaveChances is null)
+            {
+                rules.ObedienceLimit = defaults.ObedienceLimit;
+                rules.NeglectAfter = defaults.NeglectAfter;
+                rules.LeaveChances = new List<int> { 10, 20, 50 };
+            }
+
+            rules.KillDropStep ??= 1;
+            rules.SupportAssistDrops ??= true;
+            return rules;
+        }
+
+        /// <summary>
+        /// The chance, in percent, that the n-th takedown on a champion in a game drops it: the base chance, plus
+        /// <see cref="NuzlolRules.KillDropStep"/> for each takedown on it before.
+        /// </summary>
+        /// <param name="rules">Rules.</param>
+        /// <param name="n">Takedown number on that champion, from 1.</param>
+        /// <returns>The chance, at most 100.</returns>
+        public static double KillDropChanceAt(NuzlolRules rules, int n)
+            => Math.Min(100, rules.KillDropChance + ((Math.Max(1, n) - 1) * Math.Max(0, rules.KillDropStep ?? 0)));
+
+        /// <summary>
+        /// How many takedowns on one champion roll for its drop: the kills, and in a game played support the assists too
+        /// (<see cref="NuzlolRules.SupportAssistDrops"/>). Kills roll first, so a drop on the n-th kill stays the same
+        /// whether assists count or not.
+        /// </summary>
+        /// <param name="rules">Rules.</param>
+        /// <param name="kills">Kills on that champion.</param>
+        /// <param name="assists">Assists on that champion.</param>
+        /// <param name="position">The position played (`UTILITY` for support), when known.</param>
+        /// <returns>The number of rolls, at most 50.</returns>
+        public static int DropRolls(NuzlolRules rules, int kills, int assists, string? position)
+        {
+            var support = rules.SupportAssistDrops == true && string.Equals(position, "UTILITY", StringComparison.OrdinalIgnoreCase);
+            return Math.Min(50, Math.Max(0, kills) + (support ? Math.Max(0, assists) : 0));
+        }
+
+        /// <summary>
+        /// The chance, in percent, that a sad champion leaves at the game that brings it to `idle` games at 0 affinity,
+        /// before <see cref="NuzlolRules.LeaveAfter"/> (which ends it for sure at <see cref="NuzlolRules.LeaveChance"/>
+        /// 100): 0 on rules without <see cref="NuzlolRules.LeaveChances"/>.
+        /// </summary>
+        /// <param name="rules">Rules.</param>
+        /// <param name="idle">Games at 0 affinity, this one included.</param>
+        /// <returns>The chance.</returns>
+        public static int LeaveChanceAt(NuzlolRules rules, int idle)
+        {
+            var chances = rules.LeaveChances;
+            if (chances is null || chances.Count == 0 || rules.NeglectAfter <= 0 || idle <= rules.NeglectAfter)
+            {
+                return 0;
+            }
+
+            if (rules.LeaveAfter > 0 && idle >= rules.LeaveAfter)
+            {
+                return rules.LeaveChance;
+            }
+
+            return chances[Math.Min(chances.Count - 1, idle - rules.NeglectAfter - 1)];
         }
 
         /// <summary>
@@ -138,6 +212,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             r.LeaveAfter = Clamp(r.LeaveAfter, 0, 50);
             r.PcLeaveAfter = Clamp(r.PcLeaveAfter, 0, 100);
             r.LeaveChance = Clamp(r.LeaveChance, 0, 100);
+            r.LeaveChances = r.LeaveChances?.Take(10).Select(c => Clamp(c, 0, 100)).ToList();
+            r.KillDropStep = r.KillDropStep is null ? null : Math.Max(0, Math.Min(100, r.KillDropStep.Value));
             r.BuildPenalty = r.BuildPenalty == "none" ? "none" : "noReward";
             r.MaxEggs = Clamp(r.MaxEggs, 1, 6);
             r.EggCooldown = Clamp(r.EggCooldown, 0, 50);
@@ -168,6 +244,46 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <param name="mode">Mode as sent.</param>
         /// <returns>solo, flex or normal.</returns>
         public static string NormMode(string? mode) => mode is "flex" or "normal" ? mode : "solo";
+
+        /// <summary>
+        /// What a mode multiplies the leaderboard score by: normal games 1, Flex 1.5, Solo/Duo 2.
+        /// </summary>
+        /// <param name="mode">Mode.</param>
+        /// <returns>The factor.</returns>
+        public static double QueueFactor(string? mode) => NormMode(mode) switch
+        {
+            "normal" => 1,
+            "flex" => 1.5,
+            _ => 2,
+        };
+
+        /// <summary>
+        /// What the average elo of a run multiplies the leaderboard score by: 1 in Iron, then 0.5 more per tier, 5.5 in
+        /// Challenger. Absolute LP read every Master and above as Master: from there, the tiers the games ended in tell
+        /// Grandmaster and Challenger apart.
+        /// </summary>
+        /// <param name="avgAbs">Average absolute LP after each game, or null.</param>
+        /// <param name="tiers">The tier after each game.</param>
+        /// <returns>The factor, 1 without an elo.</returns>
+        public static double EloFactor(int? avgAbs, IEnumerable<string?> tiers)
+        {
+            if (avgAbs is null)
+            {
+                return 1;
+            }
+
+            var index = NuzlolRanks.TierIndex(NuzlolRanks.FromAbs(avgAbs.Value).Tier);
+            if (index >= NuzlolRanks.TierIndex("MASTER"))
+            {
+                var apex = tiers.Select(NuzlolRanks.TierIndex).Where(i => i >= index).ToList();
+                if (apex.Count > 0)
+                {
+                    index = (int)Math.Round(apex.Average(), MidpointRounding.AwayFromZero);
+                }
+            }
+
+            return 1 + (0.5 * Math.Max(0, index));
+        }
 
         /// <summary>
         /// The queues a mode counts.
@@ -300,7 +416,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         /// <summary>
         /// Draws what a game that is not a capture game is worth: rarely double experience, otherwise an
-        /// objective paying shop gold.
+        /// objective paying shop gold. Not drawn since 2026-12-12 (they paid too much): kept with its objectives for the
+        /// events being designed, and for the tests that pin the draw.
         /// </summary>
         /// <param name="rules">Rules.</param>
         /// <param name="rng">Random source in [0, 1).</param>
@@ -407,7 +524,26 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             var idle = champion.Idle;
             const string Fix = "Joue-le à la prochaine game (affinité +1) ou donne-lui une friandise. Au PC, il ne risque rien.";
-            if (r.LeaveChance >= 100 && r.NeglectAfter > 0 && idle >= r.NeglectAfter)
+            if (r.LeaveChances is { Count: > 0 } && r.NeglectAfter > 0 && idle >= r.NeglectAfter)
+            {
+                // Sad (rules from 2026-12-12): each game without it may make it leave, more and more likely.
+                var next = LeaveChanceAt(r, idle + 1);
+                var sure = next >= 100;
+                var then = r.LeaveAfter > 0 && !sure ? $" À {r.LeaveAfter} games, il part pour de bon." : string.Empty;
+                risks.Add(new NuzlolLeaveRisk
+                {
+                    Kind = "sad",
+                    Level = next >= 50 ? "critical" : "warn",
+                    Short = sure ? "TRISTE · PART À LA PROCHAINE" : next > 0 ? $"TRISTE · {next} % DE DÉPART" : "TRISTE",
+                    Reason = sure
+                        ? $"À 0 d’affinité depuis {idle} games : à la prochaine game sans lui, il part pour de bon."
+                        : next > 0
+                            ? $"À 0 d’affinité depuis {idle} games : à la prochaine game sans lui, {next} % de risque qu’il parte.{then}"
+                            : $"À 0 d’affinité depuis {idle} games.{then}",
+                    Fix = Fix,
+                });
+            }
+            else if (r.LeaveChance >= 100 && r.NeglectAfter > 0 && idle >= r.NeglectAfter)
             {
                 // Sad, counted out of LeaveAfter: at the end of it, it leaves for sure.
                 var left = r.LeaveAfter > 0 ? r.LeaveAfter - idle : 0;

@@ -1,0 +1,211 @@
+// <copyright file="NuzlolCrewRulesTests.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
+{
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Engine;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Services;
+    using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
+    using Xunit;
+
+    /// <summary>
+    /// The crew's rules of 2026-12-12: affinity up to 3, sad from 6 games at 0 affinity and a growing chance to leave
+    /// after, drops more likely on each takedown and on a support's assists, no event but the capture game, and the
+    /// leaderboard score. Runs started before keep their own rules.
+    /// </summary>
+    public class NuzlolCrewRulesTests
+    {
+        /// <summary>
+        /// A run about to start gets the new rules, an admin's defaults saved before included; rules saved since stay as
+        /// they are, and a run's stored rules without the new fields read them as absent.
+        /// </summary>
+        [Fact]
+        public void OnlyANewRunGetsTheNewRules()
+        {
+            var fresh = NuzlolRuleBook.DefaultRules();
+            Assert.Equal(3, fresh.ObedienceLimit);
+            Assert.Equal(6, fresh.NeglectAfter);
+            Assert.Equal(10, fresh.LeaveAfter);
+            Assert.Equal(new List<int> { 10, 20, 50 }, fresh.LeaveChances);
+            Assert.Equal(1, fresh.KillDropStep);
+            Assert.True(fresh.SupportAssistDrops);
+
+            var saved = NuzlolRuleBook.FillNewRules(new NuzlolRules { ObedienceLimit = 5, NeglectAfter = 4 });
+            Assert.Equal((3, 6), (saved.ObedienceLimit, saved.NeglectAfter));
+            Assert.Equal(new List<int> { 10, 20, 50 }, saved.LeaveChances);
+
+            var chosen = NuzlolRuleBook.FillNewRules(new NuzlolRules { ObedienceLimit = 7, NeglectAfter = 2, LeaveChances = new List<int>(), KillDropStep = 0, SupportAssistDrops = false });
+            Assert.Equal((7, 2, 0d, false), (chosen.ObedienceLimit, chosen.NeglectAfter, chosen.KillDropStep!.Value, chosen.SupportAssistDrops!.Value));
+            Assert.Empty(chosen.LeaveChances!);
+
+            var stored = NuzlolJson.ReadOrDefault<NuzlolRules>("{\"obedienceLimit\":5,\"neglectAfter\":4,\"killDropChance\":2}")!;
+            Assert.Null(stored.LeaveChances);
+            Assert.Null(stored.KillDropStep);
+            Assert.Null(stored.SupportAssistDrops);
+            Assert.Equal(2, NuzlolRuleBook.KillDropChanceAt(stored, 5));
+            Assert.Equal(0, NuzlolRuleBook.LeaveChanceAt(stored, 8));
+        }
+
+        /// <summary>
+        /// Each takedown on the same champion adds one point to the drop chance; a support rolls its assists after its
+        /// kills, nobody else does.
+        /// </summary>
+        [Fact]
+        public void TakedownsRollForTheDrop()
+        {
+            var rules = NuzlolRuleBook.DefaultRules();
+            Assert.Equal(2, NuzlolRuleBook.KillDropChanceAt(rules, 1));
+            Assert.Equal(4, NuzlolRuleBook.KillDropChanceAt(rules, 3));
+            rules.KillDropChance = 99;
+            Assert.Equal(100, NuzlolRuleBook.KillDropChanceAt(rules, 5));
+
+            Assert.Equal(5, NuzlolRuleBook.DropRolls(rules, 2, 3, "UTILITY"));
+            Assert.Equal(2, NuzlolRuleBook.DropRolls(rules, 2, 3, "BOTTOM"));
+            Assert.Equal(2, NuzlolRuleBook.DropRolls(rules, 2, 3, null));
+            Assert.Equal(50, NuzlolRuleBook.DropRolls(rules, 40, 40, "utility"));
+
+            rules.SupportAssistDrops = null;
+            Assert.Equal(2, NuzlolRuleBook.DropRolls(rules, 2, 3, "UTILITY"));
+        }
+
+        /// <summary>
+        /// Sad at six games at 0 affinity, then 10 %, 20 % and 50 % of leaving at the seventh, eighth and ninth, gone at
+        /// the tenth; the warning says what the next game risks.
+        /// </summary>
+        [Fact]
+        public void ASadChampionMayLeaveBeforeTheTenth()
+        {
+            var rules = NuzlolRuleBook.DefaultRules();
+            Assert.Equal(new[] { 0, 0, 10, 20, 50, 100 }, new[] { 5, 6, 7, 8, 9, 10 }.Select(i => NuzlolRuleBook.LeaveChanceAt(rules, i)));
+
+            var (run, annie) = SadRun(rules);
+            annie.Idle = 6;
+            Assert.Equal("TRISTE · 10 % DE DÉPART", NuzlolRuleBook.LeaveRisks(run, annie).Single().Short);
+            annie.Idle = 8;
+            Assert.Equal("critical", NuzlolRuleBook.LeaveRisks(run, annie).Single().Level);
+            annie.Idle = 9;
+            Assert.Equal("TRISTE · PART À LA PROCHAINE", NuzlolRuleBook.LeaveRisks(run, annie).Single().Short);
+        }
+
+        /// <summary>
+        /// The schedule applies at the end of each game: a sure chance at the seventh game makes the champion leave then,
+        /// a zero one keeps it until the tenth.
+        /// </summary>
+        /// <param name="chance">The chance of the seventh to ninth games.</param>
+        /// <param name="goneAt">The game at 0 affinity it leaves at.</param>
+        [Theory]
+        [InlineData(100, 7)]
+        [InlineData(0, 10)]
+        public void TheGamesAtZeroAffinityDecide(int chance, int goneAt)
+        {
+            var rules = NuzlolRuleBook.DefaultRules();
+            rules.ObedienceLimit = 0;
+            rules.LeaveChances = new List<int> { chance };
+            var (run, annie) = SadRun(rules);
+
+            var played = 0;
+            while (annie.Status == "alive" && played < 20)
+            {
+                NuzlolEngine.ApplyGame(run, Game(run), new NuzlolContext { Catalog = NuzlolTestData.Catalog, Now = DateTime.UtcNow });
+                played++;
+                Assert.Equal(annie.Idle >= 6, annie.Sad || annie.Status != "alive");
+            }
+
+            Assert.Equal("gone", annie.Status);
+            Assert.Equal(goneAt, played);
+        }
+
+        /// <summary>
+        /// No game draws a double XP or a gold objective any more: after a game that opens no round, the next one carries
+        /// no event.
+        /// </summary>
+        [Fact]
+        public void AGameWithoutCaptureCarriesNoEvent()
+        {
+            var rules = NuzlolRuleBook.DefaultRules();
+            rules.ObedienceLimit = 0;
+            var (run, _) = SadRun(rules);
+            run.ValidGames = rules.PlacementGames;
+
+            NuzlolEngine.ApplyGame(run, Game(run), new NuzlolContext { Catalog = NuzlolTestData.Catalog, Now = DateTime.UtcNow });
+
+            Assert.Null(run.Games.Last().Event);
+            Assert.Null(run.NextEvent);
+        }
+
+        /// <summary>
+        /// One point per game survived, times the queue (normal 1, Flex 1.5, Solo/Duo 2), times the average elo (Iron 1,
+        /// 0.5 more per tier).
+        /// </summary>
+        [Fact]
+        public void TheScoreWeighsSurvivalByQueueAndElo()
+        {
+            NuzlolRunState Played(string mode, int abs, string tier) => new NuzlolRunState
+            {
+                Mode = mode,
+                Status = "active",
+                ValidGames = 10,
+                Games = Enumerable.Range(1, 10).Select(i => new NuzlolGameRecord { No = i, Valid = true, AbsAfter = abs, RankAfter = new NuzlolRank { Tier = tier, Division = "I" } }).ToList(),
+            };
+
+            var gold = NuzlolRunViews.Summary(Played("solo", 1350, "GOLD"), DateTime.UtcNow);
+            Assert.Equal((2d, 2.5, 50d), (gold.QueueFactor, gold.EloFactor, gold.Score));
+
+            var iron = NuzlolRunViews.Summary(Played("flex", 120, "IRON"), DateTime.UtcNow);
+            Assert.Equal(15, iron.Score);
+
+            var normal = NuzlolRunViews.Summary(Played("normal", 2000, "PLATINUM"), DateTime.UtcNow);
+            Assert.Equal((1d, 1d, 10d), (normal.QueueFactor, normal.EloFactor, normal.Score));
+
+            // Master and above read as Master in absolute LP: the tiers the games ended in tell the apex apart.
+            Assert.Equal(4.5, NuzlolRuleBook.EloFactor(2900, new[] { "MASTER", "MASTER" }));
+            Assert.Equal(5.5, NuzlolRuleBook.EloFactor(3400, new[] { "CHALLENGER", "CHALLENGER", "GRANDMASTER", "CHALLENGER" }));
+            Assert.Equal(1, NuzlolRuleBook.EloFactor(null, Array.Empty<string?>()));
+        }
+
+        // Annie at 0 affinity, outside the team's play: Garen is played every game.
+        private static (NuzlolRunState Run, NuzlolChampion Annie) SadRun(NuzlolRules rules)
+        {
+            NuzlolChampion Champion(string uid, string key, string name, int affinity) => new NuzlolChampion
+            {
+                Uid = uid,
+                ChampionId = name,
+                Key = key,
+                Name = name,
+                Level = 1,
+                Build = "AP",
+                Affinity = affinity,
+                Kit = new NuzlolKit { Items = new List<int> { 3118, 4646, 4645, 3020, 3116, 3152 }, Keystone = 8112, From = "opgg", Recorded = true },
+            };
+
+            var annie = Champion("c1", NuzlolTestData.Annie, "Annie", 0);
+            var garen = Champion("c2", "86", "Garen", 1);
+            var run = new NuzlolRunState
+            {
+                Id = 1,
+                PlayerId = 7,
+                Number = 1,
+                Mode = "solo",
+                Status = "active",
+                Rules = rules,
+                Version = NuzlolEngine.CurrentVersion,
+                Upgrades = new List<string> { "pc-free" },
+                Champions = new List<NuzlolChampion> { annie, garen },
+                Team = new List<string> { annie.Uid, garen.Uid },
+            };
+            run.Rules.CheckBuild = false;
+            return (run, annie);
+        }
+
+        private static NuzlolNormalizedGame Game(NuzlolRunState run) => new NuzlolNormalizedGame
+        {
+            GameId = $"EUW1_{run.Games.Count + 1}",
+            MatchId = $"EUW1_{run.Games.Count + 1}",
+            QueueId = 420,
+            EndedOn = DateTime.UtcNow,
+            Duration = 1800,
+            Me = new NuzlolNormalizedPlayer { ChampionKey = "86", Win = true },
+        };
+    }
+}

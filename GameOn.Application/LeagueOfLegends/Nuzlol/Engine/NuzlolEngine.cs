@@ -21,7 +21,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// one as outdated: a rule is checked against the constant of the version that brought it
         /// (<see cref="RulesV2"/>), so that a later version does not take it away from the runs created under it.
         /// </summary>
-        public const int CurrentVersion = RulesV2;
+        public const int CurrentVersion = RulesV3;
 
         /// <summary>
         /// Version 2 of the rules (2026-12-09): rests instead of whims, the whole rune page and the summoner spells
@@ -29,6 +29,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// at Challenger. A run created before keeps going without those.
         /// </summary>
         public const int RulesV2 = 2;
+
+        /// <summary>
+        /// Version 3 of the rules (2026-12-12), the crew's: affinity up to 3, sad from 6 games at 0 affinity then a
+        /// growing chance to leave (10, 20, 50 %), drops more likely on each takedown and on a support's assists. Those
+        /// live in the run's stored rules (see NuzlolRuleBook.FillNewRules): the version only tells an older run apart,
+        /// which keeps its own. No game carries a double XP or a gold objective any more, whatever its version.
+        /// </summary>
+        public const int RulesV3 = 3;
 
         /// <summary>
         /// How many games ahead the run page announces (<see cref="UpcomingEvents"/>).
@@ -111,7 +119,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 rank = new NuzlolRank { Tier = "IRON", Division = "IV", Lp = 0 };
             }
 
-            var merged = NuzlolRuleBook.Sanitize(rules, m);
+            // A new run plays the rules added since the admin last saved theirs.
+            var merged = NuzlolRuleBook.Sanitize(NuzlolRuleBook.FillNewRules(rules ?? NuzlolRuleBook.DefaultRules()), m);
             var abs = NuzlolRanks.AbsLp(rank);
 
             // Already Challenger: the tier stays and the points are simulated, there is no higher tier to end on.
@@ -668,7 +677,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 outcome.Toasts.Add(Toast("death", $"{Short(played)} est tombé·e", against is not null ? $"Gap par {against.Name}. Direction le mémorial." : "Direction le mémorial.", played.ChampionId));
             }
 
-            // Kill drops: 2 % per kill, with the exact build of the player killed
+            // Kill drops: a chance per takedown (the rules), with the exact build of the player killed
             if (rec.Win || run.Rules.DropOnDefeat)
             {
                 KillDrops(run, rec, ctx, outcome.Toasts);
@@ -805,7 +814,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// Brings a run read from the database up to the current engine without breaking it. Whims gave way to rests:
         /// a capricious champion calms down, one point under the limit. The PC no longer sends anyone away (once per
         /// run, so that rules edited later stay as edited). A run still in its placements plays a capture game next,
-        /// whatever was planned before. A build holding two items that cannot be held together (one Hydra, one
+        /// whatever was planned before, and a game that is not a capture game no longer carries a double XP or a gold
+        /// objective. A build holding two items that cannot be held together (one Hydra, one
         /// Spellblade…) keeps the first one: the free slot fills with the next game's item. Idempotent.
         /// </summary>
         /// <param name="run">Run.</param>
@@ -834,6 +844,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             if (run.Status is "active" or "paused" && NextIsCapture(run) && run.NextEvent?.Kind != "capture")
             {
                 run.NextEvent = NuzlolRuleBook.CaptureEvent();
+            }
+
+            // A double XP or a gold objective planned before 2026-12-12 is not played any more.
+            if (run.NextEvent is not null && run.NextEvent.Kind != "capture")
+            {
+                run.NextEvent = null;
             }
 
             static void Exclusive(NuzlolKit? kit)
@@ -1072,18 +1088,17 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static bool NextIsCapture(NuzlolRunState run) => run.Rounds.Pending > 0 || run.ValidGames < run.Rules.PlacementGames;
 
         /// <summary>
-        /// What the next games that count are worth, the next one first, as the draw already knows it: the capture
-        /// games of the placements and of the rounds already open, and for the others the event their own seed draws —
-        /// the one the engine plans once the game before is played, since it only depends on the run and on its count
-        /// of valid games. A round opened meanwhile (by LP, or by a win in the last placement game) turns the game it
-        /// falls on into a capture game; the others stay as announced. Computed on each read, never stored.
+        /// What the next games that count are worth, the next one first: the capture games of the placements and of the
+        /// rounds already open, `null` for the others (no event since 2026-12-12). A round opened meanwhile (by LP, or by
+        /// a win in the last placement game) turns the game it falls on into a capture game. Computed on each read, never
+        /// stored.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="count">How many games.</param>
         /// <returns>The events; empty for a run that is not in progress.</returns>
-        public static List<NuzlolGameEvent> UpcomingEvents(NuzlolRunState run, int count)
+        public static List<NuzlolGameEvent?> UpcomingEvents(NuzlolRunState run, int count)
         {
-            var events = new List<NuzlolGameEvent>();
+            var events = new List<NuzlolGameEvent?>();
             if (run.Status is not "active" and not "paused")
             {
                 return events;
@@ -1096,13 +1111,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     events.Add(NuzlolRuleBook.CaptureEvent());
                 }
-                else if (k == 0 && run.NextEvent is not null)
-                {
-                    events.Add(CopyEvent(run.NextEvent)!);
-                }
                 else
                 {
-                    events.Add(DrawEventFor(run, run.ValidGames + k));
+                    events.Add(null);
                 }
             }
 
@@ -2419,7 +2430,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <summary>
         /// Affinity: +1 for the champion played, -1 for the rest of the team. At the limit the champion rests for a
         /// few games (it cannot be played), then comes back one point under it. At 0 the neglect counter runs: sad
-        /// from NeglectAfter, gone at LeaveAfter (for sure at 100 %).
+        /// from NeglectAfter, then a chance to leave at each game (LeaveChances, rules from 2026-12-12), gone at
+        /// LeaveAfter (for sure at 100 %).
         /// </summary>
         private static void UpdateAffinity(NuzlolRunState run, NuzlolChampion played, NuzlolGameRecord rec, DateTime now, List<NuzlolToast> toasts)
         {
@@ -2476,11 +2488,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
 
                 c.Idle++;
-                var leaves = r.LeaveChance >= 100 || NuzlolRandom.Hash01($"leave:{rec.GameId}:{c.Uid}") * 100 < r.LeaveChance;
-                if (r.LeaveAfter > 0 && c.Idle >= r.LeaveAfter && leaves)
+                var roll = NuzlolRandom.Hash01($"leave:{rec.GameId}:{c.Uid}") * 100;
+                var leaves = r.LeaveChance >= 100 || roll < r.LeaveChance;
+                var atLast = r.LeaveAfter > 0 && c.Idle >= r.LeaveAfter;
+                var chance = atLast ? 0 : NuzlolRuleBook.LeaveChanceAt(r, c.Idle);
+                if ((atLast && leaves) || (chance > 0 && roll < chance))
                 {
                     Bury(run, c, "neglect", rec.No, null, null, now);
-                    Log(run, "gone", $"{Short(c)} se sent délaissé·e et quitte l’équipe ({c.Idle} games à 0 d’affinité)", now, rec.No, c.Uid);
+                    var risked = atLast ? string.Empty : $", {chance} % de risque";
+                    Log(run, "gone", $"{Short(c)} se sent délaissé·e et quitte l’équipe ({c.Idle} games à 0 d’affinité{risked})", now, rec.No, c.Uid);
                     toasts.Add(Toast("death", $"{Short(c)} est parti·e", $"{c.Idle} games sans être joué·e à 0 d’affinité", c.ChampionId));
                     continue;
                 }
@@ -2493,7 +2509,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
 
                 var risk = NuzlolRuleBook.LeaveRisks(run, c).FirstOrDefault();
-                if (risk is not null && (c.Idle == r.NeglectAfter || c.Idle >= (r.LeaveAfter > 0 ? r.LeaveAfter : 99) - 2))
+                var nextRisked = NuzlolRuleBook.LeaveChanceAt(r, c.Idle + 1) > 0;
+                if (risk is not null && (c.Idle == r.NeglectAfter || nextRisked || c.Idle >= (r.LeaveAfter > 0 ? r.LeaveAfter : 99) - 2))
                 {
                     toasts.Add(Toast("warn", $"{Short(c)} : {risk.Short.ToLowerInvariant()}", risk.Fix, c.ChampionId));
                 }
@@ -2686,7 +2703,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// Each kill on a champion may drop it, with the exact build of the player killed (items and runes).
+        /// Each kill on a champion may drop it, with the exact build of the player killed (items and runes): the chance
+        /// grows with each takedown on the same champion, and a game played support rolls its assists too.
         /// </summary>
         private static void KillDrops(NuzlolRunState run, NuzlolGameRecord rec, NuzlolContext ctx, List<NuzlolToast> toasts)
         {
@@ -2698,15 +2716,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var owned = run.Champions.Select(c => c.Key).ToHashSet();
             foreach (var e in rec.Enemies)
             {
-                if (owned.Contains(e.Key) || e.KillsByMe == 0)
+                var rolls = NuzlolRuleBook.DropRolls(run.Rules, e.KillsByMe, e.AssistsByMe, rec.Position);
+                if (owned.Contains(e.Key) || rolls == 0)
                 {
                     continue;
                 }
 
                 var hit = 0;
-                for (var n = 1; n <= e.KillsByMe && hit == 0; n++)
+                for (var n = 1; n <= rolls && hit == 0; n++)
                 {
-                    if (NuzlolRandom.KillDropRoll(rec.GameId, e.Key, n, run.Rules.KillDropChance))
+                    if (NuzlolRandom.KillDropRoll(rec.GameId, e.Key, n, NuzlolRuleBook.KillDropChanceAt(run.Rules, n)))
                     {
                         hit = n;
                     }
@@ -2748,7 +2767,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 var dest = Place(run, ch);
                 owned.Add(e.Key);
                 rec.Drops.Add(new NuzlolDrop { Uid = ch.Uid, Key = e.Key, Id = ch.ChampionId, Name = e.Name, Shiny = shiny, Kill = hit });
-                Log(run, "drop", $"Drop sur kill : {e.Name}{(shiny ? " ✦ SHINY" : string.Empty)} (build du joueur, {(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, rec.No, ch.Uid);
+                var on = hit > e.KillsByMe ? "assist" : "kill";
+                Log(run, "drop", $"Drop sur {on} : {e.Name}{(shiny ? " ✦ SHINY" : string.Empty)} (build du joueur, {(dest == "team" ? "dans l’équipe" : "au PC")})", ctx.Now, rec.No, ch.Uid);
                 var skinText = skin.Num > 0 ? $" · {skin.Name}" : string.Empty;
                 toasts.Add(Toast("drop", $"{(shiny ? "✦ SHINY ! " : string.Empty)}{e.Name} droppé·e !", $"Avec le build exact du joueur{skinText} · {(dest == "team" ? "rejoint l’équipe" : "rangé·e au PC")}", ch.ChampionId, ch.Uid));
             }
@@ -2769,25 +2789,12 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             return known is not null && mine ? (num, known.Name, false) : (0, BaseSkinName, false);
         }
 
-        // The event of the next game that counts: the capture game when a round is open, otherwise drawn on the
-        // run and its count of valid games, so a reload or a second tab agree.
+        // The event of the next game that counts: the capture game when a round is open or the run is in its
+        // placements, nothing otherwise. Since 2026-12-12 no game draws a double XP or a gold objective any more: they
+        // paid too much, and the events to come are being designed.
         private static void PlanNextEvent(NuzlolRunState run)
         {
-            if (run.Status is not "active" and not "paused")
-            {
-                run.NextEvent = null;
-                return;
-            }
-
-            run.NextEvent = NextIsCapture(run) ? NuzlolRuleBook.CaptureEvent() : DrawEventFor(run, run.ValidGames);
-        }
-
-        // The event of the game played once the run counts `validGames` valid games, when it is not a capture game.
-        private static NuzlolGameEvent DrawEventFor(NuzlolRunState run, int validGames)
-        {
-            var i = 0;
-            double Rng() => NuzlolRandom.Hash01($"event:{run.Id}:{validGames}:{i++}");
-            return NuzlolRuleBook.DrawEvent(run.Rules, Rng);
+            run.NextEvent = run.Status is "active" or "paused" && NextIsCapture(run) ? NuzlolRuleBook.CaptureEvent() : null;
         }
 
         private static NuzlolGameEvent? CopyEvent(NuzlolGameEvent? ev) => ev is null

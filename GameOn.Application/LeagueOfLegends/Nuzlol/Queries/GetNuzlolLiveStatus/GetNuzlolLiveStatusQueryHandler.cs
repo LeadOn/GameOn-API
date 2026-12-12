@@ -137,7 +137,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
             }
 
             // The very draw the engine makes at the end of the game, on the same seed: what drops now is what
-            // the run will get.
+            // the run will get (the end of the game reads the position from Riot, the live client may not tell it).
             var owned = run.Champions.Select(c => c.Key).ToHashSet();
             foreach (var enemy in enemies)
             {
@@ -147,9 +147,10 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                     continue;
                 }
 
-                for (var n = 1; n <= Math.Min(enemy.KillsByMe, 50); n++)
+                var rolls = NuzlolRuleBook.DropRolls(run.Rules, enemy.KillsByMe, enemy.AssistsByMe, live.Position);
+                for (var n = 1; n <= rolls; n++)
                 {
-                    if (NuzlolRandom.KillDropRoll(live.GameId, meta.Key, n, run.Rules.KillDropChance))
+                    if (NuzlolRandom.KillDropRoll(live.GameId, meta.Key, n, NuzlolRuleBook.KillDropChanceAt(run.Rules, n)))
                     {
                         status.Drops.Add(new NuzlolChampionRef { Key = meta.Key, Id = meta.Id, Name = meta.Name });
                         break;
