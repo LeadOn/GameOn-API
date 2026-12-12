@@ -505,10 +505,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             rec.Uid = played.Uid;
             run.ValidGames++;
             rec.Placement = run.ValidGames <= run.Rules.PlacementGames;
+
+            // Whether this capture game uses up an open round: a placement game is a capture game without one, and
+            // losing it has no round to lose or to retry.
+            var roundUsed = false;
             if (run.Rounds.Pending > 0)
             {
                 run.Rounds.Pending--;
                 rec.Capture = true;
+                roundUsed = true;
             }
             else if (rec.Placement)
             {
@@ -641,7 +646,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var kda = $"{rec.Kills}/{rec.Deaths}/{rec.Assists}";
             Log(run, rec.Win ? "victory" : "defeat", $"{(rec.Win ? "Victoire" : "Défaite")} avec {Short(played)} ({kda})", now, no, played.Uid);
 
-            // Affinity (team only: nothing moves on the PC)
+            // Affinity: the team's, then the PC's, which only cools down
             UpdateAffinity(run, played, rec, now, outcome.Toasts);
             PcAffinity(run);
 
@@ -680,6 +685,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 if (rec.Win)
                 {
                     BuildWheel(run, rec, catalog, outcome.Toasts, now);
+                }
+                else if (!roundUsed)
+                {
+                    // A placement game lost without a round open: the capture is gone, but no round was, so nothing is
+                    // retried either — the next placement game is a capture game anyway.
+                    rec.CaptureResult = "lost";
+                    Log(run, "capture_lost", "Game de placement perdue : pas de capture", now, no);
+                    outcome.Toasts.Add(Toast("warn", "Game de placement perdue", "Pas de capture cette fois"));
                 }
                 else if (run.Rules.CaptureLoss == "retry")
                 {
@@ -1062,8 +1075,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// What the next games that count are worth, the next one first, as the draw already knows it: the capture
         /// games of the placements and of the rounds already open, and for the others the event their own seed draws —
         /// the one the engine plans once the game before is played, since it only depends on the run and on its count
-        /// of valid games. A round opened by LP meanwhile turns the game it falls on into a capture game; the others
-        /// stay as announced. Computed on each read, never stored.
+        /// of valid games. A round opened meanwhile (by LP, or by a win in the last placement game) turns the game it
+        /// falls on into a capture game; the others stay as announced. Computed on each read, never stored.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="count">How many games.</param>

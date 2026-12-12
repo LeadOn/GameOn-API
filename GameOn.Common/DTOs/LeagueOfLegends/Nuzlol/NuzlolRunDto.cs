@@ -74,8 +74,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
 
         /// <summary>
         /// Gets or sets what the next games that count are worth, the next one first: computed on each read, never
-        /// stored, empty for a run that is not in progress. A round opened by LP turns the game it falls on into a
-        /// capture game.
+        /// stored, empty for a run that is not in progress. A round opened meanwhile (by LP, or by a win in the last
+        /// placement game) turns the game it falls on into a capture game.
         /// </summary>
         public List<NuzlolGameEvent> Upcoming { get; set; } = new List<NuzlolGameEvent>();
 

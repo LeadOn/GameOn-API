@@ -266,6 +266,50 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
+        /// A placement game lost without a round open loses its capture, but no round: even with "retry", nothing is
+        /// carried to the next game, the last placement game included.
+        /// </summary>
+        /// <param name="captureLoss">What a lost capture game does.</param>
+        [Theory]
+        [InlineData("lost")]
+        [InlineData("retry")]
+        public void APlacementGameLostWithoutARoundOpensNone(string captureLoss)
+        {
+            var (run, _, _) = Run();
+            run.Rules.CaptureLoss = captureLoss;
+            run.Rules.DefeatKills = false;
+            run.ValidGames = run.Rules.PlacementGames - 1;
+            run.Rounds.Pending = 0;
+
+            var rec = Play(run, NuzlolTestData.Annie, win: false);
+
+            Assert.True(rec.Capture);
+            Assert.Equal("lost", rec.CaptureResult);
+            Assert.Equal(0, run.Rounds.Pending);
+            Assert.False(NuzlolEngine.NextIsCapture(run));
+            Assert.DoesNotContain(run.Journal, l => l.Type == "capture_postponed" || l.Text.Contains("round perdu", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// A placement game lost with a round open still loses or retries that round, as the rules say.
+        /// </summary>
+        [Fact]
+        public void APlacementGameLostWithARoundOpenRetriesIt()
+        {
+            var (run, _, _) = Run();
+            run.Rules.CaptureLoss = "retry";
+            run.Rules.DefeatKills = false;
+            run.ValidGames = run.Rules.PlacementGames - 1;
+            run.Rounds.Pending = 1;
+
+            var rec = Play(run, NuzlolTestData.Annie, win: false);
+
+            Assert.Equal("postponed", rec.CaptureResult);
+            Assert.Equal(1, run.Rounds.Pending);
+            Assert.True(NuzlolEngine.NextIsCapture(run));
+        }
+
+        /// <summary>
         /// Every placement game is a capture game, even without a round open (a capture game lost before): never an
         /// objective or a double XP game there.
         /// </summary>
