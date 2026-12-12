@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.7.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.8.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -38,7 +38,7 @@ synchronises their accounts with the game publishers, computes what the publishe
 | --- | --- | --- | --- |
 | <img src="https://raw.githubusercontent.com/LeadOn/Jungle-Diff/main/app/assets/img/JungleDiff_Logo.png" alt="" width="40" /> | [**JungleDiff**](https://github.com/LeadOn/Jungle-Diff) ([junglediff.fr](https://junglediff.fr)) | League of Legends | `lol/...`, `Player`, plus a desktop app that reads the League client and relays through the site |
 | <img src="https://raw.githubusercontent.com/LeadOn/Jungle-Diff/main/app/assets/img/PeekDiff_Logo.png" alt="" width="40" /> | [**PeekDiff**](https://github.com/LeadOn/PeekDiff) ([val.junglediff.fr](https://val.junglediff.fr)) | Valorant | `val/...`, `Player` |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-shield-dark.svg" /><img src="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-shield-light.svg" alt="" width="40" /></picture> | [**GameOn! Front**](https://github.com/LeadOn/GameOn-Front) ([gameon.valentinvirot.fr](https://gameon.valentinvirot.fr)) | FIFA and the shared content | `fifa/...`, `Common`, `Player`, `Platform`, `Highlight`, `Changelog` |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-shield-dark.svg" /><img src="https://raw.githubusercontent.com/LeadOn/GameOn-Front/main/public/assets/img/brand/gameon-shield-light.svg" alt="" width="40" /></picture> | [**GameOn! Front**](https://github.com/LeadOn/GameOn-Front) ([gameon.valentinvirot.fr](https://gameon.valentinvirot.fr)) | FIFA and the shared content | `fifa/...`, `Common`, `Player`, `Platform`, `Highlight` |
 
 All three share one Keycloak realm: a player signs in once, and their `Player` (created on their first
 `GET /Player/me`) is the same in every game. Crew membership, archiving and smurf links live on that
@@ -106,7 +106,7 @@ plus valorant-api.com for maps. Served to PeekDiff.
 ### 🧩 Shared
 
 - `Player` — profiles (created from the Keycloak token), the profile picture (S3), archiving, Riot IDs.
-- `Platform`, `Highlight`, `Changelog` (admin writes), `Common` (the GameOn! home and global stats),
+- `Platform`, `Highlight` (admin writes), `Common` (the GameOn! home and global stats),
   `Admin/dashboard` (admin counters).
 
 ## 🏗️ Architecture
@@ -235,6 +235,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.8.0** (2026-12-12) | The changelog leaves the API: the `Changelog` routes and `latestChangelog` in `GET Common/home` are gone, and migration `Removed_Changelog` drops the table. Each front now ships its players' changelog with its bundle; the API's is this table and the GitHub releases. GameOn! Front must stop calling those routes before this version is deployed. |
 | **8.7.0** (2026-12-12) | PokeLoL rune pages as League builds them: the meta gives each tree's rows (`rows`) and the shards by row (`shardRows`); from rules version 2 the level 2 change (`keystone`) takes the whole new `page`, checked by `PokelolRunePages` (keystone and one rune per row of the primary tree, another tree for two runes from two rows, a shard per row) — a keystone alone, which left the old tree's runes under it, is refused. An admin edit that changes a page is checked the same way. |
 | **8.6.0** (2026-12-12) | PokeLoL admin: `GET lol/pokelol/admin/runs` (every run, any status), `GET lol/pokelol/admin/runs/{id}` (a run and its whole document) and `PUT lol/pokelol/admin/runs/{id}` (replaces the document, for the cases the rules did not foresee), `gameon_admin` only. The edit is refused (409) when the run's document changed since it was read (`revision`, a fingerprint of it: a sync rewrites an active run every few minutes) or when it would make two runs played in one queue, checked so the engine can read it back (`PokelolAdminEdits`: identity and mode kept, statuses, team and PC, levels, nothing negative), drops the undo point and is written in the run's journal (`admin`). |
 | **8.5.0** (2026-12-12) | PokeLoL: the champions an account owns in League, sent by the desktop app with the skins (`champions` on `POST lol/pokelol/me/skins`, stored in `PokelolProfile.OwnedChampions`; migration `Added_PokelolProfileOwnedChampions`) and returned on a run as `ownedChampions` (null while unknown). New rule `unownedHalfDecay` (new runs only): a champion not owned loses one affinity point every other game it is not played (`halfDecay` on the champion). |

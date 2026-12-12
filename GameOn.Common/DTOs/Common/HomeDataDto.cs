@@ -12,11 +12,6 @@ namespace GameOn.Common.DTOs.Common
     public class HomeDataDto
     {
         /// <summary>
-        /// Gets or sets latest changelog.
-        /// </summary>
-        public Changelog LatestChangelog { get; set; } = new Changelog();
-
-        /// <summary>
         /// Gets or sets current season.
         /// </summary>
         public Season? CurrentSeason { get; set; }
