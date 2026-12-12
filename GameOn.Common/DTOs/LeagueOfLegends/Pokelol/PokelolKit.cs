@@ -23,8 +23,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? Keystone { get; set; }
 
         /// <summary>
-        /// Gets or sets the two summoner spells imposed, in any order. Empty until known: the next game with the
-        /// champion fixes them.
+        /// Gets or sets the two summoner spells imposed, in any order. Drawn with the build (or those of the player
+        /// killed for a drop); empty only for a build without them (the archetype alone): the next game with the
+        /// champion fixes them then.
         /// </summary>
         public List<int> Spells { get; set; } = new List<int>();
 

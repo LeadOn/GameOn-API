@@ -1184,6 +1184,61 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
+        /// The summoner spells of a build drawn before they were kept with it: given back while the champion has not
+        /// played, instead of being fixed by its first game. A drawn build takes those of its draw (the position's usual
+        /// pair when the draw lands elsewhere), a kill drop those of the player killed. A build without spells known
+        /// stays as it is: its first game fixes them. Idempotent.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="known">Memorised build of a champion key, or null.</param>
+        /// <returns>Whether anything changed.</returns>
+        public static bool RepairKitSpells(PokelolRunState run, Func<string, PokelolKit?> known)
+        {
+            var changed = false;
+            void Repair(PokelolKit? kit, string? key, bool shiny, Func<List<int>?> victim)
+            {
+                if (shiny || kit is null || kit.Spells.Count > 0 || kit.Items.Count == 0)
+                {
+                    return;
+                }
+
+                List<int>? spells = null;
+                if (kit.From is "snapshot" or "opgg")
+                {
+                    var drawn = key is null ? null : known(key);
+                    spells = drawn is not null && drawn.Role == kit.Role && drawn.Spells.Count == 2 ? drawn.Spells : PokelolBuildPool.DefaultSpells(kit.Role);
+                }
+                else if (kit.From == "kill")
+                {
+                    spells = victim();
+                }
+
+                if (spells is { Count: > 0 })
+                {
+                    kit.Spells = spells.Take(2).ToList();
+                    changed = true;
+                }
+            }
+
+            foreach (var o in run.StarterOptions)
+            {
+                Repair(o.Kit, o.Key, o.Shiny, () => null);
+            }
+
+            foreach (var w in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null))
+            {
+                Repair(w.Result!.Kit, w.Candidates[w.Winner!.Value].Key, w.Result.Shiny, () => null);
+            }
+
+            foreach (var c in run.Champions.Where(c => c.Status == "alive" && c.Stats.Games == 0 && c.PendingRecord is null))
+            {
+                Repair(c.Kit, c.Key, c.Shiny, () => run.Games.FirstOrDefault(g => g.No == c.ObtainedGame)?.Enemies.FirstOrDefault(e => e.Key == c.Key)?.Spells);
+            }
+
+            return changed;
+        }
+
+        /// <summary>
         /// Base build for a starter offered or a wheel result: no log, the champion does not exist yet.
         /// </summary>
         /// <param name="kit">Build.</param>
@@ -2083,6 +2138,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             Items = kit.Items.Take(6).ToList(),
             Keystone = kit.Keystone,
             Page = kit.Page,
+            Spells = kit.Spells.Take(2).ToList(),
             From = kit.From,
             Role = kit.Role,
             Victim = kit.Victim,
@@ -2656,7 +2712,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             {
                 if (kitNow.Spells.Count == 0)
                 {
-                    // Spells not known yet (a build from before they were kept): this game fixes them.
+                    // Spells not known yet (the archetype alone, without a drawn build): this game fixes them.
                     kitNow.Spells = rec.Spells.Take(2).ToList();
                     Log(run, "build", $"{Short(c)} : sorts d’invocateur enregistrés ({string.Join(" + ", kitNow.Spells.Select(PokelolRuleBook.SpellName))})", now, rec.No, c.Uid);
                 }
@@ -2761,7 +2817,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                         SkinPending = skin.Pending,
                         Shiny = shiny,
                         Build = build,
-                        Kit = new PokelolKit { Items = kit, Keystone = e.Perks?.Keystone, Page = e.Perks, From = "kill", Victim = e.Name },
+                        Kit = new PokelolKit { Items = kit, Keystone = e.Perks?.Keystone, Page = e.Perks, Spells = e.Spells.Take(2).ToList(), From = "kill", Victim = e.Name },
                     },
                     "kill",
                     null,
@@ -2816,6 +2872,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             Items = kit.Items.ToList(),
             Keystone = kit.Keystone,
             Page = kit.Page,
+            Spells = kit.Spells.ToList(),
             From = kit.From,
             Role = kit.Role,
             Victim = kit.Victim,
