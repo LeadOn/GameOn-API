@@ -136,6 +136,19 @@ Persistence`.
 - **Règles versionnées** : une règle de la v2 se teste contre la constante `PokelolEngine.RulesV2`, **jamais**
   contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run existante ne doit jamais casser :
   les réparations (`UpgradeRun`, `Repair…`, `EnsureKits`) sont **idempotentes** et s'appliquent à la lecture.
+- **Une règle peut aussi vivre dans les valeurs** : les règles sont stockées entières dans chaque run. Une
+  nouvelle mécanique est un champ **nullable** de `PokelolRules` (null = comportement d'avant), rempli pour les
+  seules runs neuves par `PokelolRuleBook.FillNewRules` (création de run et règles par défaut d'un admin, jamais
+  les règles d'une run existante). La v3 (2026-12-12) en est faite : `KillDropStep` (+1 % par kill de plus sur
+  le même champion), `SupportAssistDrops` (les assists tentent le drop en game support, après les kills),
+  `LeaveChances` (10 / 20 / 50 % de départ après la tristesse), affinité max 3, triste à 6. Une valeur par
+  défaut changée dans `PokelolRules` ne touche que les runs neuves.
+- **Événements** : depuis le 2026-12-12, une game est une game de capture ou rien (`NextEvent` null,
+  `Upcoming` à null) — plus de double XP ni d'objectif payé en or, pour toutes les runs (`UpgradeRun` retire
+  celui déjà planifié). `DrawEvent` et les objectifs restent pour les événements à venir, que l'utilisateur
+  conçoit lui-même.
+- **Classement** : `Summary.Score` = games survécues × file (Normale 1, Flex 1,5, Solo/Duo 2) × elo moyen (Fer 1,
+  +0,5 par palier, Challenger 5,5 ; 1 en Normale). Le meilleur run de chacun et le classement se trient dessus.
 - Les builds viennent d'OP.GG (`lol-api-champion.op.gg`), avec un instantané livré
   (`Services/PokelolBuildSnapshot.json`, régénéré par `scripts/generate_pokelol_build_snapshot.cs`).
 - Data Dragon liste des copies d'objets d'autres modes sous des ids à 6 chiffres : seuls les ids < 10 000 sont

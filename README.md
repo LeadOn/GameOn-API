@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.2.1-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.3.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -83,7 +83,8 @@ Data Dragon and CommunityDragon. Served to JungleDiff.
 - **PokeLoL** (`lol/Pokelol`): a Nuzlocke challenge played on the crew's real ranked games — the whole
   rule engine runs here (starters, capture wheel, kill drops, fusion eggs, levels, evolutions, shop,
   memorial), deterministic so that every reader sees the same draws. Builds come from OP.GG, champion
-  regions from Riot Universe.
+  regions from Riot Universe. The leaderboard ranks each player's best run by score: games survived ×
+  the queue (Normal 1, Flex 1.5, Solo/Duo 2) × the average elo (Iron 1, 0.5 more per tier).
 - **Queues** (`lol/Queue`): Riot's queue list, synchronised daily.
 
 ### 🎯 Valorant
@@ -126,7 +127,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.2.1). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.3.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -232,7 +233,8 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
-| **8.2.1** (2026-12-12) | PokeLoL: a placement game lost without a round open no longer opens one; the assistants' instructions rewritten into a single `AGENTS.md` |
+| **8.3.0** (2026-12-12) | PokeLoL rules version 3 for new runs: affinity up to 3, sad after 6 games at 0 affinity then 10 / 20 / 50 % of leaving before the 10th, the drop chance +1 % per kill on the same champion, assists rolling for drops in a support game (live too, with desktop app 1.3.0); no more double XP or gold objectives for any run; a leaderboard score (games survived × queue × average elo). Older runs keep their rule values. |
+| 8.2.1 (2026-12-12) | PokeLoL: a placement game lost without a round open no longer opens one; the assistants' instructions rewritten into a single `AGENTS.md` |
 | 8.2.0 (2026-12-10) | PokeLoL players' feedback: five capture games in placement, the next ten games announced, a lenient build check, the role-bound item (migration `Added_LoLGameParticipantRoleBoundItem`), the live build for the desktop app's overlays |
 | 8.1.0 (2026-12-09) | PokeLoL rules version 2, summoner spells kept on every participant (migration `Added_LoLGameParticipantSummonerSpells`), Garage as S3 storage |
 | 8.0.0 (2026-12-09) | The League client through the JungleDiff desktop app: exact LP per game (`LoLGameClientRankReport`, migration `Added_LoLGameClientRankReport`), custom games sent by players, skins per account, `BACKGROUND_JOBS_DISABLED` |

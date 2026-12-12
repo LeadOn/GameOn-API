@@ -39,6 +39,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? QueueId { get; set; }
 
         /// <summary>
+        /// Gets or sets the position the player holds (`UTILITY` for support), when the live client tells it (desktop
+        /// app 1.3.0). Without it, assists roll for no drop during the game; the end of the game reads Riot's position.
+        /// </summary>
+        public string? Position { get; set; }
+
+        /// <summary>
         /// Gets or sets the enemies.
         /// </summary>
         public List<PokelolLiveEnemyDto> Enemies { get; set; } = new List<PokelolLiveEnemyDto>();

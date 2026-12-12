@@ -23,6 +23,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int KillsByMe { get; set; }
 
         /// <summary>
+        /// Gets or sets how many of its deaths the player assisted so far (desktop app 1.3.0; 0 from an older app).
+        /// They roll for a drop in a game played support.
+        /// </summary>
+        public int AssistsByMe { get; set; }
+
+        /// <summary>
         /// Gets or sets the skin the enemy wears, as the live client reports it.
         /// </summary>
         public int? SkinNum { get; set; }

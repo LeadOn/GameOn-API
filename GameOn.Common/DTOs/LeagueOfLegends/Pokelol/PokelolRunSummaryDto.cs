@@ -91,5 +91,22 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the highest level reached.
         /// </summary>
         public int MaxLevel { get; set; }
+
+        /// <summary>
+        /// Gets or sets the leaderboard score: one point per game survived, times <see cref="QueueFactor"/>, times
+        /// <see cref="EloFactor"/>.
+        /// </summary>
+        public double Score { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the queue multiplies the score by: 1 in normal games, 1.5 in Flex, 2 in Solo/Duo.
+        /// </summary>
+        public double QueueFactor { get; set; } = 1;
+
+        /// <summary>
+        /// Gets or sets what the average elo multiplies the score by: 1 in Iron, then 0.5 more per tier (5.5 in
+        /// Challenger); 1 in normal games, where no elo is readable.
+        /// </summary>
+        public double EloFactor { get; set; } = 1;
     }
 }

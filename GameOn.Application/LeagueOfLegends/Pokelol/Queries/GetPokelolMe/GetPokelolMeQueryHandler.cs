@@ -62,7 +62,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe
                     state.Id = x.Id;
                     return PokelolRunViews.Card(state, player, now);
                 }).ToList(),
-                DefaultRules = rules is null ? PokelolRuleBook.DefaultRules() : PokelolRuleBook.Sanitize(rules, "solo"),
+                DefaultRules = rules is null ? PokelolRuleBook.DefaultRules() : PokelolRuleBook.Sanitize(PokelolRuleBook.FillNewRules(rules), "solo"),
                 OwnedSkins = owned?.Values.Sum(x => x.Count),
                 OwnedSkinsUpdatedOn = profile?.OwnedSkinsUpdatedOn,
             };

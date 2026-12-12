@@ -74,10 +74,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
 
         /// <summary>
         /// Gets or sets what the next games that count are worth, the next one first: computed on each read, never
-        /// stored, empty for a run that is not in progress. A round opened meanwhile (by LP, or by a win in the last
+        /// stored, empty for a run that is not in progress. A capture game, or null for a game without an event (every
+        /// one that is not a capture game since 2026-12-12). A round opened meanwhile (by LP, or by a win in the last
         /// placement game) turns the game it falls on into a capture game.
         /// </summary>
-        public List<PokelolGameEvent> Upcoming { get; set; } = new List<PokelolGameEvent>();
+        public List<PokelolGameEvent?> Upcoming { get; set; } = new List<PokelolGameEvent?>();
 
         /// <summary>
         /// Gets or sets the other crew runs that played the same games, by match ID; empty when the run played alone.
