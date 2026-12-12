@@ -136,6 +136,43 @@ Persistence`.
 - **Règles versionnées** : une règle de la v2 se teste contre la constante `NuzlolEngine.RulesV2`, **jamais**
   contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run existante ne doit jamais casser :
   les réparations (`UpgradeRun`, `Repair…`, `EnsureKits`) sont **idempotentes** et s'appliquent à la lecture.
+- **Une règle peut aussi vivre dans les valeurs** : les règles sont stockées entières dans chaque run. Une
+  nouvelle mécanique est un champ **nullable** de `NuzlolRules` (null = comportement d'avant), rempli pour les
+  seules runs neuves par `NuzlolRuleBook.FillNewRules` (création de run et règles par défaut d'un admin, jamais
+  les règles d'une run existante). La v3 (2026-12-12) en est faite : `KillDropStep` (+1 % par kill de plus sur
+  le même champion), `SupportAssistDrops` (les assists tentent le drop en game support, après les kills),
+  `LeaveChances` (10 / 20 / 50 % de départ après la tristesse), affinité max 3, triste à 6. Une valeur par
+  défaut changée dans `NuzlolRules` ne touche que les runs neuves.
+- **Événements** : depuis le 2026-12-12, une game est une game de capture ou rien (`NextEvent` null,
+  `Upcoming` à null) — plus de double XP ni d'objectif payé en or, pour toutes les runs (`UpgradeRun` retire
+  celui déjà planifié). `DrawEvent` et les objectifs restent pour les événements à venir, que l'utilisateur
+  conçoit lui-même.
+- **Classement** : `Summary.Score` = games survécues × file (Normale 1, Flex 1,5, Solo/Duo 2) × elo moyen (Fer 1,
+  +0,5 par palier, Challenger 5,5 ; 1 en Normale). Le meilleur run de chacun et le classement se trient dessus.
+- **Games et runs** : une run garde ses games dans son document, il n'y a pas de table de liens.
+  `GET lol/nuzlol/games` (`NuzlolGameLinks`) les retrouve à la lecture : les participants suivis de ces
+  games, puis les runs de ces comptes ouvertes à ce moment (`StartedOn` ≤ fin, `EndedOn` ≥ début, à une heure
+  près), lues pour confirmer par `MatchId`. Une run appartient au compte LoL qui la joue (`NuzlolRun.PlayerId`),
+  smurf compris. Les `Mates` d'une run restent calculés à part.
+- **Administration** : `lol/nuzlol/admin/runs` (`gameon_admin`) liste les runs, sert le document entier et le
+  remplace (`PUT`) pour les cas que les règles n'ont pas prévus. `NuzlolAdminEdits.Settle` vérifie seulement ce
+  qui garde le document lisible par le moteur (identité, numéro et mode gardés, statuts connus, équipe et PC cohérents,
+  niveaux bornés, rien de négatif) et règle ce qui en découle (compteur d'IDs, date de fin, ligne « admin » au
+  journal) ; les règles du jeu ne sont pas rejugées. La modification passe sous le verrou de la run, est refusée
+  (409) si le document a changé depuis la lecture (`Revision`, une empreinte du document : pas `UpdatedOn`, qu'une
+  synchro réécrit toutes les quelques minutes sur une run active) ou si deux runs se joueraient dans une file, et retire le point
+  d'annulation (un undo ramènerait le document d'avant). Une page de runes que la modification change doit être
+  valide (`NuzlolRunePages`) ; les autres ne sont pas rejugées.
+- **Pages de runes** : `NuzlolRunePages.Problem` dit ce que League refuserait (rune majeure et une rune par rangée
+  de l'arbre principal, un autre arbre pour deux runes de deux rangées, un fragment par rangée, `ShardRows`) ; les
+  rangées viennent de Data Dragon (`DataDragonRuneTree.Rows`, servies par la méta). Dès la v2, le changement de
+  niveau 2 (`keystone`) prend la page entière (`page`) : changer la rune majeure seule laissait sous elle les runes
+  de l'ancien arbre, une page injouable.
+- **Champions possédés** : seule l'app desktop les connaît ; elle les envoie avec les skins (`champions`, null =
+  garder la liste d'avant, liste vide = ne possède rien) dans `NuzlolProfile.OwnedChampions`. Une run les rend
+  en `OwnedChampions`, null sans le contexte du propriétaire (réponse d'un undo comprise). La règle
+  `UnownedHalfDecay` (runs neuves) fait perdre à un champion non possédé un point d'affinité une game sur deux
+  (`HalfDecay`) ; sans liste connue, rien ne change.
 - Les builds viennent d'OP.GG (`lol-api-champion.op.gg`), avec un instantané livré
   (`Services/NuzlolBuildSnapshot.json`, régénéré par `scripts/generate_nuzlol_build_snapshot.cs`).
 - Data Dragon liste des copies d'objets d'autres modes sous des ids à 6 chiffres : seuls les ids < 10 000 sont

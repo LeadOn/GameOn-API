@@ -42,6 +42,26 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public double KillDropChance { get; set; } = 2;
 
         /// <summary>
+        /// Gets or sets the percent each further takedown on the same champion adds to <see cref="KillDropChance"/> in a
+        /// game (the third kill on a champion rolls at the chance + 2 × this). Null on rules saved before 2026-12-12:
+        /// nothing added. <see cref="NuzlolRules"/> defaults leave it null; new runs get it from the rule book's defaults.
+        /// </summary>
+        public double? KillDropStep { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether, in a game played support, assists roll for a drop like kills do. Null on
+        /// rules saved before 2026-12-12: kills only.
+        /// </summary>
+        public bool? SupportAssistDrops { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a champion the player does not own in League loses its affinity half as
+        /// fast: one point every other game it is not played, team and PC alike. Only when the League client told which
+        /// champions the account owns. Null on rules saved before 2026-12-12: one point a game for all.
+        /// </summary>
+        public bool? UnownedHalfDecay { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether kill drops are kept on a lost game.
         /// </summary>
         public bool DropOnDefeat { get; set; }
@@ -74,7 +94,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// <summary>
         /// Gets or sets the affinity at which a champion rests (0 for never).
         /// </summary>
-        public int ObedienceLimit { get; set; } = 5;
+        public int ObedienceLimit { get; set; } = 3;
 
         /// <summary>
         /// Gets or sets how many games that count a champion at its affinity limit sits out.
@@ -94,7 +114,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// <summary>
         /// Gets or sets after how many games at 0 affinity a champion is sad (0 for never).
         /// </summary>
-        public int NeglectAfter { get; set; } = 4;
+        public int NeglectAfter { get; set; } = 6;
 
         /// <summary>
         /// Gets or sets after how many games at 0 affinity a champion may leave (0 for never). With
@@ -112,6 +132,13 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the chance, in percent, that a neglected champion leaves on each game.
         /// </summary>
         public int LeaveChance { get; set; } = 100;
+
+        /// <summary>
+        /// Gets or sets the chances, in percent, that a sad champion leaves on the games before <see cref="LeaveAfter"/>:
+        /// the first at <see cref="NeglectAfter"/> + 1 games at 0 affinity, the next one game later, the last one held up to
+        /// <see cref="LeaveAfter"/>. Null or empty on rules saved before 2026-12-12: nothing before LeaveAfter.
+        /// </summary>
+        public List<int>? LeaveChances { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether the imposed build is checked at the end of each game.
@@ -179,7 +206,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int MvpGold { get; set; } = 50;
 
         /// <summary>
-        /// Gets or sets the chance, in percent, that a game which is not a capture game gives double experience; every other one carries an objective.
+        /// Gets or sets the chance, in percent, that a game which is not a capture game gives double experience; every other one
+        /// carried an objective. Unused since 2026-12-12: a game that is not a capture game carries no event.
         /// </summary>
         public int DoubleXpChance { get; set; } = 8;
     }

@@ -1424,6 +1424,9 @@ namespace GameOn.Persistence
                 entity.Property(e => e.OwnedSkinsUpdatedOn)
                     .HasColumnName("owned_skins_updated_on");
 
+                entity.Property(e => e.OwnedChampions)
+                    .HasColumnName("owned_champions");
+
                 entity.Property(e => e.DefaultRules)
                     .HasColumnName("default_rules");
 

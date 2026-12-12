@@ -73,11 +73,18 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public Dictionary<string, List<NuzlolSkinDto>> OwnedSkins { get; set; } = new Dictionary<string, List<NuzlolSkinDto>>();
 
         /// <summary>
+        /// Gets or sets the keys of the champions the run's account owns in League ("103"); null when unknown (never read
+        /// by the desktop app, or the run seen without its context).
+        /// </summary>
+        public List<string>? OwnedChampions { get; set; }
+
+        /// <summary>
         /// Gets or sets what the next games that count are worth, the next one first: computed on each read, never
-        /// stored, empty for a run that is not in progress. A round opened meanwhile (by LP, or by a win in the last
+        /// stored, empty for a run that is not in progress. A capture game, or null for a game without an event (every
+        /// one that is not a capture game since 2026-12-12). A round opened meanwhile (by LP, or by a win in the last
         /// placement game) turns the game it falls on into a capture game.
         /// </summary>
-        public List<NuzlolGameEvent> Upcoming { get; set; } = new List<NuzlolGameEvent>();
+        public List<NuzlolGameEvent?> Upcoming { get; set; } = new List<NuzlolGameEvent?>();
 
         /// <summary>
         /// Gets or sets the other crew runs that played the same games, by match ID; empty when the run played alone.

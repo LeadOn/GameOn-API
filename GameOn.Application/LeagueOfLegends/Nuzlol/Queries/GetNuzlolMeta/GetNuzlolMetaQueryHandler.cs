@@ -69,11 +69,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMeta
                         Icon = t.Icon,
                         Keystones = t.Keystones.Select(k => new NuzlolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
                         Runes = t.Minors.Select(k => new NuzlolMetaRuneDto { Id = k.Id, Name = k.Name, Icon = k.Icon }).ToList(),
+                        Rows = t.Rows.Select(row => row.ToList()).ToList(),
                     })
                     .ToList(),
                 DefaultRules = NuzlolRuleBook.DefaultRules(),
                 ShopItems = NuzlolRuleBook.ShopItems.ToList(),
                 LevelPerks = NuzlolRuleBook.LevelPerks.ToDictionary(x => x.Key, x => x.Value),
+                ShardRows = NuzlolRunePages.ShardRows.Select(row => row.ToList()).ToList(),
                 Archetypes = NuzlolArchetypes.All.ToList(),
             };
         }

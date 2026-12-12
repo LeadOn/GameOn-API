@@ -62,7 +62,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMe
                     state.Id = x.Id;
                     return NuzlolRunViews.Card(state, player, now);
                 }).ToList(),
-                DefaultRules = rules is null ? NuzlolRuleBook.DefaultRules() : NuzlolRuleBook.Sanitize(rules, "solo"),
+                DefaultRules = rules is null ? NuzlolRuleBook.DefaultRules() : NuzlolRuleBook.Sanitize(NuzlolRuleBook.FillNewRules(rules), "solo"),
                 OwnedSkins = owned?.Values.Sum(x => x.Count),
                 OwnedSkinsUpdatedOn = profile?.OwnedSkinsUpdatedOn,
             };

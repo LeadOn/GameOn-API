@@ -28,10 +28,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             int? avgAbs = abs.Count > 0 ? (int)Math.Round(abs.Average()) : null;
             var peak = run.PeakAbs;
             int How(string how) => run.Champions.Count(c => c.ObtainedHow == how);
+            var survived = run.ValidGames > 0 ? run.ValidGames : counted.Count;
+            var queueFactor = NuzlolRuleBook.QueueFactor(run.Mode);
+            var eloFactor = normal ? 1 : NuzlolRuleBook.EloFactor(avgAbs, counted.Select(g => g.RankAfter?.Tier));
 
             return new NuzlolRunSummaryDto
             {
-                Survived = run.ValidGames > 0 ? run.ValidGames : counted.Count,
+                Survived = survived,
+                Score = Math.Round(survived * queueFactor * eloFactor, 2),
+                QueueFactor = queueFactor,
+                EloFactor = eloFactor,
                 Wins = wins,
                 Losses = counted.Count - wins,
                 Days = run.StartedOn is null ? 0 : (int)Math.Floor(((run.EndedOn ?? now) - run.StartedOn.Value).TotalDays) + 1,
@@ -136,6 +142,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 Summary = Summary(run, now),
                 ChampionStatus = status,
                 OwnedSkins = ctx is null ? new Dictionary<string, List<NuzlolSkinDto>>() : OwnedSkins(run, ctx),
+                OwnedChampions = ctx?.OwnedChampions?.OrderBy(k => int.TryParse(k, out var n) ? n : int.MaxValue).ToList(),
                 Upcoming = NuzlolEngine.UpcomingEvents(run, NuzlolEngine.UpcomingCount),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,

@@ -6,8 +6,12 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
 {
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.EditNuzlolRun;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SetNuzlolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolAdminRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolAdminRuns;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolGameLinks;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLeaderboard;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMe;
@@ -96,6 +100,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
             => this.Ok(await this.mediator.Send(new GetNuzlolPlayerRunsQuery { PlayerId = playerId }));
 
         /// <summary>
+        /// Gets the NuzLoL runs that recorded some crew games.
+        /// </summary>
+        /// <param name="matchIds">Match IDs, repeated or comma-separated (at most 50 are read).</param>
+        /// <param name="playerId">LoL account to keep to, or none for every crew account in those games.</param>
+        /// <returns>One entry per run and game, in the order the match IDs were given.</returns>
+        [HttpGet("games")]
+        [SwaggerOperation(Summary = "Which runs recorded these games, with each game's record in the run.")]
+        public async Task<ActionResult<List<NuzlolGameLinkDto>>> GetGameLinks([FromQuery] List<string> matchIds, [FromQuery] int? playerId)
+            => this.Ok(await this.mediator.Send(new GetNuzlolGameLinksQuery { MatchIds = matchIds, PlayerId = playerId }));
+
+        /// <summary>
         /// Gets a run.
         /// </summary>
         /// <param name="id">Run ID.</param>
@@ -140,5 +155,36 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Authorize]
         public async Task<ActionResult<NuzlolActionResultDto>> Act(int id, string name, [FromBody] NuzlolActionRequest? request)
             => this.Ok(await this.mediator.Send(new ActOnNuzlolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new NuzlolActionRequest() }));
+
+        /// <summary>
+        /// Lists every run, any status, the latest changed first. Admins only.
+        /// </summary>
+        /// <returns>The runs.</returns>
+        [HttpGet("admin/runs")]
+        [Authorize(Roles = "gameon_admin")]
+        public async Task<ActionResult<List<NuzlolAdminRunDto>>> GetAdminRuns()
+            => this.Ok(await this.mediator.Send(new GetNuzlolAdminRunsQuery()));
+
+        /// <summary>
+        /// Gets a run with its whole document, to edit it. Admins only.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <returns>The run and its document.</returns>
+        [HttpGet("admin/runs/{id:int}")]
+        [Authorize(Roles = "gameon_admin")]
+        public async Task<ActionResult<NuzlolAdminRunDocumentDto>> GetAdminRun(int id)
+            => this.Ok(await this.mediator.Send(new GetNuzlolAdminRunQuery { RunId = id }));
+
+        /// <summary>
+        /// Replaces a run's document, for the cases the rules did not foresee. Admins only. Refused (409) when the run
+        /// document changed since it was read (its revision), or when it would make two runs played in one queue; the undo point is dropped.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="request">The document, when it was read and why.</param>
+        /// <returns>The run as stored.</returns>
+        [HttpPut("admin/runs/{id:int}")]
+        [Authorize(Roles = "gameon_admin")]
+        public async Task<ActionResult<NuzlolAdminRunDocumentDto>> EditRun(int id, [FromBody] NuzlolAdminRunEditRequest request)
+            => this.Ok(await this.mediator.Send(new EditNuzlolRunCommand { RunId = id, Request = request }));
     }
 }
