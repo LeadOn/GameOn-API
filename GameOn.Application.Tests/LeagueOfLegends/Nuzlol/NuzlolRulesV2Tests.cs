@@ -244,6 +244,30 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
+        /// A champion dropped on a kill comes with the summoner spells of the player killed, imposed from its first
+        /// game; a drop stored before they were kept gets them back while it has not played.
+        /// </summary>
+        [Fact]
+        public void KillDropKeepsTheVictimsSpells()
+        {
+            const string ahri = "103";
+            var (run, _, _) = Run();
+            run.Rules.KillDropChance = 100;
+            var game = Game(run, NuzlolTestData.Annie, win: true, spells: new List<int> { 4, 14 });
+            game.Enemies.Add(new NuzlolNormalizedEnemy { ChampionKey = ahri, KillsByMe = 1, Items = AnnieItems.ToList(), Perks = AnniePage, Spells = new List<int> { 4, 12 } });
+            NuzlolEngine.ApplyGame(run, game, Context());
+
+            var dropped = run.Champions.Single(c => c.Key == ahri);
+            Assert.Equal("kill", dropped.Kit.From);
+            Assert.Equal(new List<int> { 4, 12 }, dropped.Kit.Spells);
+
+            dropped.Kit.Spells = new List<int>();
+            Assert.True(NuzlolEngine.RepairKitSpells(run, _ => null));
+            Assert.Equal(new List<int> { 4, 12 }, dropped.Kit.Spells);
+            Assert.False(NuzlolEngine.RepairKitSpells(run, _ => null));
+        }
+
+        /// <summary>
         /// An item outside the build held during the game is only a warning, however long: the game is judged on the
         /// items it ends with.
         /// </summary>
