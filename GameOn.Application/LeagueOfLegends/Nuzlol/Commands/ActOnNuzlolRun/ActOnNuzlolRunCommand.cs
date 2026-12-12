@@ -29,8 +29,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
         public int RunId { get; set; }
 
         /// <summary>
-        /// Gets or sets the action: starter, pause, resume, abandon, rules, undo, wheel-spin, wheel-confirm,
-        /// wheel-release, rename, move, swap, extra-item, keystone, extra-keystone, build-perk, buy or use.
+        /// Gets or sets the action: starter, pause, resume, abandon, rules, undo, wheel-spin, wheel-confirm, rename,
+        /// move, swap, extra-item, keystone, extra-keystone, build-perk, buy or use. A wheel is no longer released
+        /// (2026-12-10): the wheels released before keep their "released" status.
         /// </summary>
         public string Action { get; set; } = string.Empty;
 

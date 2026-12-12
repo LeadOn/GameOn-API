@@ -80,7 +80,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                     return new NuzlolOutcome();
                 },
                 "wheel-confirm" => (run, ctx) => NuzlolEngine.ConfirmWheel(run, Required(p.WheelId, "Roue"), p.Nickname, ctx.Now),
-                "wheel-release" => (run, ctx) => NuzlolEngine.ReleaseWheel(run, Required(p.WheelId, "Roue"), ctx.Now),
                 "rename" => (run, ctx) => NuzlolEngine.RenameChampion(run, Required(p.Uid, "Champion"), p.Nickname),
                 "move" => (run, ctx) => NuzlolEngine.MoveChampion(run, Required(p.Uid, "Champion"), Required(p.To, "Destination"), ctx.Now),
                 "swap" => (run, ctx) => NuzlolEngine.SwapChampions(run, Required(p.Out, "Champion sortant"), Required(p.In, "Champion entrant"), ctx.Now),

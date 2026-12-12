@@ -24,7 +24,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// <summary>
         /// Gets or sets how many LP won open a round after the placement games (losses take nothing back).
         /// </summary>
-        public int RoundEveryLP { get; set; } = 70;
+        public int RoundEveryLP { get; set; } = 100;
 
         /// <summary>
         /// Gets or sets a value indicating whether the first game is already a capture game.
@@ -103,7 +103,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int LeaveAfter { get; set; } = 10;
 
         /// <summary>
-        /// Gets or sets after how many games without being played a champion on the PC leaves, at the next one (0 for never).
+        /// Gets or sets after how many games without being played a champion on the PC used to leave. Ignored since
+        /// 2026-12-10: a champion never leaves the PC, its affinity only drops to 0 there.
         /// </summary>
         public int PcLeaveAfter { get; set; }
 

@@ -396,20 +396,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var r = run.Rules;
             if (champion.Status == "alive" && !champion.Shiny && run.Pc.Contains(champion.Uid))
             {
-                // On the PC: after N games without being played, it leaves at the next one.
-                var pcLeft = r.PcLeaveAfter - champion.PcIdle;
-                if (r.PcLeaveAfter > 0 && pcLeft <= 5)
-                {
-                    risks.Add(new NuzlolLeaveRisk
-                    {
-                        Kind = "pc",
-                        Level = pcLeft <= 1 ? "critical" : "warn",
-                        Short = pcLeft <= 0 ? "PART À LA PROCHAINE GAME" : $"PART DANS {pcLeft + 1} GAMES",
-                        Reason = $"Pas joué depuis {champion.PcIdle} games. Au bout de {r.PcLeaveAfter} games sans être joué, il quitte le PC à la suivante.",
-                        Fix = "Mets-le dans l’équipe et joue-le.",
-                    });
-                }
-
+                // On the PC a champion never leaves: its affinity only drops to 0.
                 return risks;
             }
 

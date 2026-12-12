@@ -67,18 +67,38 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         private const int BuildSize = 6;
 
-        // Items sharing a unique passive: a build never holds two of a group. Last Whisper, Lifeline, Spellblade, Hydra,
-        // Blight, Mana Charge, Annul, Quicksilver, Immolate.
+        // Items the shop sells one of: a build never holds two of a group, since the game refuses the second. Data
+        // Dragon does not say it; the game's own data does (CommunityDragon's `items.cdtb.bin.json`: the item groups
+        // whose `mMaxGroupOwnable` is 1, read on patch 16.24), finished Rift items only — components cannot be in a
+        // build. An item can sit in two groups (Terminus: Last Whisper and Void).
         private static readonly HashSet<int>[] UniqueGroups =
         {
-            new HashSet<int> { 3036, 3033, 6694 },
-            new HashSet<int> { 3053, 3156, 6673 },
-            new HashSet<int> { 3078, 3100, 6662, 3508 },
-            new HashSet<int> { 3074, 3748, 6698 },
-            new HashSet<int> { 3135, 3137 },
+            // Last Whisper: Lord Dominik's Regards, Mortal Reminder, Serylda's Grudge, Black Cleaver, Terminus.
+            new HashSet<int> { 3036, 3033, 6694, 3071, 3302 },
+
+            // Lifeline: Sterak's Gage, Maw of Malmortius, Immortal Shieldbow, Protoplasm Harness, Archangel's Staff and
+            // its Seraph's Embrace.
+            new HashSet<int> { 3053, 3156, 6673, 2525, 3003, 3040 },
+
+            // Spellblade: Trinity Force, Lich Bane, Iceborn Gauntlet, Essence Reaver, Dusk and Dawn, Bloodsong.
+            new HashSet<int> { 3078, 3100, 6662, 3508, 2510, 3877 },
+
+            // Cleave: Ravenous, Titanic and Profane Hydra, Stridebreaker.
+            new HashSet<int> { 3074, 3748, 6698, 6631 },
+
+            // Void: Void Staff, Cryptbloom, Terminus, Bloodletter's Curse.
+            new HashSet<int> { 3135, 3137, 3302, 8010 },
+
+            // Mana Charge: Archangel's Staff, Manamune, Winter's Approach and what they turn into.
             new HashSet<int> { 3003, 3004, 3119, 3040, 3042, 3121 },
+
+            // Annul: Banshee's Veil, Edge of Night.
             new HashSet<int> { 3102, 3814 },
+
+            // Quicksilver: Mercurial Scimitar (Silvermere Dawn is no longer sold).
             new HashSet<int> { 3139, 6035 },
+
+            // Immolate: Sunfire Aegis, Hollow Radiance.
             new HashSet<int> { 3068, 6664 },
         };
 
@@ -185,7 +205,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 }
             }
 
-            var items = Complete(position, Pick(position.ItemSets, $"{seed}:items"), $"{seed}:late", catalog);
+            var items = Complete(position, WithoutExclusiveDuplicates(Pick(position.ItemSets, $"{seed}:items")), $"{seed}:late", catalog);
             var archetype = NuzlolArchetypes.ClassifyItems(items, catalog);
             var page = PageFor(pool, archetype, catalog, seed, position);
 
@@ -232,7 +252,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var ordered = (position is null ? pool : new[] { position }.Concat(pool.Where(p => p != position))).ToList();
             var where = archetype is null
                 ? (position is null ? ordered : new List<NuzlolPositionPool> { position })
-                : ordered.Where(p => p == position || p.ItemSets.Any(s => NuzlolArchetypes.ClassifyItems(Complete(p, s, null, catalog), catalog) == archetype)).ToList();
+                : ordered.Where(p => p == position || p.ItemSets.Any(s => NuzlolArchetypes.ClassifyItems(Complete(p, WithoutExclusiveDuplicates(s), null, catalog), catalog) == archetype)).ToList();
 
             static List<NuzlolRunePage> Distinct(IEnumerable<NuzlolPositionPool> positions)
                 => positions.SelectMany(p => p.Pages).GroupBy(p => p.Keystone).Select(g => g.First()).ToList();
@@ -255,8 +275,30 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
+        /// A build without its items that cannot be held together: of two items the shop sells one of (two Hydras,
+        /// two Spellblades…), the first one stays.
+        /// </summary>
+        /// <param name="items">Items, in the build's order.</param>
+        /// <returns>A new list.</returns>
+        public static List<int> WithoutExclusiveDuplicates(IEnumerable<int> items)
+        {
+            var kept = new List<int>();
+            foreach (var id in items)
+            {
+                if (id <= 0 || !UniqueGroups.Any(g => g.Contains(id) && kept.Any(g.Contains)))
+                {
+                    kept.Add(id);
+                }
+            }
+
+            return kept;
+        }
+
+        /// <summary>
         /// Completes the start of an item path to six items with the position's late items: each drawn by how often
         /// it is built, never a second pair of boots, a second support item or two items that cannot be held together.
+        /// A pool without late items (the shipped snapshot keeps whole paths) completes with the items of the
+        /// position's other paths, by how many of them build each.
         /// </summary>
         /// <param name="position">The position the start comes from.</param>
         /// <param name="start">Start of the path.</param>
@@ -267,9 +309,23 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         {
             var items = start.Take(BuildSize).ToList();
             var candidates = position.Late.Where(x => x.Id > 0 && x.Weight > 0).ToList();
+            var fromPaths = false;
             while (items.Count < BuildSize)
             {
                 var open = candidates.Where(x => Fits(x.Id, items, catalog)).ToList();
+                if (open.Count == 0 && !fromPaths)
+                {
+                    fromPaths = true;
+                    candidates = position.ItemSets
+                        .SelectMany(s => s.Distinct())
+                        .Where(id => id > 0)
+                        .GroupBy(id => id)
+                        .Select(g => new NuzlolWeightedItem { Id = g.Key, Weight = g.Count() })
+                        .OrderByDescending(x => x.Weight)
+                        .ToList();
+                    continue;
+                }
+
                 if (open.Count == 0)
                 {
                     break;

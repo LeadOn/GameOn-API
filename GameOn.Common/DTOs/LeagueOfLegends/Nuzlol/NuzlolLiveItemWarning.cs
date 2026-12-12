@@ -7,7 +7,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
     using System.Collections.Generic;
 
     /// <summary>
-    /// Items held outside the build during the game: what to change and how long is left.
+    /// Items held outside the build during the game: a warning only, the game being judged on the items it ends with.
     /// </summary>
     public class NuzlolLiveItemWarning
     {
@@ -22,12 +22,14 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public List<string> Names { get; set; } = new List<string>();
 
         /// <summary>
-        /// Gets or sets the game seconds left to change them. 0 once the delay ran out.
+        /// Gets or sets the game seconds left to change them. Always 0 since 2026-12-10: the warning no longer counts
+        /// down (kept for the pages that still read it).
         /// </summary>
         public int SecondsLeft { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether the delay ran out: the game earns nothing.
+        /// Gets or sets a value indicating whether the delay ran out. Always false since 2026-12-10: an item held during
+        /// the game no longer costs the game by itself.
         /// </summary>
         public bool Late { get; set; }
     }

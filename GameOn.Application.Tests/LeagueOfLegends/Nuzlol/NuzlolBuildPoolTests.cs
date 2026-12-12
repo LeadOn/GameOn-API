@@ -178,6 +178,39 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
+        /// A drawn build never holds two items the shop sells one of, even from a path that does (the snapshot was
+        /// built before some groups were known): the first one stays, the build is completed from the position's
+        /// other paths.
+        /// </summary>
+        [Fact]
+        public void DrawnBuildsHoldOneItemOfAGroup()
+        {
+            var pool = new List<NuzlolPositionPool>
+            {
+                new NuzlolPositionPool
+                {
+                    Role = "Top",
+                    Share = 1,
+                    ItemSets = new List<List<int>>
+                    {
+                        new List<int> { 6631, 3078, 3074, 2510, 3009, 3036 },
+                    },
+                },
+            };
+            pool[0].ItemSets.Add(new List<int> { 6631, 3078, 3031, 3094, 3009, 3036 });
+
+            for (var n = 0; n < 40; n++)
+            {
+                var kit = NuzlolBuildPool.Draw(pool, $"build:7:{n}:86", "snapshot", NuzlolTestData.Catalog)!;
+                Assert.Equal(6, kit.Items.Count);
+                Assert.False(kit.Items.Contains(6631) && kit.Items.Contains(3074), string.Join(',', kit.Items));
+                Assert.False(kit.Items.Contains(3078) && kit.Items.Contains(2510), string.Join(',', kit.Items));
+            }
+
+            Assert.Equal(new List<int> { 6631, 3031, 3009 }, NuzlolBuildPool.WithoutExclusiveDuplicates(new[] { 6631, 3074, 3031, 3009, 6698 }));
+        }
+
+        /// <summary>
         /// Mid Annie never carries the support item, even if a few games end with one.
         /// </summary>
         [Fact]

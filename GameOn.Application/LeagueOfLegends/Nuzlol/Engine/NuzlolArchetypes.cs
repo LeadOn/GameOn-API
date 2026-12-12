@@ -31,6 +31,10 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         private static readonly HashSet<int> SupportItems = new HashSet<int> { 3865, 3866, 3867, 3869, 3870, 3871, 3876, 3877 };
 
+        // The starting items, never judged by a build: Doran's Shield, Blade, Ring, Bow and Helm, the Dark Seal and the
+        // Cull. The jungle pets (Data Dragon's Jungle tag) and the support quest item's first forms are starters too.
+        private static readonly HashSet<int> StarterItems = new HashSet<int> { 1054, 1055, 1056, 1086, 1120, 1082, 1083 };
+
         // What makes a build a support's, besides the support quest item: the enchanter items (Shurelya's, Redemption,
         // Mikael's, Ardent Censer, Staff of Flowing Water, Moonstone, Echoes of Helia, Dawncore) and the tank support
         // ones (Locket, Knight's Vow, Zeke's, Bandlepipes).
@@ -91,7 +95,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static bool IsFinishedItem(int id, DataDragonCatalog catalog)
         {
             var d = catalog.Item(id);
-            if (d is null)
+            if (d is null || IsStarterItem(id, catalog))
             {
                 return false;
             }
@@ -115,6 +119,42 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             }
 
             return d.Into == 0 && d.Gold >= 900;
+        }
+
+        /// <summary>
+        /// Whether an item is a starting item, allowed in any build and never part of one: Doran's items, the Dark Seal,
+        /// the Cull, and a jungle pet (until it evolves, when it leaves the inventory).
+        /// </summary>
+        /// <param name="id">Item ID.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>True for a starting item.</returns>
+        public static bool IsStarterItem(int id, DataDragonCatalog catalog)
+        {
+            if (StarterItems.Contains(id))
+            {
+                return true;
+            }
+
+            var d = catalog.Item(id);
+            return d is not null && d.Tags.Contains("Jungle") && d.Into == 0 && d.Gold < 900;
+        }
+
+        /// <summary>
+        /// The archetype a build imposes. A damage support (Support AP, Support AD) is a support only through the
+        /// support quest item: a build without it imposes the damage it deals instead (AP; Lethality for Support AD).
+        /// </summary>
+        /// <param name="archetype">Archetype drawn or read.</param>
+        /// <param name="kitItems">Items of the build.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
+        /// <returns>The archetype to impose.</returns>
+        public static string? ForKit(string? archetype, IReadOnlyCollection<int> kitItems, DataDragonCatalog catalog)
+        {
+            if (archetype is not "Support AP" and not "Support AD" || kitItems.Any(id => IsSupportItem(id, catalog)))
+            {
+                return archetype;
+            }
+
+            return archetype == "Support AP" ? "AP" : "Lethality";
         }
 
         /// <summary>

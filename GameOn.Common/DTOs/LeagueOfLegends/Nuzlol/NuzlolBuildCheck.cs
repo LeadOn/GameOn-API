@@ -39,7 +39,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public List<int> BadSpells { get; set; } = new List<int>();
 
         /// <summary>
-        /// Gets or sets the items kept more than two minutes outside the build during the game (desktop app).
+        /// Gets or sets the items kept more than two minutes outside the build during the game (desktop app), on games
+        /// applied before 2026-12-10: the live check only warns since.
         /// </summary>
         public List<int> LateItems { get; set; } = new List<int>();
 
