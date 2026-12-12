@@ -136,6 +136,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 Summary = Summary(run, now),
                 ChampionStatus = status,
                 OwnedSkins = ctx is null ? new Dictionary<string, List<PokelolSkinDto>>() : OwnedSkins(run, ctx),
+                Upcoming = PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,
             };

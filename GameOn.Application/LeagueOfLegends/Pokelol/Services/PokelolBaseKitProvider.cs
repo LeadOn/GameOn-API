@@ -48,6 +48,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         {
             var catalog = ctx.Catalog;
             var changed = PokelolEngine.EnsureKits(run, key => Known(run, key, catalog), catalog);
+            changed |= PokelolEngine.RepairRiftItems(run, catalog);
+            changed |= PokelolEngine.RepairSupportArchetypes(run, catalog);
 
             // Archetypes read before they followed DPM.lol: "Support" alone becomes the support it is, and a drawn build
             // holding the support item gets its support archetype while the champion has not played.

@@ -739,6 +739,9 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("nvarchar(10)")
                         .HasColumnName("riot_id_tagline");
 
+                    b.Property<int>("RoleBoundItem")
+                        .HasColumnType("int");
+
                     b.Property<string>("StatPerkIds")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)")

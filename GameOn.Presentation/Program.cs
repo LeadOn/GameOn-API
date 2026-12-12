@@ -1,6 +1,6 @@
 // <copyright file="Program.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
-// </copyright>ddd
+// </copyright>
 
 using GameOn.Application;
 using GameOn.Common.Exceptions;
@@ -22,7 +22,7 @@ builder.Services.AddSwaggerGen(c =>
     c.EnableAnnotations();
     c.SwaggerDoc("v1", new OpenApiInfo
     {
-        Version = "8.1.0",
+        Version = "8.2.1",
         Title = "LeadOn's Corp - GameOn! API",
         Description = "This API goal is to monitor players performance across multiple games.",
         Contact = new OpenApiContact
