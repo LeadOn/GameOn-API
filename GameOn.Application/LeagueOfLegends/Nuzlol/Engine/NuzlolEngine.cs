@@ -17,11 +17,19 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
     public static class NuzlolEngine
     {
         /// <summary>
-        /// The version of the rules a new run is created under. Only used to stamp a new run and to flag an older
-        /// one as outdated: a rule is checked against the constant of the version that brought it
-        /// (<see cref="RulesV2"/>), so that a later version does not take it away from the runs created under it.
+        /// The version of the rules a new run is created under. Only used to stamp a new run: a rule is checked against
+        /// the constant of the version that brought it (<see cref="RulesV2"/>), so that a later version does not take
+        /// it away from the runs created under it. Whether a run shows as outdated is <see cref="LatestMajorVersion"/>'s.
         /// </summary>
         public const int CurrentVersion = RulesV3;
+
+        /// <summary>
+        /// The last major version of the rules: a run created before it is shown as outdated (<see cref="IsOutdated"/>).
+        /// A minor version (a tweak of the values, a rule the player barely notices) bumps <see cref="CurrentVersion"/>
+        /// only, so the runs already going do not get flagged for it. Move it to a new version only when that one changes
+        /// how a run is played.
+        /// </summary>
+        public const int LatestMajorVersion = RulesV2;
 
         /// <summary>
         /// Version 2 of the rules (2026-12-09): rests instead of whims, the whole rune page and the summoner spells
@@ -31,7 +39,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public const int RulesV2 = 2;
 
         /// <summary>
-        /// Version 3 of the rules (2026-12-12), the crew's: affinity up to 3, sad from 6 games at 0 affinity then a
+        /// Version 3 of the rules (2026-12-12), a minor one, the crew's: affinity up to 3, sad from 6 games at 0 affinity then a
         /// growing chance to leave (10, 20, 50 %), drops more likely on each takedown and on a support's assists. Those
         /// live in the run's stored rules (see NuzlolRuleBook.FillNewRules): the version only tells an older run apart,
         /// which keeps its own. No game carries a double XP or a gold objective any more, whatever its version.
@@ -78,6 +86,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <param name="run">Run.</param>
         /// <returns>The champions.</returns>
         public static List<NuzlolChampion> PcChamps(NuzlolRunState run) => run.Pc.Select(u => GetChamp(run, u)).OfType<NuzlolChampion>().ToList();
+
+        /// <summary>
+        /// Whether a run was created before the last major version of the rules, and is shown as such. A minor
+        /// version since does not count.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>True when it is.</returns>
+        public static bool IsOutdated(NuzlolRunState run) => run.Version < LatestMajorVersion;
 
         /// <summary>
         /// The team size, extra slots bought included.

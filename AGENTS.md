@@ -141,7 +141,10 @@ Persistence`.
 - **Hasard déterministe** (`NuzlolRandom.Hash01`, graines textuelles) : la même run donne les mêmes tirages
   dans tous les onglets et pendant/après la game. Ne jamais utiliser `Random`.
 - **Règles versionnées** : une règle de la v2 se teste contre la constante `NuzlolEngine.RulesV2`, **jamais**
-  contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run existante ne doit jamais casser :
+  contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run n'est marquée « ancienne version »
+  (`Outdated`, `NuzlolEngine.IsOutdated`) que sous `LatestMajorVersion` : une version **mineure** (v3 : des valeurs
+  retouchées) bumpe `CurrentVersion` seul ; ne déplacer `LatestMajorVersion` que pour une version qui change la
+  façon de jouer une run (la v2). Une run existante ne doit jamais casser :
   les réparations (`UpgradeRun`, `Repair…`, `EnsureKits`) sont **idempotentes** et s'appliquent à la lecture.
 - **Une règle peut aussi vivre dans les valeurs** : les règles sont stockées entières dans chaque run. Une
   nouvelle mécanique est un champ **nullable** de `NuzlolRules` (null = comportement d'avant), rempli pour les

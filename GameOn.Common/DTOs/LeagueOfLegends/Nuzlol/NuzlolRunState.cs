@@ -229,9 +229,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public NuzlolLiveCheck? LiveCheck { get; set; }
 
         /// <summary>
-        /// Gets or sets the version of the rules engine the run was created under. A run of an older version is
-        /// shown as such: some of the newer rules (the defeat when the team falls, the end at Challenger) do not
-        /// apply to it.
+        /// Gets or sets the version of the rules engine the run was created under. A run older than the last major
+        /// version is shown as such: some of the newer rules (the defeat when the team falls, the end at Challenger)
+        /// do not apply to it. A minor version since does not flag it.
         /// </summary>
         public int Version { get; set; }
 

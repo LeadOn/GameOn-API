@@ -129,6 +129,23 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
+        /// Only a run created before the last major version is outdated: a minor version since (the v3) does not flag
+        /// the runs already going.
+        /// </summary>
+        /// <param name="version">Engine version of the run.</param>
+        /// <param name="outdated">Whether the run shows as outdated.</param>
+        [Theory]
+        [InlineData(0, true)]
+        [InlineData(NuzlolEngine.RulesV2, false)]
+        [InlineData(NuzlolEngine.RulesV3, false)]
+        public void OnlyAMajorVersionOutdatesARun(int version, bool outdated)
+        {
+            var (run, _, _) = Run(version);
+
+            Assert.Equal(outdated, NuzlolEngine.IsOutdated(run));
+        }
+
+        /// <summary>
         /// The run is lost once the team has fallen, whatever waits on the PC; an older run goes on while anyone is
         /// left.
         /// </summary>
