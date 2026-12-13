@@ -11,8 +11,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
     /// <summary>
     /// The crew's rules of 2026-12-12: affinity up to 3, sad from 6 games at 0 affinity and a growing chance to leave
-    /// after, drops more likely on each takedown and on a support's assists, no event but the capture game, and the
-    /// leaderboard score. Runs started before keep their own rules.
+    /// after, drops more likely on each takedown and on a support's assists, and the leaderboard score; those of
+    /// 2026-12-13: a new champion at 0 affinity, the team in the player's order, double XP and gold objectives back but
+    /// rare. Runs started before keep their own rules.
     /// </summary>
     public class PokelolCrewRulesTests
     {
@@ -180,21 +181,47 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// No game draws a double XP or a gold objective any more: after a game that opens no round, the next one carries
-        /// no event.
+        /// A game that is not a capture game rarely carries an event: about one in ten, a double XP or a gold objective,
+        /// and none when an admin sets the chance to 0.
         /// </summary>
         [Fact]
-        public void AGameWithoutCaptureCarriesNoEvent()
+        public void EventsAreRare()
+        {
+            var rules = PokelolRuleBook.DefaultRules();
+            var rng = new Random(1);
+            var drawn = Enumerable.Range(0, 2000).Select(_ => PokelolRuleBook.DrawEvent(rules, rng.NextDouble)).ToList();
+
+            Assert.InRange(drawn.Count(e => e is not null), 140, 260);
+            Assert.Contains(drawn, e => e?.Kind == "doubleXp");
+            Assert.Contains(drawn, e => e is { Kind: "objective", Gold: > 0 } && e.Label.Length > 0);
+
+            rules.EventChance = 0;
+            Assert.Null(PokelolRuleBook.DrawEvent(rules, () => 0));
+        }
+
+        /// <summary>
+        /// A win in a double XP game is two levels; an objective met pays its gold on top of the game's.
+        /// </summary>
+        [Fact]
+        public void ADoubleXpWinIsTwoLevelsAndAnObjectivePaysGold()
         {
             var rules = PokelolRuleBook.DefaultRules();
             rules.ObedienceLimit = 0;
             var (run, _) = SadRun(rules);
+            var ctx = new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow };
             run.ValidGames = rules.PlacementGames;
+            run.NextEvent = new PokelolGameEvent { Kind = "doubleXp", Label = "Double XP" };
 
-            PokelolEngine.ApplyGame(run, Game(run), new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow });
+            PokelolEngine.ApplyGame(run, Game(run), ctx);
+            Assert.Equal(2, run.Games.Last().Xp);
 
-            Assert.Null(run.Games.Last().Event);
-            Assert.Null(run.NextEvent);
+            run.NextEvent = new PokelolGameEvent { Kind = "objective", Type = "fast", N = 35, Gold = 150, Label = "Gagne en moins de 35 minutes" };
+            var gold = run.Gold;
+            PokelolEngine.ApplyGame(run, Game(run), ctx);
+
+            var rec = run.Games.Last();
+            Assert.True(rec.Event!.Done);
+            Assert.Equal(rules.WinGold + 150, run.Gold - gold);
         }
 
         /// <summary>
@@ -225,6 +252,45 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(4.5, PokelolRuleBook.EloFactor(2900, new[] { "MASTER", "MASTER" }));
             Assert.Equal(5.5, PokelolRuleBook.EloFactor(3400, new[] { "CHALLENGER", "CHALLENGER", "GRANDMASTER", "CHALLENGER" }));
             Assert.Equal(1, PokelolRuleBook.EloFactor(null, Array.Empty<string?>()));
+        }
+
+        /// <summary>
+        /// A new champion starts at 0 affinity (2026-12-13): an admin's defaults saved before get it once, a choice made
+        /// since stays, a run's stored rules keep theirs.
+        /// </summary>
+        [Fact]
+        public void ANewChampionStartsAtZeroAffinity()
+        {
+            Assert.Equal(0, PokelolRuleBook.DefaultRules().AffinityStart);
+
+            var saved = PokelolRuleBook.FillNewRules(new PokelolRules { AffinityStart = 1, LeaveChances = new List<int>() });
+            Assert.Equal((0, PokelolRuleBook.RulesRevision), (saved.AffinityStart, saved.Revision!.Value));
+
+            var chosen = PokelolRuleBook.FillNewRules(new PokelolRules { AffinityStart = 2, Revision = PokelolRuleBook.RulesRevision });
+            Assert.Equal(2, chosen.AffinityStart);
+
+            var stored = PokelolJson.ReadOrDefault<PokelolRules>("{\"affinityStart\":1}")!;
+            Assert.Equal(1, stored.AffinityStart);
+        }
+
+        /// <summary>
+        /// The team and the PC take the player's order, as long as it holds the same champions.
+        /// </summary>
+        [Fact]
+        public void TheTeamTakesThePlayersOrder()
+        {
+            var run = new PokelolRunState { Team = new List<string> { "a", "b", "c" }, Pc = new List<string> { "d", "e" } };
+
+            PokelolEngine.OrderChampions(run, "team", new List<string> { "c", "a", "b" });
+            PokelolEngine.OrderChampions(run, "pc", new List<string> { "e", "d" });
+            Assert.Equal(new List<string> { "c", "a", "b" }, run.Team);
+            Assert.Equal(new List<string> { "e", "d" }, run.Pc);
+
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.OrderChampions(run, "team", new List<string> { "c", "a" }));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.OrderChampions(run, "team", new List<string> { "c", "a", "d" }));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.OrderChampions(run, "team", new List<string> { "c", "c", "a" }));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.OrderChampions(run, "bag", new List<string>()));
+            Assert.Equal(new List<string> { "c", "a", "b" }, run.Team);
         }
 
         // Annie at 0 affinity, outside the team's play: Garen is played every game.

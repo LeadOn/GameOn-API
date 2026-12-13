@@ -53,6 +53,7 @@ namespace GameOn.Application
             services.AddScoped<IPokelolBaseKitProvider, PokelolBaseKitProvider>();
             services.AddScoped<IPokelolTraitProvider, PokelolTraitProvider>();
             services.AddScoped<IPokelolRunService, PokelolRunService>();
+            services.AddScoped<IPokelolTradeService, PokelolTradeService>();
 
             // An instance started next to the deployed one (a developer's API on the production database)
             // must not run the jobs a second time: two PokeLoL syncs would race on the same runs, whose lock

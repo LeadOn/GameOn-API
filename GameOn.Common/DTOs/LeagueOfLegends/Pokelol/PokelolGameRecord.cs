@@ -113,11 +113,6 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public List<int> Items { get; set; } = new List<int>();
 
         /// <summary>
-        /// Gets or sets the summoner spells taken. Empty for a game stored before they were.
-        /// </summary>
-        public List<int> Spells { get; set; } = new List<int>();
-
-        /// <summary>
         /// Gets or sets the runes.
         /// </summary>
         public PokelolRunePage? Perks { get; set; }

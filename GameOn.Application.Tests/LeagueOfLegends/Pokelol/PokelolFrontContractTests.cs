@@ -12,42 +12,24 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
     using Xunit;
 
     /// <summary>
-    /// What the API serves so a front only shows the rules, never decides them: the slots each level opens, the summoner
-    /// spells allowed, who may parent an egg and what it could hatch, the refusals' codes and the shiny flag.
+    /// What the API serves so a front only shows the rules, never decides them: the item slots each level opens, who may
+    /// parent an egg and what it could hatch, the refusals' codes and the shiny flag.
     /// </summary>
     public class PokelolFrontContractTests
     {
         private static readonly DateTime Now = new DateTime(2026, 12, 12, 20, 0, 0, DateTimeKind.Utc);
 
         /// <summary>
-        /// One extra item per level from 2 (nine at most), one extra spell at levels 3, 5 and 8: the meta's table is the
-        /// rule the actions apply, for every level a champion reaches.
+        /// One extra item per level from 2 (nine at most): the meta's table is the rule the actions apply, for every level a
+        /// champion reaches.
         /// </summary>
         [Fact]
         public void TheLevelTableIsTheRule()
         {
             var slots = PokelolRuleBook.LevelSlots();
             Assert.Equal(Enumerable.Range(1, PokelolRuleBook.TopLevel), slots.Keys.OrderBy(k => k));
-            Assert.Equal((0, 0), (slots[1].Items, slots[1].Spells));
-            Assert.Equal((1, 0), (slots[2].Items, slots[2].Spells));
-            Assert.Equal((2, 1), (slots[3].Items, slots[3].Spells));
-            Assert.Equal((4, 2), (slots[5].Items, slots[5].Spells));
-            Assert.Equal((7, 3), (slots[8].Items, slots[8].Spells));
-            Assert.Equal((9, 3), (slots[10].Items, slots[10].Spells));
-            Assert.All(slots, x => Assert.Equal((PokelolRuleBook.ExtraSlotsAt(x.Key), PokelolRuleBook.SpellSlotsAt(x.Key)), (x.Value.Items, x.Value.Spells)));
-        }
-
-        /// <summary>
-        /// The meta lists every summoner spell an action accepts, Flash first, with its icon's Data Dragon ID.
-        /// </summary>
-        [Fact]
-        public void TheMetaListsTheSpellsAllowed()
-        {
-            var spells = PokelolRuleBook.SummonerSpells();
-            Assert.Equal(PokelolRuleBook.RiftSpells.Keys.OrderBy(k => k), spells.Select(s => s.Id).OrderBy(k => k));
-            Assert.Equal((4, "Saut éclair", "SummonerFlash"), (spells[0].Id, spells[0].Name, spells[0].Key));
-            Assert.Contains(spells, s => s.Id == 11 && s.Key == "SummonerSmite" && s.Name == "Châtiment");
-            Assert.All(spells, s => Assert.StartsWith("Summoner", s.Key));
+            Assert.Equal(new[] { 0, 1, 2, 4, 7, 9 }, new[] { 1, 2, 3, 5, 8, 10 }.Select(level => slots[level].Items));
+            Assert.All(slots, x => Assert.Equal(PokelolRuleBook.ExtraSlotsAt(x.Key), x.Value.Items));
         }
 
         /// <summary>
@@ -65,9 +47,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var dto = PokelolRunViews.Dto(new PokelolRun { Id = run.Id, PlayerId = run.PlayerId }, run, new Player { Id = run.PlayerId }, null, Now);
 
             var annie = dto.ChampionStatus["c1"];
-            Assert.Equal((4, 2, 0, true), (annie.ExtraItemSlots, annie.ExtraSpellSlots, annie.EggWait, annie.EggParent));
+            Assert.Equal((4, 0, true), (annie.ExtraItemSlots, annie.EggWait, annie.EggParent));
             var garen = dto.ChampionStatus["c2"];
-            Assert.Equal((0, 0, 3, false), (garen.ExtraItemSlots, garen.ExtraSpellSlots, garen.EggWait, garen.EggParent));
+            Assert.Equal((0, 3, false), (garen.ExtraItemSlots, garen.EggWait, garen.EggParent));
             Assert.False(dto.ChampionStatus.ContainsKey("c3"));
             Assert.False(PokelolRuleBook.CanParentEgg(run, run.Champions[2]));
         }

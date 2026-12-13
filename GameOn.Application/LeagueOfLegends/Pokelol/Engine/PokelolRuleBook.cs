@@ -25,6 +25,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public const int TopLevel = 10;
 
         /// <summary>
+        /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="PokelolRules.Revision"/>).
+        /// </summary>
+        public const int RulesRevision = 4;
+
+        /// <summary>
         /// The shop.
         /// </summary>
         public static readonly IReadOnlyList<PokelolShopItem> ShopItems = new List<PokelolShopItem>
@@ -46,40 +51,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         public static readonly IReadOnlyDictionary<int, string> LevelPerks = new Dictionary<int, string>
         {
-            [1] = "Tout est imposé : objets, page de runes et sorts d’invocateur",
+            [1] = "Tout est imposé : objets et page de runes",
             [2] = "Changer sa page de runes (1 fois) · 1 objet en plus",
-            [3] = "Une 2e rune majeure · 2 objets en plus · 1 sort d’invocateur en plus",
+            [3] = "Une 2e rune majeure · 2 objets en plus",
             [4] = "3 objets en plus",
-            [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus · 1 sort d’invocateur en plus",
+            [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus",
             [6] = "5 objets en plus",
             [7] = "6 objets en plus",
-            [8] = "Un 2e build · 7 objets en plus · 1 sort d’invocateur en plus",
+            [8] = "Un 2e build · 7 objets en plus",
             [9] = "8 objets en plus",
             [10] = "Évolution : un skin à choisir parmi les tiens et une 2e vie · 9 objets en plus",
         };
-
-        /// <summary>
-        /// Summoner's Rift summoner spells, by ID, with their French names.
-        /// </summary>
-        public static readonly IReadOnlyDictionary<int, string> RiftSpells = new Dictionary<int, string>
-        {
-            [4] = "Saut éclair", [14] = "Embrasement", [12] = "Téléportation", [11] = "Châtiment", [7] = "Soins",
-            [6] = "Fantôme", [21] = "Barrière", [3] = "Fatigue", [1] = "Purge",
-        };
-
-        /// <summary>
-        /// The Data Dragon IDs of <see cref="RiftSpells"/> (their icon's name), by spell ID.
-        /// </summary>
-        public static readonly IReadOnlyDictionary<int, string> RiftSpellKeys = new Dictionary<int, string>
-        {
-            [4] = "SummonerFlash", [14] = "SummonerDot", [12] = "SummonerTeleport", [11] = "SummonerSmite", [7] = "SummonerHeal",
-            [6] = "SummonerHaste", [21] = "SummonerBarrier", [3] = "SummonerExhaust", [1] = "SummonerBoost",
-        };
-
-        /// <summary>
-        /// The order <see cref="RiftSpells"/> are offered in: Flash first, then the most picked.
-        /// </summary>
-        public static readonly IReadOnlyList<int> RiftSpellOrder = new[] { 4, 14, 12, 11, 7, 6, 21, 3, 1 };
 
         /// <summary>
         /// Summoner's Rift queues, by ID, in French (to flag a game played in the wrong one).
@@ -87,16 +69,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public static readonly IReadOnlyDictionary<int, string> QueueFr = new Dictionary<int, string>
         {
             [400] = "Normale (draft)", [420] = "Classée Solo/Duo", [430] = "Normale (aveugle)", [440] = "Classée Flex", [480] = "Swiftplay", [490] = "Normale (partie rapide)",
-        };
-
-        private static readonly Dictionary<string, string> PositionFr = new Dictionary<string, string>
-        {
-            ["TOP"] = "Top", ["JUNGLE"] = "Jungle", ["MID"] = "Mid", ["ADC"] = "ADC", ["SUPPORT"] = "Support",
-        };
-
-        private static readonly Dictionary<string, string> RiotPositions = new Dictionary<string, string>
-        {
-            ["TOP"] = "TOP", ["JUNGLE"] = "JUNGLE", ["MID"] = "MIDDLE", ["ADC"] = "BOTTOM", ["SUPPORT"] = "UTILITY",
         };
 
         // The objectives a game may carry: a threshold and the shop gold it pays, harder thresholds pay more.
@@ -113,6 +85,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             ("damage", new[] { (25000.0, 150), (35000.0, 200) }),
             ("fast", new[] { (25.0, 150) }),
             ("kp", new[] { (60.0, 100), (70.0, 150) }),
+        };
+
+        private static readonly Dictionary<string, string> PositionFr = new Dictionary<string, string>
+        {
+            ["TOP"] = "Top", ["JUNGLE"] = "Jungle", ["MID"] = "Mid", ["ADC"] = "ADC", ["SUPPORT"] = "Support",
+        };
+
+        private static readonly Dictionary<string, string> RiotPositions = new Dictionary<string, string>
+        {
+            ["TOP"] = "TOP", ["JUNGLE"] = "JUNGLE", ["MID"] = "MIDDLE", ["ADC"] = "BOTTOM", ["SUPPORT"] = "UTILITY",
         };
 
         /// <summary>
@@ -135,7 +117,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// Brings rules saved before 2026-12-12 (an admin's defaults, which carry no <see cref="PokelolRules.LeaveChances"/>)
         /// to that day's: affinity up to 3, sad from 6 games at 0 affinity, a growing chance to leave from the 7th, drops
         /// more likely on each takedown and on a support's assists, half the affinity lost for a champion the player does
-        /// not own. Only for a run about to start: a run's own rules are
+        /// not own. Rules saved before 2026-12-13 (no <see cref="PokelolRules.Revision"/>) also get a new champion at 0
+        /// affinity. Only for a run about to start: a run's own rules are
         /// never touched, a run started before keeps playing as it did. Idempotent.
         /// </summary>
         /// <param name="rules">Rules about to start a run.</param>
@@ -153,6 +136,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             rules.KillDropStep ??= 1;
             rules.SupportAssistDrops ??= true;
             rules.UnownedHalfDecay ??= true;
+            if ((rules.Revision ?? 0) < RulesRevision)
+            {
+                rules.AffinityStart = defaults.AffinityStart;
+                rules.Revision = RulesRevision;
+            }
+
             return rules;
         }
 
@@ -282,7 +271,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             r.MaxEggs = Clamp(r.MaxEggs, 1, 6);
             r.EggCooldown = Clamp(r.EggCooldown, 0, 50);
             r.MvpGold = Clamp(r.MvpGold, 0, 1000);
-            r.DoubleXpChance = Clamp(r.DoubleXpChance, 0, 100);
+            r.EventChance = Clamp(r.EventChance, 0, 100);
+            r.DoubleXpShare = Clamp(r.DoubleXpShare, 0, 100);
+            r.TradeEvery = Clamp(r.TradeEvery, 0, 50);
             r.NormalPoints = r.NormalPoints == "flat" ? "flat" : "mmr";
             r.WinGold = Clamp(r.WinGold, 0, 5000);
             r.LossGold = Clamp(r.LossGold, 0, 5000);
@@ -427,32 +418,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public static int ExtraSlotsAt(int level) => Math.Max(0, Math.Min(9, level - 1));
 
         /// <summary>
-        /// Extra summoner spells allowed at a level: one at level 3, one more at 5 and at 8.
-        /// </summary>
-        /// <param name="level">Level.</param>
-        /// <returns>The number of extra spell slots.</returns>
-        public static int SpellSlotsAt(int level) => (level >= 3 ? 1 : 0) + (level >= 5 ? 1 : 0) + (level >= 8 ? 1 : 0);
-
-        /// <summary>
-        /// The French name of a summoner spell.
-        /// </summary>
-        /// <param name="id">Spell ID.</param>
-        /// <returns>Its name, or "sort {id}".</returns>
-        public static string SpellName(int id) => RiftSpells.TryGetValue(id, out var name) ? name : $"sort {id}";
-
-        /// <summary>
         /// The extra slots each level opens, levels 1 to <see cref="TopLevel"/>, as the meta serves them.
         /// </summary>
         /// <returns>The slots by level.</returns>
         public static Dictionary<int, PokelolLevelSlotsDto> LevelSlots()
-            => Enumerable.Range(1, TopLevel).ToDictionary(level => level, level => new PokelolLevelSlotsDto { Items = ExtraSlotsAt(level), Spells = SpellSlotsAt(level) });
-
-        /// <summary>
-        /// The summoner spells a run may allow, in <see cref="RiftSpellOrder"/>, as the meta serves them.
-        /// </summary>
-        /// <returns>The spells.</returns>
-        public static List<PokelolMetaSpellDto> SummonerSpells()
-            => RiftSpellOrder.Select(id => new PokelolMetaSpellDto { Id = id, Name = RiftSpells[id], Key = RiftSpellKeys[id] }).ToList();
+            => Enumerable.Range(1, TopLevel).ToDictionary(level => level, level => new PokelolLevelSlotsDto { Items = ExtraSlotsAt(level) });
 
         /// <summary>
         /// Valid games a champion still waits before it may parent another egg; 0 when it may.
@@ -490,35 +460,50 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         /// <summary>
         /// Whether a resting champion cannot be played: only while another champion of the team can. When nobody
-        /// else can (a lone champion, or every other one resting too), it plays and the game counts — otherwise no
-        /// game would count any more, and a rest only ends on games that count.
+        /// else can (a lone champion, every other one resting too or not owned in League), it plays and the game counts —
+        /// otherwise no game would count any more, and a rest only ends on games that count.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="champion">Champion.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
         /// <returns>True when a game played with it does not count.</returns>
-        public static bool BlockedByRest(PokelolRunState run, PokelolChampion? champion)
-            => IsResting(champion) && HasOtherPlayable(run, champion!);
+        public static bool BlockedByRest(PokelolRunState run, PokelolChampion? champion, ISet<string>? ownedChampions = null)
+            => IsResting(champion) && HasOtherPlayable(run, champion!, ownedChampions);
 
         /// <summary>
-        /// Whether the team has another living champion that is not resting.
+        /// Whether the team has another living champion that can be played: not resting, and owned in League when the
+        /// owned champions are known (since 2026-12-13: a champion the player cannot pick is no fallback). Without one,
+        /// a resting champion plays normally.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="champion">Champion left aside.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown (then every champion counts).</param>
         /// <returns>True when someone else can be played.</returns>
-        public static bool HasOtherPlayable(PokelolRunState run, PokelolChampion champion)
-            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && c.Status == "alive" && !IsResting(c));
+        public static bool HasOtherPlayable(PokelolRunState run, PokelolChampion champion, ISet<string>? ownedChampions = null)
+            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && c.Status == "alive" && !IsResting(c)
+                && (ownedChampions is null || ownedChampions.Contains(c.Key)));
 
         /// <summary>
-        /// Draws what a game that is not a capture game is worth: rarely double experience, otherwise an
-        /// objective paying shop gold. Not drawn since 2026-12-12 (they paid too much): kept with its objectives for the
-        /// events being designed, and for the tests that pin the draw.
+        /// The capture game's event.
+        /// </summary>
+        /// <returns>The event.</returns>
+        public static PokelolGameEvent CaptureEvent() => new PokelolGameEvent { Kind = "capture", Label = "Game de capture : gagne-la et une roue s’ouvre" };
+
+        /// <summary>
+        /// Draws what a game that is not a capture game is worth: most often nothing; rarely
+        /// (<see cref="PokelolRules.EventChance"/>) a double XP or an objective paying shop gold.
         /// </summary>
         /// <param name="rules">Rules.</param>
         /// <param name="rng">Random source in [0, 1).</param>
-        /// <returns>The event.</returns>
-        public static PokelolGameEvent DrawEvent(PokelolRules rules, Func<double> rng)
+        /// <returns>The event, or null.</returns>
+        public static PokelolGameEvent? DrawEvent(PokelolRules rules, Func<double> rng)
         {
-            if (rng() * 100 < rules.DoubleXpChance)
+            if (rng() * 100 >= rules.EventChance)
+            {
+                return null;
+            }
+
+            if (rng() * 100 < rules.DoubleXpShare)
             {
                 return new PokelolGameEvent { Kind = "doubleXp", Label = "Double XP : une victoire vaut deux niveaux" };
             }
@@ -529,12 +514,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             ev.Label = ObjectiveLabel(ev);
             return ev;
         }
-
-        /// <summary>
-        /// The capture game's event.
-        /// </summary>
-        /// <returns>The event.</returns>
-        public static PokelolGameEvent CaptureEvent() => new PokelolGameEvent { Kind = "capture", Label = "Game de capture : gagne-la et une roue s’ouvre" };
 
         /// <summary>
         /// The French label of a game objective.
@@ -562,11 +541,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
-        /// Whether a game met its objective. Every objective needs the win.
+        /// Whether a game met its objective: a win, and the threshold reached.
         /// </summary>
         /// <param name="ev">Objective.</param>
-        /// <param name="rec">The game as recorded.</param>
-        /// <param name="g">The game as read.</param>
+        /// <param name="rec">The game's record.</param>
+        /// <param name="g">The game.</param>
         /// <returns>True when met.</returns>
         public static bool ObjectiveMet(PokelolGameEvent ev, PokelolGameRecord rec, PokelolNormalizedGame g)
         {

@@ -17,7 +17,7 @@ namespace GameOn.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -2057,6 +2057,68 @@ namespace GameOn.Persistence.Migrations
                         .HasDatabaseName("IX_PokelolRun_Player_Number");
 
                     b.ToTable("PokelolRun", (string)null);
+                });
+
+            modelBuilder.Entity("GameOn.Domain.PokelolTrade", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_on");
+
+                    b.Property<int>("FromGold")
+                        .HasColumnType("int")
+                        .HasColumnName("from_gold");
+
+                    b.Property<int>("FromRunId")
+                        .HasColumnType("int")
+                        .HasColumnName("from_run_id");
+
+                    b.Property<string>("FromUid")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("from_uid");
+
+                    b.Property<DateTime?>("ResolvedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("resolved_on");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("ToGold")
+                        .HasColumnType("int")
+                        .HasColumnName("to_gold");
+
+                    b.Property<int>("ToRunId")
+                        .HasColumnType("int")
+                        .HasColumnName("to_run_id");
+
+                    b.Property<string>("ToUid")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("to_uid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromRunId", "Status")
+                        .HasDatabaseName("IX_PokelolTrade_From_Status");
+
+                    b.HasIndex("ToRunId", "Status")
+                        .HasDatabaseName("IX_PokelolTrade_To_Status");
+
+                    b.ToTable("PokelolTrade", (string)null);
                 });
 
             modelBuilder.Entity("GameOn.Domain.Platform", b =>
@@ -4448,6 +4510,18 @@ namespace GameOn.Persistence.Migrations
                         .HasConstraintName("FK_Player_Pokelol_Run");
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("GameOn.Domain.PokelolTrade", b =>
+                {
+                    b.HasOne("GameOn.Domain.PokelolRun", "FromRun")
+                        .WithMany()
+                        .HasForeignKey("FromRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_Pokelol_Run_Trade");
+
+                    b.Navigation("FromRun");
                 });
 
             modelBuilder.Entity("GameOn.Domain.Player", b =>

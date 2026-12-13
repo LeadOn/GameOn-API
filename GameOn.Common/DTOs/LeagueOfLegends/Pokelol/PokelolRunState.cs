@@ -256,5 +256,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the one-time upgrades already applied to the run, by name.
         /// </summary>
         public List<string> Upgrades { get; set; } = new List<string>();
+
+        /// <summary>
+        /// Gets or sets the valid games the run counted at its last trade with another player, null before any.
+        /// </summary>
+        public int? LastTradeGame { get; set; }
     }
 }

@@ -5,8 +5,10 @@
 namespace GameOn.Presentation.Controllers.LeagueOfLegends
 {
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.AnswerPokelolTrade;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.OfferPokelolTrade;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncPokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRun;
@@ -19,6 +21,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMeta;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolPlayerRuns;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolTradePartners;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.Presentation.Classes;
     using MediatR;
@@ -174,6 +177,39 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Authorize]
         public async Task<ActionResult<PokelolActionResultDto>> Act(int id, string name, [FromBody] PokelolActionRequest? request)
             => this.Ok(await this.mediator.Send(new ActOnPokelolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new PokelolActionRequest() }));
+
+        /// <summary>
+        /// The other players' runs a run of the signed-in player may trade with: in progress, in the same queue.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
+        /// <returns>The runs, with their champions.</returns>
+        [HttpGet("runs/{id:int}/trade-partners")]
+        [Authorize]
+        public async Task<ActionResult<List<PokelolTradePartnerDto>>> GetTradePartners(int id, CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetPokelolTradePartnersQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), RunId = id }, cancellationToken));
+
+        /// <summary>
+        /// Offers a trade to another player's run: a champion for a champion, gold on top. Nothing moves until accepted.
+        /// </summary>
+        /// <param name="id">The run offering.</param>
+        /// <param name="request">The offer.</param>
+        /// <returns>The run offering, its offers included.</returns>
+        [HttpPost("runs/{id:int}/trades")]
+        [Authorize]
+        public async Task<ActionResult<PokelolActionResultDto>> OfferTrade(int id, [FromBody] PokelolTradeOfferRequest request)
+            => this.Ok(await this.mediator.Send(new OfferPokelolTradeCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), RunId = id, Request = request }));
+
+        /// <summary>
+        /// Answers a trade offer: `accept` or `refuse` for the run asked, `cancel` for the run offering.
+        /// </summary>
+        /// <param name="tradeId">Offer ID.</param>
+        /// <param name="answer">accept, refuse or cancel.</param>
+        /// <returns>The answering player's run.</returns>
+        [HttpPost("trades/{tradeId:int}/{answer}")]
+        [Authorize]
+        public async Task<ActionResult<PokelolActionResultDto>> AnswerTrade(int tradeId, string answer)
+            => this.Ok(await this.mediator.Send(new AnswerPokelolTradeCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), TradeId = tradeId, Answer = answer }));
 
         /// <summary>
         /// Lists every run, any status, the latest changed first. Admins only.

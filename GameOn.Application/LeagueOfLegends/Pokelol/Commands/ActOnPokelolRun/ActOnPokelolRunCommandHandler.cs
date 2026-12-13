@@ -72,7 +72,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                 "abandon" => (run, ctx) => PokelolEngine.AbandonRun(run, ctx.Now),
                 "park" => (run, ctx) => PokelolEngine.ParkRun(run, ctx.Now),
                 "activate" => (run, ctx) => PokelolEngine.ActivateRun(run, ctx.Now),
-                "spell" => (run, ctx) => PokelolEngine.SetExtraSpell(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.SpellId ?? 0, ctx.Now),
                 "rules" => (run, ctx) => PokelolEngine.UpdateRules(run, p.Rules ?? throw new PokelolEngineException("Règles manquantes."), ctx.Now),
                 "wheel-spin" => (run, ctx) =>
                 {
@@ -82,6 +81,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                 "wheel-confirm" => (run, ctx) => PokelolEngine.ConfirmWheel(run, Required(p.WheelId, "Roue"), p.Nickname, ctx.Now),
                 "rename" => (run, ctx) => PokelolEngine.RenameChampion(run, Required(p.Uid, "Champion"), p.Nickname),
                 "move" => (run, ctx) => PokelolEngine.MoveChampion(run, Required(p.Uid, "Champion"), Required(p.To, "Destination"), ctx.Now),
+                "order" => (run, ctx) => PokelolEngine.OrderChampions(run, Required(p.To, "Liste"), p.Order ?? throw new PokelolEngineException("Ordre manquant.")),
                 "swap" => (run, ctx) => PokelolEngine.SwapChampions(run, Required(p.Out, "Champion sortant"), Required(p.In, "Champion entrant"), ctx.Now),
                 "extra-item" => (run, ctx) => PokelolEngine.SetExtraItem(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.ItemId ?? 0, ctx.Catalog, ctx.Now),
                 "keystone" => (run, ctx) => PokelolEngine.ChangeKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),

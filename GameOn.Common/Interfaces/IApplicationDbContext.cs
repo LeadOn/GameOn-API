@@ -119,6 +119,11 @@ namespace GameOn.Common.Interfaces
         public DbSet<PokelolProfile> PokelolProfiles { get; set; }
 
         /// <summary>
+        /// Gets or sets PokeLoL trade offers.
+        /// </summary>
+        public DbSet<PokelolTrade> PokelolTrades { get; set; }
+
+        /// <summary>
         /// Gets or sets LoL Queues.
         /// </summary>
         public DbSet<LoLQueue> LeagueOfLegendsQueues { get; set; }

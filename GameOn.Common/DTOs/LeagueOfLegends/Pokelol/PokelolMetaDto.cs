@@ -48,14 +48,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public Dictionary<int, string> LevelPerks { get; set; } = new Dictionary<int, string>();
 
         /// <summary>
-        /// Gets or sets the extra item and summoner spell slots each level opens, levels 1 to 10.
+        /// Gets or sets the extra item slots each level opens, levels 1 to 10.
         /// </summary>
         public Dictionary<int, PokelolLevelSlotsDto> LevelSlots { get; set; } = new Dictionary<int, PokelolLevelSlotsDto>();
-
-        /// <summary>
-        /// Gets or sets the summoner spells a run may allow (its kit's and the extra ones), Flash first.
-        /// </summary>
-        public List<PokelolMetaSpellDto> SummonerSpells { get; set; } = new List<PokelolMetaSpellDto>();
 
         /// <summary>
         /// Gets or sets the stat shards a page may take, row by row (offence, flex, defence).

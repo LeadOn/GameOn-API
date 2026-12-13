@@ -83,12 +83,6 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? ExtraKeystone { get; set; }
 
         /// <summary>
-        /// Gets or sets the extra summoner spells allowed, one slot at levels 3, 5 and 8 (0 for a slot not chosen
-        /// yet). Final once chosen.
-        /// </summary>
-        public List<int> ExtraSpells { get; set; } = new List<int>();
-
-        /// <summary>
         /// Gets or sets the one-time perks already spent.
         /// </summary>
         public PokelolPerksUsed PerksUsed { get; set; } = new PokelolPerksUsed();
@@ -157,7 +151,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public DateTime ObtainedOn { get; set; }
 
         /// <summary>
-        /// Gets or sets how it joined: starter, wheel, kill or egg.
+        /// Gets or sets how it joined: starter, wheel, kill, egg or trade.
         /// </summary>
         public string ObtainedHow { get; set; } = "starter";
 

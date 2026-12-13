@@ -161,7 +161,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     ItemSets = sets,
                     Late = LateItems(position, catalog),
                     Pages = Pages(position),
-                    Spells = position.Spells.Select(x => x.Ids.ToList()).Where(x => x.Count == 2).ToList(),
                 });
             }
 
@@ -214,27 +213,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 Items = items.ToList(),
                 Keystone = page?.Keystone,
                 Page = page,
-                Spells = (position.Spells.FirstOrDefault() ?? DefaultSpells(position.Role)).ToList(),
                 From = from,
                 Role = position.Role,
             };
         }
-
-        /// <summary>
-        /// The summoner spells usually taken at a position, imposed when OP.GG's are not known: Flash and the
-        /// position's own (Teleport, Smite, Ignite or Heal).
-        /// </summary>
-        /// <param name="role">Position, in French (Top, Jungle, Mid, ADC, Support).</param>
-        /// <returns>Two spell IDs, or none for an unknown position.</returns>
-        public static List<int> DefaultSpells(string? role) => role switch
-        {
-            "Top" => new List<int> { 4, 12 },
-            "Jungle" => new List<int> { 4, 11 },
-            "Mid" => new List<int> { 4, 14 },
-            "ADC" => new List<int> { 4, 7 },
-            "Support" => new List<int> { 4, 14 },
-            _ => new List<int>(),
-        };
 
         /// <summary>
         /// The rune page of an archetype for a champion: drawn among the champion's pages played where it builds that
