@@ -152,3 +152,8 @@ Rien à faire : changement interne (connexions réutilisées vers Riot, Data Dra
 
 Rien à faire : interne. Une rafale d'appels Valorant attend sa place au lieu de dépasser le quota (moins de 500
 dus à un 429 de HenrikDev).
+
+## P3-3 — Limites Riot
+
+Rien à faire : un 429 de Riot avec une courte attente est rejoué une fois côté API ; au-delà, l'hôte est laissé
+tranquille le temps demandé et la réponse reste une erreur comme avant.
