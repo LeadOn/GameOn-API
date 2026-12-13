@@ -5,6 +5,10 @@ corrections de la branche `fix/api-audit`. **Obligatoire** : sans ça, quelque c
 **Conseillé** : rien ne casse, mais le front gagnerait à suivre. Fichier de travail : à retirer (ou à garder
 comme trace) au moment du merge.
 
+**Vérifié le 2026-12-13 dans le code des trois fronts** (branches `main`) : aucun changement de l'API ne casse un front.
+Il n'y a rien d'obligatoire. Le seul vrai défaut trouvé est la limite du pseudo du profil de GameOn! Front (100 au lieu de 50,
+voir P1-6), et il existait déjà avant la branche (un 500 au lieu d'un 400 aujourd'hui).
+
 ## P0-1 — Timeouts des jobs (`a28b255`)
 
 Rien à faire côté fronts.
@@ -38,11 +42,13 @@ Sur toute réponse contenant un `Player` ou un `PlayerDto`, `keycloakId` n'est �
   - JungleDiff `app/lib/types/home.ts` : `fullName: string | null` → `fullName?: string | null`.
   - JungleDiff `app/lib/types/admin.ts` : `LoLAdminAccountDto.keycloakId` → optionnel.
   - Les tests existants (`!!account.keycloakId`, `typeof name === 'string'`) gèrent déjà l'absence.
-- **Conseillé — JungleDiff** `app/components/admin/AdminAccountModal.vue` : le corps de `PATCH /Player` reprend
-  `props.account.keycloakId`. Si la liste a été chargée sans token admin (session expirée puis renouvelée avant
-  l'enregistrement), ce champ est absent et l'enregistrement **détacherait le compte de son utilisateur
-  Keycloak**. Refuser d'enregistrer quand `keycloakId` est `undefined` (GameOn! Front a déjà ce garde-fou dans
-  `admin-player-edit.component.ts`). **Obligatoire** : décidé, l'API ne change pas, la correction se fait dans le front.
+- **JungleDiff** `app/components/admin/AdminAccountModal.vue` : rien à faire. Le modal n'envoie `PATCH /Player`
+  que si le compte a un `keycloakId` (`hasKeycloakUser`), donc jamais quand le champ est absent.
+- **Conseillé — GameOn! Front** `admin-player-edit.component.ts` : si la page est chargée avec un jeton que Keycloak n'a
+  pas pu renouveler, l'API répond en anonyme et le formulaire arrive sans `keycloakId` ni nom complet. Le nom complet
+  étant obligatoire, l'enregistrement est bloqué ; si l'admin le retape, il enverrait `keycloakId: null` et détacherait
+  le compte (le jeton toujours périmé ferait alors répondre 401, d'où un risque très faible). Garde-fou : refuser
+  d'enregistrer quand le joueur chargé n'a pas de champ `keycloakId` (`!('keycloakId' in player)`).
 - GameOn! Front (intercepteur Keycloak) et les BFF de JungleDiff et PeekDiff envoient le token : les pages
   admin et « mon compte » voient toujours les deux champs.
 
@@ -54,8 +60,8 @@ renvoie les données publiques. Une route `[Authorize]` répond toujours 401, ma
 
 - Rien à faire : les fronts ne lisent que le statut (`code === 401` → « Session expirée » dans
   `lol-admin.ts` et `val-admin.ts`).
-- À vérifier — **appli desktop JungleDiff** : si elle détecte une session expirée par un 401 sur une route
-  publique, elle ne le recevra plus ; elle doit se fier aux routes `[Authorize]` qu'elle appelle.
+- **Appli desktop JungleDiff** : rien à faire. Elle ne parle qu'au client League ; ses envois passent par le site
+  (`useDesktopClient.ts`), dont le serveur joint le jeton, et un 401 y est déjà traité comme « à retenter ».
 
 ## P0-5 — Remplacement atomique des games (`1592943`)
 
@@ -84,19 +90,16 @@ Longueurs : pseudo 50, nom complet 100, Riot ID 150 + tag **10**, highlight nom 
 3000, plateforme 50, tournoi nom 100 / description et règles 5000 / URLs 3000.
 
 - **GameOn-Front**
-  - Profil (`routes/profile`) : `PATCH /player/me`. À faire : `maxlength` 50 / 100 sur pseudo et nom complet,
-    afficher le message d'un 400.
-  - Highlight (`fifa-game-details`, `createHighlight`) : `POST /highlight`. À faire : `maxlength` 50 / 500 / 3000,
-    afficher le message d'un 400.
-  - Admin joueur (`admin-player-edit`) : `PATCH /player`, même chose que le profil.
-  - Admin plateformes (`gameon-admin.service.ts`) : `maxlength` 50 sur le nom.
-  - Tournois : déjà bornés côté formulaire (100 / 5000) ; ajouter `maxlength` 3000 aux URLs si elles sont
-    saisies à la main.
+  - **Conseillé — profil** (`profile.component.ts` et `.html`) : le pseudo accepte 100 caractères, l'API 50. Passer
+    `Validators.maxLength` et `maxlength` du pseudo à 50, et afficher le message d'un 400.
+  - Highlight, admin joueur, admin plateformes, tournois : les limites du formulaire sont déjà dans celles de l'API
+    (lien de highlight 300, sous les 3000). Rien à faire.
 - **JungleDiff**
   - `PATCH /player/me` et `PATCH /player` (`GameOnClient.ts`) : afficher le message d'un 400.
   - `AdminAccountModal.vue` (`PATCH lol/Summoner/{id}/admin`) : tag limité à 10 caractères, 400 sinon.
   - `POST lol/match/{matchId}/import` : un ID mal formé (autre chose que `EUW1_123…`) répond 400 au lieu
-    d'être enregistré.
+    d'être enregistré. L'appli desktop envoie
+    `{platformId}_{gameId}` (`EUW1_…`), qui passe ; un refus 4xx est abandonné, pas retenté en boucle.
 - **PeekDiff**
   - `PATCH /player/me` : afficher le message d'un 400.
   - `PATCH val/player/{id}/admin` : tag limité à 10 caractères, 400 sinon.
