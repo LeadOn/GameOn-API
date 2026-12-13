@@ -5,6 +5,7 @@
 namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerRankHistory
 {
     using System.Globalization;
+    using GameOn.Application.LeagueOfLegends.Summoners.Services;
     using GameOn.Common.DTOs.LeagueOfLegends;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
@@ -37,64 +38,11 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerRankHi
                 return await this.GetBucketedHistory(request, cancellationToken);
             }
 
-            var historySoloQueue = await this.context.LeagueOfLegendsRankHistory
-                .Where(x => x.PlayerId == request.PlayerId && x.QueueType == "RANKED_SOLO_5x5")
-                .OrderByDescending(x => x.CreatedOn)
-                .ToListAsync(cancellationToken);
-
-            var historyFlexQueue = await this.context.LeagueOfLegendsRankHistory
-                .Where(x => x.PlayerId == request.PlayerId && x.QueueType == "RANKED_FLEX_SR")
-                .OrderByDescending(x => x.CreatedOn)
-                .ToListAsync(cancellationToken);
-
-            var soloHistoryToRetrieve = new List<LeagueOfLegendsRankHistory>();
-            var flexHistoryToRetrieve = new List<LeagueOfLegendsRankHistory>();
-
-            foreach (var item in historySoloQueue)
-            {
-                if (soloHistoryToRetrieve.Count == 0)
-                {
-                    soloHistoryToRetrieve.Add(item);
-                }
-                else
-                {
-                    var lastItem = soloHistoryToRetrieve.LastOrDefault();
-
-                    if (lastItem is null)
-                    {
-                        soloHistoryToRetrieve.Add(item);
-                    }
-                    else if (lastItem.Wins != item.Wins || lastItem.Losses != item.Losses)
-                    {
-                        soloHistoryToRetrieve.Add(item);
-                    }
-                }
-            }
-
-            foreach (var item in historyFlexQueue)
-            {
-                if (flexHistoryToRetrieve.Count == 0)
-                {
-                    flexHistoryToRetrieve.Add(item);
-                }
-                else
-                {
-                    var lastItem = flexHistoryToRetrieve.LastOrDefault();
-
-                    if (lastItem is null)
-                    {
-                        flexHistoryToRetrieve.Add(item);
-                    }
-                    else if (lastItem.Wins != item.Wins && lastItem.Losses != item.Losses)
-                    {
-                        flexHistoryToRetrieve.Add(item);
-                    }
-                }
-            }
-
             var limit = request.Limit ?? 50;
+            var solo = await LoLRankHistoryDeduplicator.OnePerGame(this.QueueHistory(request.PlayerId, "RANKED_SOLO_5x5"), limit, cancellationToken);
+            var flex = await LoLRankHistoryDeduplicator.OnePerGame(this.QueueHistory(request.PlayerId, "RANKED_FLEX_SR"), limit, cancellationToken);
 
-            return soloHistoryToRetrieve.Take(limit).ToList().Concat(flexHistoryToRetrieve.Take(limit).ToList()).OrderBy(x => x.CreatedOn).ToList();
+            return solo.Concat(flex).OrderBy(x => x.CreatedOn).ToList();
         }
 
         /// <summary>
@@ -217,5 +165,15 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerRankHi
                 .OrderBy(x => x.CreatedOn)
                 .ToList();
         }
+
+        /// <summary>
+        /// One queue's snapshots of a player, newest first, read as a stream (see <see cref="LoLRankHistoryDeduplicator"/>).
+        /// </summary>
+        private IAsyncEnumerable<LeagueOfLegendsRankHistory> QueueHistory(int playerId, string queueType)
+            => this.context.LeagueOfLegendsRankHistory
+                .AsNoTracking()
+                .Where(x => x.PlayerId == playerId && x.QueueType == queueType)
+                .OrderByDescending(x => x.CreatedOn)
+                .AsAsyncEnumerable();
     }
 }
