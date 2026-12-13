@@ -12,8 +12,10 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
     using GameOn.Application.Common.Players.Services;
     using GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer;
     using GameOn.Common.Interfaces;
+    using GameOn.Domain;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
@@ -22,7 +24,7 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
     public class UpdateAllValorantPlayerRanksCommandHandler : IRequestHandler<UpdateAllValorantPlayerRanksCommand>
     {
         private readonly IApplicationDbContext context;
-        private readonly ISender mediator;
+        private readonly IServiceScopeFactory scopes;
         private readonly ILogger<UpdateAllValorantPlayerRanksCommandHandler> logger;
         private readonly IRefreshThrottle refreshThrottle;
 
@@ -30,13 +32,13 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
         /// Initializes a new instance of the <see cref="UpdateAllValorantPlayerRanksCommandHandler"/> class.
         /// </summary>
         /// <param name="context">DbContext, injected.</param>
-        /// <param name="mediator">Mediator interface, injected.</param>
+        /// <param name="scopes">Scope factory, injected: one scope per account refreshed.</param>
         /// <param name="logger">Logger, injected.</param>
         /// <param name="refreshThrottle">Refresh delays of visitors, injected.</param>
-        public UpdateAllValorantPlayerRanksCommandHandler(IApplicationDbContext context, ISender mediator, ILogger<UpdateAllValorantPlayerRanksCommandHandler> logger, IRefreshThrottle refreshThrottle)
+        public UpdateAllValorantPlayerRanksCommandHandler(IApplicationDbContext context, IServiceScopeFactory scopes, ILogger<UpdateAllValorantPlayerRanksCommandHandler> logger, IRefreshThrottle refreshThrottle)
         {
             this.context = context;
-            this.mediator = mediator;
+            this.scopes = scopes;
             this.logger = logger;
             this.refreshThrottle = refreshThrottle;
         }
@@ -51,25 +53,30 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
                 return;
             }
 
-            var playersToRefresh = await this.context.Players
+            var playerIds = await this.context.Players
                 .InCrewOnly()
                 .Where(x => !x.Archived
                     && (x.ValorantPuuid != null || (x.RiotGamesNickname != null && x.RiotGamesTagLine != null)))
+                .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
 
-            foreach (var playerInDb in playersToRefresh)
+            foreach (var playerId in playerIds)
             {
                 // One account failing (HenrikDev down, an unknown Riot ID answered with a 5xx...) must not
                 // cost every account after it its refresh: this is a batch, not a single request, so the
                 // failure is logged and the round moves on. The HenrikDev quota itself is handled upstream,
-                // by the rate limit handler, which holds requests back instead of letting them fail.
+                // by the rate limit handler, which holds requests back instead of letting them fail. Each
+                // account gets its own scope, so its own DbContext: a failure half-way leaves tracked changes
+                // that the next account's SaveChanges would otherwise try to write again.
                 try
                 {
-                    await this.mediator.Send(new UpdateValorantPlayerCommand { Player = playerInDb }, cancellationToken);
+                    using var scope = this.scopes.CreateScope();
+                    var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
+                    await mediator.Send(new UpdateValorantPlayerCommand { Player = new Player { Id = playerId } }, cancellationToken);
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
-                    this.logger.LogError(ex, "Valorant refresh failed for player {PlayerId}, moving on to the next one.", playerInDb.Id);
+                    this.logger.LogError(ex, "Valorant refresh failed for player {PlayerId}, moving on to the next one.", playerId);
                 }
 
                 // Spreads a full crew refresh over time rather than draining the shared quota in one burst,

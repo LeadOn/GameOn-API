@@ -100,3 +100,8 @@ Longueurs : pseudo 50, nom complet 100, Riot ID 150 + tag **10**, highlight nom 
 - **PeekDiff**
   - `PATCH /player/me` : afficher le message d'un 400.
   - `PATCH val/player/{id}/admin` : tag limité à 10 caractères, 400 sinon.
+
+## P1-7 — Rafraîchissement du crew
+
+Rien à faire : un compte en échec ne bloque plus les suivants (LoL et Valorant). Le bouton « rafraîchir le crew »
+(`PATCH lol/Summoner/ranks`) ne répond plus 500 pour un seul compte cassé.
