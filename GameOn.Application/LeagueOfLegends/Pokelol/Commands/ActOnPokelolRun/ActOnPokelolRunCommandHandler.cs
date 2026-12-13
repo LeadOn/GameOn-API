@@ -85,7 +85,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                 "swap" => (run, ctx) => PokelolEngine.SwapChampions(run, Required(p.Out, "Champion sortant"), Required(p.In, "Champion entrant"), ctx.Now),
                 "extra-item" => (run, ctx) => PokelolEngine.SetExtraItem(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.ItemId ?? 0, ctx.Catalog, ctx.Now),
                 "keystone" => (run, ctx) => PokelolEngine.ChangeKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),
-                "extra-keystone" => (run, ctx) => PokelolEngine.SetExtraKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, ctx.Now),
+                "extra-keystone" => (run, ctx) => PokelolEngine.SetExtraKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),
                 "build-perk" => (run, ctx) => PokelolEngine.UseBuildPerk(run, Required(p.Uid, "Champion"), Required(p.Perk, "Avantage"), ctx.Now),
                 "evolve" => (run, ctx) => PokelolEngine.Evolve(run, Required(p.Uid, "Champion"), p.Skin ?? 0, ctx),
                 "buy" => (run, ctx) =>

@@ -178,6 +178,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
             Kit2 = played.Kit2,
             ExtraItems = played.ExtraItems.ToList(),
             ExtraKeystone = played.ExtraKeystone,
+            ExtraPage = played.ExtraPage,
         };
     }
 }

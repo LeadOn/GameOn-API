@@ -53,7 +53,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         {
             [1] = "Tout est imposé : objets et page de runes",
             [2] = "Changer sa page de runes (1 fois) · 1 objet en plus",
-            [3] = "Une 2e rune majeure · 2 objets en plus",
+            [3] = "Une 2e page de runes (1 fois) · 2 objets en plus",
             [4] = "3 objets en plus",
             [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus",
             [6] = "5 objets en plus",

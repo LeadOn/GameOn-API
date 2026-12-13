@@ -109,7 +109,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             {
                 // Mage items.
                 Ap(3118, "Malignance"),
-                Ap(4646, "Stormsurge"),
+                Ap(4646, "Stormsurge", "GoldPer"),
                 Ap(4645, "Shadowflame"),
                 Ap(3116, "Rylai's Crystal Scepter", "Health"),
                 Ap(6653, "Liandry's Torment", "Health"),
@@ -141,9 +141,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 Boots(3020, "Sorcerer's Shoes"),
                 Boots(3158, "Ionian Boots of Lucidity"),
                 Boots(3009, "Boots of Swiftness"),
-                new DataDragonItem { Id = 3865, Name = "World Atlas", Gold = 400, Tags = new List<string> { "Health", "GoldPer" }, Into = 1 },
-                new DataDragonItem { Id = 3867, Name = "Bounty of Worlds", Gold = 400, Tags = new List<string> { "Health", "GoldPer", "Vision" }, Into = 5 },
-                new DataDragonItem { Id = 3871, Name = "Zaz'Zak's Realmspike", Gold = 400, Tags = new List<string> { "Health", "GoldPer", "Vision" }, From = new List<int> { 3867 }, Depth = 2 },
+                new DataDragonItem { Id = 3865, Name = "World Atlas", Gold = 400, Tags = new List<string> { "Health", "GoldPer", "Lane" }, Into = 1 },
+                new DataDragonItem { Id = 3867, Name = "Bounty of Worlds", Gold = 400, Tags = new List<string> { "Health", "GoldPer", "Vision", "Lane" }, Into = 5 },
+                new DataDragonItem { Id = 3871, Name = "Zaz'Zak's Realmspike", Gold = 400, Tags = new List<string> { "Health", "GoldPer", "Vision", "Lane" }, From = new List<int> { 3867 }, Depth = 2 },
                 new DataDragonItem { Id = 1082, Name = "Dark Seal", Gold = 350, Tags = new List<string> { "SpellDamage" }, Into = 1 },
             };
 
