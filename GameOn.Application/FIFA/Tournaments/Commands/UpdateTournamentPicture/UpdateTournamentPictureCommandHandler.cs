@@ -48,26 +48,19 @@ namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournamentPicture
 
             var fileName = request.TournamentId + extension;
 
-            try
+            await this.nsService.UploadFile(this.bucketName, this.tpBasePath + "/" + fileName, request.File);
+
+            // now that file is uploaded, updating user
+            var tournamentInDb = await this.context.Tournaments.FirstOrDefaultAsync(x => x.Id == request.TournamentId, cancellationToken);
+
+            if (tournamentInDb is not null)
             {
-                await this.nsService.UploadFile(this.bucketName, this.tpBasePath + "/" + fileName, request.File);
-
-                // now that file is uploaded, updating user
-                var tournamentInDb = await this.context.Tournaments.FirstOrDefaultAsync(x => x.Id == request.TournamentId, cancellationToken);
-
-                if (tournamentInDb is not null)
-                {
-                    tournamentInDb.LogoUrl = fileName;
-                    this.context.Tournaments.Update(tournamentInDb);
-                    await this.context.SaveChangesAsync(cancellationToken);
-                }
-
-                return true;
+                tournamentInDb.LogoUrl = fileName;
+                this.context.Tournaments.Update(tournamentInDb);
+                await this.context.SaveChangesAsync(cancellationToken);
             }
-            catch
-            {
-                return false;
-            }
+
+            return true;
         }
     }
 }

@@ -133,3 +133,8 @@ Rien à faire : le défaut passe en UTC, et toutes les réponses recopient déj�
 
 Rien à faire : seule la règle d'AGENTS.md change (Hash01 pour les tirages de game, `ctx.Rng` pour les actions
 ponctuelles enregistrées sous verrou). Le code ne change pas.
+
+## P2-7 — Stockage des images
+
+Rien à faire : une image absente reste « introuvable » ; une panne de MinIO répond désormais 500 (logué) au lieu
+de passer pour une image manquante. L'envoi d'une photo ou d'un logo en échec répond toujours 500.
