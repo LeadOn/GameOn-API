@@ -42,7 +42,7 @@ Sur toute réponse contenant un `Player` ou un `PlayerDto`, `keycloakId` n'est �
   `props.account.keycloakId`. Si la liste a été chargée sans token admin (session expirée puis renouvelée avant
   l'enregistrement), ce champ est absent et l'enregistrement **détacherait le compte de son utilisateur
   Keycloak**. Refuser d'enregistrer quand `keycloakId` est `undefined` (GameOn! Front a déjà ce garde-fou dans
-  `admin-player-edit.component.ts`). Piste côté API à décider : que `PATCH /Player` ignore un `keycloakId` absent.
+  `admin-player-edit.component.ts`). **Obligatoire** : décidé, l'API ne change pas, la correction se fait dans le front.
 - GameOn! Front (intercepteur Keycloak) et les BFF de JungleDiff et PeekDiff envoient le token : les pages
   admin et « mon compte » voient toujours les deux champs.
 
