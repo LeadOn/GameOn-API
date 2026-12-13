@@ -51,26 +51,19 @@ namespace GameOn.Application.Common.Players.Commands.UpdatePlayerProfilePicture
 
             var fileName = request.PlayerId + extension;
 
-            try
+            await this.nsService.UploadFile(this.bucketName, this.ppBasePath + "/" + fileName, request.File);
+
+            // now that file is uploaded, updating user
+            var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = request.PlayerId }, cancellationToken);
+
+            if (playerInDb is not null)
             {
-                await this.nsService.UploadFile(this.bucketName, this.ppBasePath + "/" + fileName, request.File);
-
-                // now that file is uploaded, updating user
-                var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = request.PlayerId }, cancellationToken);
-
-                if (playerInDb is not null)
-                {
-                    playerInDb.ProfilePictureUrl = fileName;
-                    this.context.Players.Update(playerInDb);
-                    await this.context.SaveChangesAsync(cancellationToken);
-                }
-
-                return true;
+                playerInDb.ProfilePictureUrl = fileName;
+                this.context.Players.Update(playerInDb);
+                await this.context.SaveChangesAsync(cancellationToken);
             }
-            catch
-            {
-                return false;
-            }
+
+            return true;
         }
     }
 }
