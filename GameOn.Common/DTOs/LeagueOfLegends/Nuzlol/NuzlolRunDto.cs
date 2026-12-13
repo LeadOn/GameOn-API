@@ -80,8 +80,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
 
         /// <summary>
         /// Gets or sets what the next games that count are worth, the next one first: computed on each read, never
-        /// stored, empty for a run that is not in progress. A capture game, or null for a game without an event (every
-        /// one that is not a capture game since 2026-12-12). A round opened meanwhile (by LP, or by a win in the last
+        /// stored, empty for a run that is not in progress. A capture game, a rare double XP or gold objective, or null
+        /// for a game without an event. A round opened meanwhile (by LP, or by a win in the last
         /// placement game) turns the game it falls on into a capture game.
         /// </summary>
         public List<NuzlolGameEvent?> Upcoming { get; set; } = new List<NuzlolGameEvent?>();
@@ -90,5 +90,16 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the other crew runs that played the same games, by match ID; empty when the run played alone.
         /// </summary>
         public Dictionary<string, List<NuzlolMateDto>> Mates { get; set; } = new Dictionary<string, List<NuzlolMateDto>>();
+
+        /// <summary>
+        /// Gets or sets the valid games the run waits before it may trade with another player again (0: it may).
+        /// </summary>
+        public int TradeWait { get; set; }
+
+        /// <summary>
+        /// Gets or sets its trade offers, for its owner only (empty for anyone else): the pending ones, made or received,
+        /// then those answered in the last three days.
+        /// </summary>
+        public List<NuzlolTradeDto> Trades { get; set; } = new List<NuzlolTradeDto>();
     }
 }

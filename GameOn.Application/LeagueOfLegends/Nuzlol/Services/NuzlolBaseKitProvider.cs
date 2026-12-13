@@ -48,7 +48,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         {
             var catalog = ctx.Catalog;
             var changed = NuzlolEngine.EnsureKits(run, key => Known(run, key, catalog), catalog);
-            changed |= NuzlolEngine.RepairKitSpells(run, key => Known(run, key, catalog));
             changed |= NuzlolEngine.RepairRiftItems(run, catalog);
             changed |= NuzlolEngine.RepairSupportArchetypes(run, catalog);
 

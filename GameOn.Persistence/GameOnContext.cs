@@ -125,6 +125,11 @@ namespace GameOn.Persistence
         public DbSet<NuzlolProfile> NuzlolProfiles { get; set; } = null!;
 
         /// <summary>
+        /// Gets or sets NuzLoL trade offers.
+        /// </summary>
+        public DbSet<NuzlolTrade> NuzlolTrades { get; set; } = null!;
+
+        /// <summary>
         /// Gets or sets LoL Queues.
         /// </summary>
         public DbSet<LoLQueue> LeagueOfLegendsQueues { get; set; } = null!;
@@ -1386,6 +1391,65 @@ namespace GameOn.Persistence
                     .WithOne()
                     .HasForeignKey<NuzlolProfile>(e => e.PlayerId)
                     .HasConstraintName("FK_Player_Nuzlol_Profile")
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<NuzlolTrade>(entity =>
+            {
+                entity.ToTable("NuzlolTrade");
+
+                entity.Property(e => e.Id)
+                    .ValueGeneratedOnAdd()
+                    .HasColumnName("id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.FromRunId)
+                    .HasColumnName("from_run_id")
+                    .IsRequired();
+
+                entity.Property(e => e.ToRunId)
+                    .HasColumnName("to_run_id")
+                    .IsRequired();
+
+                entity.Property(e => e.FromUid)
+                    .HasColumnName("from_uid")
+                    .IsRequired()
+                    .HasMaxLength(20);
+
+                entity.Property(e => e.ToUid)
+                    .HasColumnName("to_uid")
+                    .IsRequired()
+                    .HasMaxLength(20);
+
+                entity.Property(e => e.FromGold)
+                    .HasColumnName("from_gold");
+
+                entity.Property(e => e.ToGold)
+                    .HasColumnName("to_gold");
+
+                entity.Property(e => e.Status)
+                    .HasColumnName("status")
+                    .IsRequired()
+                    .HasMaxLength(20);
+
+                entity.Property(e => e.CreatedOn)
+                    .HasColumnName("created_on");
+
+                entity.Property(e => e.ResolvedOn)
+                    .HasColumnName("resolved_on");
+
+                entity.HasIndex(e => new { e.FromRunId, e.Status })
+                    .HasDatabaseName("IX_NuzlolTrade_From_Status");
+
+                entity.HasIndex(e => new { e.ToRunId, e.Status })
+                    .HasDatabaseName("IX_NuzlolTrade_To_Status");
+
+                entity.HasOne(e => e.FromRun)
+                    .WithMany()
+                    .HasForeignKey(e => e.FromRunId)
+                    .HasConstraintName("FK_Nuzlol_Run_Trade")
                     .OnDelete(DeleteBehavior.Cascade);
             });
 

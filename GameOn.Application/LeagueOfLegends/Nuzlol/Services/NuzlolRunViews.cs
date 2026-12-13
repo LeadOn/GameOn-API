@@ -125,9 +125,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 status[c.Uid] = new NuzlolChampionStatusDto
                 {
                     Resting = NuzlolRuleBook.IsResting(c),
+                    RestWaived = NuzlolRuleBook.IsResting(c) && run.Team.Contains(c.Uid) && !NuzlolRuleBook.HasOtherPlayable(run, c, ctx?.OwnedChampions),
                     Risks = NuzlolRuleBook.LeaveRisks(run, c),
                     ExtraItemSlots = NuzlolRuleBook.ExtraSlotsAt(c.Level),
-                    ExtraSpellSlots = NuzlolRuleBook.SpellSlotsAt(c.Level),
                     EggWait = NuzlolRuleBook.EggWait(run, c),
                     EggParent = NuzlolRuleBook.CanParentEgg(run, c),
                 };
@@ -148,6 +148,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 OwnedSkins = ctx is null ? new Dictionary<string, List<NuzlolSkinDto>>() : OwnedSkins(run, ctx),
                 OwnedChampions = ctx?.OwnedChampions?.OrderBy(k => int.TryParse(k, out var n) ? n : int.MaxValue).ToList(),
                 Upcoming = NuzlolEngine.UpcomingEvents(run, NuzlolEngine.UpcomingCount),
+                TradeWait = NuzlolEngine.TradeWait(run),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,
             };

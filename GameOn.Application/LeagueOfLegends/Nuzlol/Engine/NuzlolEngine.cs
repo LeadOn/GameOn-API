@@ -21,7 +21,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// the constant of the version that brought it (<see cref="RulesV2"/>), so that a later version does not take
         /// it away from the runs created under it. Whether a run shows as outdated is <see cref="LatestMajorVersion"/>'s.
         /// </summary>
-        public const int CurrentVersion = RulesV3;
+        public const int CurrentVersion = RulesV4;
 
         /// <summary>
         /// The last major version of the rules: a run created before it is shown as outdated (<see cref="IsOutdated"/>).
@@ -42,9 +42,18 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// Version 3 of the rules (2026-12-12), a minor one, the crew's: affinity up to 3, sad from 6 games at 0 affinity then a
         /// growing chance to leave (10, 20, 50 %), drops more likely on each takedown and on a support's assists. Those
         /// live in the run's stored rules (see NuzlolRuleBook.FillNewRules): the version only tells an older run apart,
-        /// which keeps its own. No game carries a double XP or a gold objective any more, whatever its version.
+        /// which keeps its own.
         /// </summary>
         public const int RulesV3 = 3;
+
+        /// <summary>
+        /// Version 4 of the rules (2026-12-13), a minor one, the crew's: a new champion starts at 0 affinity (a rule value,
+        /// NuzlolRuleBook.FillNewRules). For every run, whatever its version: the summoner spells are no longer imposed,
+        /// a resting champion plays normally when nobody else of the team can be played (resting too, or not owned in
+        /// League), and the team's order is the player's (OrderChampions). Double XP and gold objectives are back, rare
+        /// (NuzlolRules.EventChance), and two players' runs of one queue may trade champions (NuzlolTrades).
+        /// </summary>
+        public const int RulesV4 = 4;
 
         /// <summary>
         /// How many games ahead the run page announces (<see cref="UpcomingEvents"/>).
@@ -430,7 +439,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     KilledMe = e.KilledMe,
                     Items = e.Items.ToList(),
                     Perks = e.Perks,
-                    Spells = e.Spells.ToList(),
                     Build = NuzlolArchetypes.ClassifyItems(e.Items, catalog) ?? (m is not null ? NuzlolArchetypes.ChampionBuild(m, () => 0) : null),
                     Position = string.IsNullOrEmpty(e.Position) ? null : e.Position,
                 };
@@ -456,7 +464,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 Vision = g.Me.Vision,
                 Items = g.Me.Items.ToList(),
                 Perks = g.Me.Perks,
-                Spells = g.Me.Spells.ToList(),
                 Position = string.IsNullOrEmpty(g.Me.Position) ? null : g.Me.Position,
                 Enemies = enemies,
                 LpDelta = g.LpDelta,
@@ -500,7 +507,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     rec.Valid = false;
                     rec.InvalidReason = inPc is not null ? $"{Display(inPc)} est au PC, pas dans l’équipe" : $"{rec.ChampionName} n’est pas dans l’équipe";
                 }
-                else if (NuzlolRuleBook.BlockedByRest(run, played))
+                else if (NuzlolRuleBook.BlockedByRest(run, played, ctx.OwnedChampions))
                 {
                     // At its affinity limit it rests: it cannot be played until the games without it are done, as
                     // long as someone else of the team can be.
@@ -577,7 +584,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             st.Lp += rec.LpDelta ?? 0;
             played.History.Add(no);
 
-            // Imposed build: items, runes and summoner spells, then the items kept too long during the game
+            // Imposed build: items and runes, then the items kept too long during the game
             if (hasItems)
             {
                 CheckKit(run, played, rec, catalog, now, outcome.Toasts);
@@ -862,10 +869,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 run.NextEvent = NuzlolRuleBook.CaptureEvent();
             }
 
-            // A double XP or a gold objective planned before 2026-12-12 is not played any more.
-            if (run.NextEvent is not null && run.NextEvent.Kind != "capture")
+            // Events are back since 2026-12-13, rare: a run without one planned draws its next game's (the same draw
+            // on every read).
+            if (run.Status is "active" or "paused" && run.NextEvent is null && !NextIsCapture(run))
             {
-                run.NextEvent = null;
+                run.NextEvent = DrawEventFor(run, run.ValidGames);
             }
 
             static void Exclusive(NuzlolKit? kit)
@@ -1105,7 +1113,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         /// <summary>
         /// What the next games that count are worth, the next one first: the capture games of the placements and of the
-        /// rounds already open, `null` for the others (no event since 2026-12-12). A round opened meanwhile (by LP, or by
+        /// rounds already open, the rare double XP and objectives drawn for the others, `null` for a game without one. A round opened meanwhile (by LP, or by
         /// a win in the last placement game) turns the game it falls on into a capture game. Computed on each read, never
         /// stored.
         /// </summary>
@@ -1127,9 +1135,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     events.Add(NuzlolRuleBook.CaptureEvent());
                 }
+                else if (k == 0)
+                {
+                    events.Add(CopyEvent(run.NextEvent));
+                }
                 else
                 {
-                    events.Add(null);
+                    events.Add(DrawEventFor(run, run.ValidGames + k));
                 }
             }
 
@@ -1194,61 +1206,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 var build = c.Build;
                 c.Kit = Fix(c.Kit, c.Key, c.Shiny, c.Stats.Games, ref build) ?? c.Kit;
                 c.Build = build;
-            }
-
-            return changed;
-        }
-
-        /// <summary>
-        /// The summoner spells of a build drawn before they were kept with it: given back while the champion has not
-        /// played, instead of being fixed by its first game. A drawn build takes those of its draw (the position's usual
-        /// pair when the draw lands elsewhere), a kill drop those of the player killed. A build without spells known
-        /// stays as it is: its first game fixes them. Idempotent.
-        /// </summary>
-        /// <param name="run">Run.</param>
-        /// <param name="known">Memorised build of a champion key, or null.</param>
-        /// <returns>Whether anything changed.</returns>
-        public static bool RepairKitSpells(NuzlolRunState run, Func<string, NuzlolKit?> known)
-        {
-            var changed = false;
-            void Repair(NuzlolKit? kit, string? key, bool shiny, Func<List<int>?> victim)
-            {
-                if (shiny || kit is null || kit.Spells.Count > 0 || kit.Items.Count == 0)
-                {
-                    return;
-                }
-
-                List<int>? spells = null;
-                if (kit.From is "snapshot" or "opgg")
-                {
-                    var drawn = key is null ? null : known(key);
-                    spells = drawn is not null && drawn.Role == kit.Role && drawn.Spells.Count == 2 ? drawn.Spells : NuzlolBuildPool.DefaultSpells(kit.Role);
-                }
-                else if (kit.From == "kill")
-                {
-                    spells = victim();
-                }
-
-                if (spells is { Count: > 0 })
-                {
-                    kit.Spells = spells.Take(2).ToList();
-                    changed = true;
-                }
-            }
-
-            foreach (var o in run.StarterOptions)
-            {
-                Repair(o.Kit, o.Key, o.Shiny, () => null);
-            }
-
-            foreach (var w in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null))
-            {
-                Repair(w.Result!.Kit, w.Candidates[w.Winner!.Value].Key, w.Result.Shiny, () => null);
-            }
-
-            foreach (var c in run.Champions.Where(c => c.Status == "alive" && c.Stats.Games == 0 && c.PendingRecord is null))
-            {
-                Repair(c.Kit, c.Key, c.Shiny, () => run.Games.FirstOrDefault(g => g.No == c.ObtainedGame)?.Enemies.FirstOrDefault(e => e.Key == c.Key)?.Spells);
             }
 
             return changed;
@@ -1324,59 +1281,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             c.ExtraItems[slot] = itemId;
             Log(run, "build", $"{Short(c)} : {catalog.Item(itemId)?.Name ?? $"objet {itemId}"} autorisé en plus", now, champ: c.Uid);
-            return new NuzlolOutcome();
-        }
-
-        /// <summary>
-        /// An extra summoner spell (one slot at levels 3, 5 and 8). Final.
-        /// </summary>
-        /// <param name="run">Run.</param>
-        /// <param name="uid">Champion UID.</param>
-        /// <param name="slot">Slot index.</param>
-        /// <param name="spellId">Summoner spell ID.</param>
-        /// <param name="now">Current time.</param>
-        /// <returns>The outcome.</returns>
-        public static NuzlolOutcome SetExtraSpell(NuzlolRunState run, string uid, int slot, int spellId, DateTime now)
-        {
-            var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
-            if (c.Status != "alive")
-            {
-                Fail("Ce champion n’est plus là.");
-            }
-
-            if (c.Shiny)
-            {
-                Fail("Un shiny joue déjà ce qu’il veut.");
-            }
-
-            var n = NuzlolRuleBook.SpellSlotsAt(c.Level);
-            if (slot < 0 || slot >= n)
-            {
-                Fail(n > 0 ? $"Emplacement non débloqué ({n} au niveau {c.Level})." : "Le premier sort d’invocateur en plus se débloque au niveau 3.");
-            }
-
-            while (c.ExtraSpells.Count <= slot)
-            {
-                c.ExtraSpells.Add(0);
-            }
-
-            if (c.ExtraSpells[slot] != 0)
-            {
-                Fail("Cet emplacement est déjà pris (c’est définitif).");
-            }
-
-            if (!NuzlolRuleBook.RiftSpells.ContainsKey(spellId))
-            {
-                Fail("Choisis un sort d’invocateur de la Faille.");
-            }
-
-            if (c.ExtraSpells.Contains(spellId) || c.Kit.Spells.Contains(spellId) || (c.Kit2?.Spells.Contains(spellId) ?? false))
-            {
-                Fail("Ce sort est déjà autorisé.");
-            }
-
-            c.ExtraSpells[slot] = spellId;
-            Log(run, "build", $"{Short(c)} : {NuzlolRuleBook.SpellName(spellId)} autorisé en plus", now, champ: c.Uid);
             return new NuzlolOutcome();
         }
 
@@ -1846,6 +1750,33 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
+        /// Puts the team or the PC in the player's order (dragged on the run page): free, it changes nothing but the order
+        /// the champions are shown in. The order must hold the same champions as the list it reorders.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="to">team or pc.</param>
+        /// <param name="order">The champions' UIDs, in their new order.</param>
+        /// <returns>The outcome.</returns>
+        public static NuzlolOutcome OrderChampions(NuzlolRunState run, string to, IReadOnlyList<string> order)
+        {
+            var list = to switch
+            {
+                "team" => run.Team,
+                "pc" => run.Pc,
+                _ => Fail<List<string>>("Choisis l’équipe ou le PC."),
+            };
+
+            if (order.Count != list.Count || order.Distinct().Count() != order.Count || !order.All(list.Contains))
+            {
+                Fail(to == "team" ? "L’équipe a changé entre-temps : recharge la page." : "Le PC a changé entre-temps : recharge la page.");
+            }
+
+            list.Clear();
+            list.AddRange(order);
+            return new NuzlolOutcome();
+        }
+
+        /// <summary>
         /// Edits the team: a PC champion takes a team champion's place (one team change).
         /// </summary>
         /// <param name="run">Run.</param>
@@ -1881,6 +1812,88 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             {
                 Toasts = { Toast("info", "Équipe modifiée", $"{Short(joining)} remplace {Short(leaving)}", joining.ChampionId) },
             };
+        }
+
+        /// <summary>
+        /// How many more valid games a run waits before trading with another player again: 0 when it may.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>The games left.</returns>
+        public static int TradeWait(NuzlolRunState run)
+            => run.LastTradeGame is int last ? Math.Max(0, last + run.Rules.TradeEvery - run.ValidGames) : 0;
+
+        /// <summary>
+        /// Why two runs cannot trade, in French, or null when they can: two runs in progress of one queue, each giving
+        /// a living champion of its team or PC that parents no egg in incubation and the gold it has, receiving no champion it
+        /// has ever had (alive, dead, gone or traded away), and having waited `TradeEvery` valid games since its last trade. The caller tells
+        /// the players apart (two different people) and names them.
+        /// </summary>
+        /// <param name="from">The run offering.</param>
+        /// <param name="fromWho">The name of the player offering.</param>
+        /// <param name="fromUid">The champion offered.</param>
+        /// <param name="fromGold">The gold offered.</param>
+        /// <param name="to">The run asked.</param>
+        /// <param name="toWho">The name of the player asked.</param>
+        /// <param name="toUid">The champion asked.</param>
+        /// <param name="toGold">The gold asked.</param>
+        /// <returns>The reason, or null.</returns>
+        public static string? TradeProblem(NuzlolRunState from, string fromWho, string fromUid, int fromGold, NuzlolRunState to, string toWho, string toUid, int toGold)
+        {
+            if (from.Id == to.Id)
+            {
+                return "Choisis la run d’un autre joueur.";
+            }
+
+            if (from.Mode != to.Mode)
+            {
+                return "On n’échange qu’entre runs de la même file.";
+            }
+
+            if (from.Status is not "active" and not "paused" || to.Status is not "active" and not "paused")
+            {
+                return "Les deux runs doivent être en cours.";
+            }
+
+            return TradeSideProblem(from, fromWho, fromUid, fromGold, to, toUid) ?? TradeSideProblem(to, toWho, toUid, toGold, from, fromUid);
+        }
+
+        /// <summary>
+        /// Trades two champions and gold between two runs (checked by <see cref="TradeProblem"/> first). A champion
+        /// arrives as it was — level, builds, runes, shiny, nickname, stats, its skin when the receiving player owns it —
+        /// but with a new champion's affinity and no rest, sadness or neglect, and takes the place of the one given,
+        /// team or PC, which stays in its run as traded. Each run then waits `TradeEvery` valid games before its next trade.
+        /// </summary>
+        /// <param name="from">The run offering.</param>
+        /// <param name="fromWho">The name of the player offering.</param>
+        /// <param name="fromUid">The champion offered.</param>
+        /// <param name="fromGold">The gold offered.</param>
+        /// <param name="fromSkins">The skins the player offering owns, null when unknown.</param>
+        /// <param name="to">The run accepting.</param>
+        /// <param name="toWho">The name of the player accepting.</param>
+        /// <param name="toUid">The champion asked.</param>
+        /// <param name="toGold">The gold asked.</param>
+        /// <param name="toSkins">The skins the player accepting owns, null when unknown.</param>
+        /// <param name="now">Current time.</param>
+        /// <returns>Each run's notifications.</returns>
+        public static (NuzlolOutcome From, NuzlolOutcome To) ApplyTrade(NuzlolRunState from, string fromWho, string fromUid, int fromGold, Dictionary<string, List<int>>? fromSkins, NuzlolRunState to, string toWho, string toUid, int toGold, Dictionary<string, List<int>>? toSkins, DateTime now)
+        {
+            var problem = TradeProblem(from, fromWho, fromUid, fromGold, to, toWho, toUid, toGold);
+            if (problem is not null)
+            {
+                Fail(problem);
+            }
+
+            var given = GetChamp(from, fromUid)!;
+            var taken = GetChamp(to, toUid)!;
+
+            // Both copies are taken before either run changes: the champion given stays in its run, marked traded.
+            var givenCopy = CopyChampion(given);
+            var takenCopy = CopyChampion(taken);
+            from.Gold += toGold - fromGold;
+            to.Gold += fromGold - toGold;
+            return (
+                ReceiveTraded(from, toWho, given, takenCopy, toGold - fromGold, fromSkins, now),
+                ReceiveTraded(to, fromWho, taken, givenCopy, fromGold - toGold, toSkins, now));
         }
 
         // ───────────────────────── Shop ─────────────────────────
@@ -2173,6 +2186,96 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         // ───────────────────────── Private ─────────────────────────
+        private static string? TradeSideProblem(NuzlolRunState run, string who, string uid, int gold, NuzlolRunState other, string otherUid)
+        {
+            var c = GetChamp(run, uid);
+            if (c is null || c.Status != "alive" || !(run.Team.Contains(uid) || run.Pc.Contains(uid)))
+            {
+                return $"{who} n’a plus ce champion.";
+            }
+
+            if (run.Eggs.Any(e => e.Status == "incubating" && e.Parents.Any(p => p.Uid == uid)))
+            {
+                return $"{Short(c)} est parent d’un œuf en couveuse chez {who} : il reste jusqu’à l’éclosion.";
+            }
+
+            if (gold < 0)
+            {
+                return "L’or échangé ne peut pas être négatif.";
+            }
+
+            if (gold > run.Gold)
+            {
+                return $"{who} n’a que {run.Gold} or, pas {gold}.";
+            }
+
+            var wait = TradeWait(run);
+            if (wait > 0)
+            {
+                return $"{who} pourra échanger dans {wait} game{(wait > 1 ? "s" : string.Empty)}.";
+            }
+
+            // A champion once in the run never comes back, as for the wheels, drops and eggs: dead, gone or traded away.
+            var incoming = GetChamp(other, otherUid);
+            var held = incoming is null ? null : run.Champions.FirstOrDefault(x => x.Uid != uid && x.Key == incoming.Key);
+            return held switch
+            {
+                null => null,
+                { Status: "alive" } => $"{who} a déjà {incoming!.Name}.",
+                _ => $"{who} a déjà eu {incoming!.Name} dans sa run : il ne revient pas.",
+            };
+        }
+
+        private static NuzlolChampion CopyChampion(NuzlolChampion c)
+            => System.Text.Json.JsonSerializer.Deserialize<NuzlolChampion>(System.Text.Json.JsonSerializer.Serialize(c))!;
+
+        // The champion received by a trade (a copy) under a new UID, in the place of the one given, which stays in the
+        // run as traded: the run's history, summary and journal keep it.
+        private static NuzlolOutcome ReceiveTraded(NuzlolRunState run, string partner, NuzlolChampion given, NuzlolChampion ch, int gold, Dictionary<string, List<int>>? skins, DateTime now)
+        {
+            ch.Uid = $"c{++run.Seq}";
+            ch.Affinity = ch.Shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart;
+            ch.Idle = 0;
+            ch.PcIdle = 0;
+            ch.Sad = false;
+            ch.RestLeft = 0;
+            ch.HalfDecay = false;
+            ch.Whim = null;
+            ch.WhimKit = null;
+            ch.RenameOpen = false;
+            ch.History = new List<int>();
+            ch.EggCooldownUntil = 0;
+            ch.ObtainedOn = now;
+            ch.ObtainedHow = "trade";
+            ch.ObtainedGame = run.ValidGames;
+            if (ch.SkinNum != 0 && !(skins is not null && skins.TryGetValue(ch.Key, out var nums) && nums.Contains(ch.SkinNum)))
+            {
+                ch.SkinNum = 0;
+                ch.SkinName = BaseSkinName;
+            }
+
+            ch.SkinPending = false;
+
+            var place = run.Team.IndexOf(given.Uid);
+            var list = place >= 0 ? run.Team : run.Pc;
+            list[place >= 0 ? place : run.Pc.IndexOf(given.Uid)] = ch.Uid;
+            given.Status = "traded";
+            given.TradedOn = now;
+            given.TradedWith = partner;
+            given.RestLeft = 0;
+            given.Sad = false;
+            given.RenameOpen = false;
+            given.SkinPending = false;
+            run.Champions.Add(ch);
+            run.LastTradeGame = run.ValidGames;
+
+            var coins = gold > 0 ? $", avec {gold} or en plus" : gold < 0 ? $", contre {-gold} or" : string.Empty;
+            Log(run, "trade", $"Échange avec {partner} : {Short(given)} part, {Short(ch)} arrive{coins}", now, null, ch.Uid);
+            var outcome = new NuzlolOutcome();
+            outcome.Toasts.Add(Toast("capture", $"{Short(ch)} arrive par échange", $"Contre {Short(given)}, avec {partner}{coins}", ch.ChampionId, ch.Uid, ch.Shiny));
+            return outcome;
+        }
+
         private static string Short(NuzlolChampion c) => string.IsNullOrEmpty(c.Nickname) ? c.Name : c.Nickname;
 
         private static string CleanNickname(string? nickname)
@@ -2210,7 +2313,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             Items = kit.Items.Take(6).ToList(),
             Keystone = kit.Keystone,
             Page = kit.Page,
-            Spells = kit.Spells.Take(2).ToList(),
             From = kit.From,
             Role = kit.Role,
             Victim = kit.Victim,
@@ -2575,7 +2677,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                     c.HalfDecay = false;
                     c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
 
-                    // Played while resting: nobody else could be (NuzlolRuleBook.BlockedByRest), the rest goes on.
+                    // Played while resting: nobody else could be (NuzlolRuleBook.BlockedByRest: resting too, or not owned in
+                    // League), the rest goes on.
                     if (c.RestLeft > 0)
                     {
                         continue;
@@ -2583,7 +2686,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
                     // No rest while nobody else of the team could be played: it would block every game, and a rest
                     // only ends on games that count. It starts at the next game played with a teammate to fall back on.
-                    if (limit > 0 && !c.Shiny && c.Affinity >= limit && r.RestGames > 0 && NuzlolRuleBook.HasOtherPlayable(run, c))
+                    if (limit > 0 && !c.Shiny && c.Affinity >= limit && r.RestGames > 0 && NuzlolRuleBook.HasOtherPlayable(run, c, ownedChampions))
                     {
                         c.RestLeft = r.RestGames;
                         var games = $"{r.RestGames} game{(r.RestGames > 1 ? "s" : string.Empty)}";
@@ -2696,7 +2799,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             void Record(bool second, string what)
             {
-                var kit = new NuzlolKit { Items = done.Take(6).ToList(), Keystone = ks, Page = rec.Perks, Spells = rec.Spells.Take(2).ToList(), From = "game", Game = rec.No, Recorded = true };
+                var kit = new NuzlolKit { Items = done.Take(6).ToList(), Keystone = ks, Page = rec.Perks, From = "game", Game = rec.No, Recorded = true };
                 if (second)
                 {
                     c.Kit2 = kit;
@@ -2718,7 +2821,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 // Level 5: the six items change, whatever they are; the archetype, hence the runes, and the extra
                 // items stay.
                 var items = done.Where(id => !c.ExtraItems.Contains(id)).Take(6).ToList();
-                c.Kit = new NuzlolKit { Items = items, Keystone = c.Kit.Keystone, Page = c.Kit.Page, Spells = c.Kit.Spells, From = "game", Game = rec.No, Recorded = true };
+                c.Kit = new NuzlolKit { Items = items, Keystone = c.Kit.Keystone, Page = c.Kit.Page, From = "game", Game = rec.No, Recorded = true };
                 c.PendingRecord = null;
                 Log(run, "build", $"{Short(c)} : nouveau build enregistré ({items.Count} objet{(items.Count > 1 ? "s" : string.Empty)}, archétype et runes inchangés)", now, rec.No, c.Uid);
                 return;
@@ -2776,32 +2879,16 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var badItems = ItemsOutside(done, new[] { kitNow.Items, c.Kit2?.Items ?? new List<int>() }, c.ExtraItems, catalog);
             int? badKeystone = ks is not null && allowedKeystones.Count > 0 && !allowedKeystones.Contains(ks) ? ks : null;
 
-            // Version 2: the whole rune page and the summoner spells are imposed too.
+            // Version 2: the whole rune page is imposed too.
             var whole = run.Version >= RulesV2;
             var badRunes = whole && badKeystone is null && rec.Perks is not null && !PageOk(rec.Perks, c);
-            var badSpells = new List<int>();
-            if (whole && rec.Spells.Count > 0)
-            {
-                if (kitNow.Spells.Count == 0)
-                {
-                    // Spells not known yet (the archetype alone, without a drawn build): this game fixes them.
-                    kitNow.Spells = rec.Spells.Take(2).ToList();
-                    Log(run, "build", $"{Short(c)} : sorts d’invocateur enregistrés ({string.Join(" + ", kitNow.Spells.Select(NuzlolRuleBook.SpellName))})", now, rec.No, c.Uid);
-                }
-                else
-                {
-                    var allowedSpells = kitNow.Spells.Concat(c.Kit2?.Spells ?? new List<int>()).Concat(c.ExtraSpells.Where(x => x > 0)).ToHashSet();
-                    badSpells = rec.Spells.Where(s => !allowedSpells.Contains(s)).ToList();
-                }
-            }
 
             rec.BuildCheck = new NuzlolBuildCheck
             {
-                Ok = badItems.Count == 0 && badKeystone is null && !badRunes && badSpells.Count == 0,
+                Ok = badItems.Count == 0 && badKeystone is null && !badRunes,
                 BadItems = badItems,
                 BadKeystone = badKeystone,
                 BadRunes = badRunes,
-                BadSpells = badSpells,
                 Actual = label,
             };
             if (!rec.BuildCheck.Ok)
@@ -2820,11 +2907,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 if (badRunes)
                 {
                     parts.Add("page de runes différente");
-                }
-
-                if (badSpells.Count > 0)
-                {
-                    parts.Add($"sort{(badSpells.Count > 1 ? "s" : string.Empty)} d’invocateur hors build ({string.Join(", ", badSpells.Select(NuzlolRuleBook.SpellName))})");
                 }
 
                 var what = string.Join(" et ", parts);
@@ -2889,7 +2971,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                         SkinPending = skin.Pending,
                         Shiny = shiny,
                         Build = build,
-                        Kit = new NuzlolKit { Items = kit, Keystone = e.Perks?.Keystone, Page = e.Perks, Spells = e.Spells.Take(2).ToList(), From = "kill", Victim = e.Name },
+                        Kit = new NuzlolKit { Items = kit, Keystone = e.Perks?.Keystone, Page = e.Perks, From = "kill", Victim = e.Name },
                     },
                     "kill",
                     null,
@@ -2921,11 +3003,26 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         // The event of the next game that counts: the capture game when a round is open or the run is in its
-        // placements, nothing otherwise. Since 2026-12-12 no game draws a double XP or a gold objective any more: they
-        // paid too much, and the events to come are being designed.
+        // placements, else a rare double XP or gold objective (none from 2026-12-12 to 2026-12-13: they paid too much as
+        // they came on nearly every game).
         private static void PlanNextEvent(NuzlolRunState run)
         {
-            run.NextEvent = run.Status is "active" or "paused" && NextIsCapture(run) ? NuzlolRuleBook.CaptureEvent() : null;
+            if (run.Status is not "active" and not "paused")
+            {
+                run.NextEvent = null;
+                return;
+            }
+
+            run.NextEvent = NextIsCapture(run) ? NuzlolRuleBook.CaptureEvent() : DrawEventFor(run, run.ValidGames);
+        }
+
+        // The event of the game played once the run counts `validGames` valid games, when it is not a capture game:
+        // derived from the run and the game's number, so every read announces the same.
+        private static NuzlolGameEvent? DrawEventFor(NuzlolRunState run, int validGames)
+        {
+            var i = 0;
+            double Rng() => NuzlolRandom.Hash01($"event:{run.Id}:{validGames}:{i++}");
+            return NuzlolRuleBook.DrawEvent(run.Rules, Rng);
         }
 
         private static NuzlolGameEvent? CopyEvent(NuzlolGameEvent? ev) => ev is null
@@ -2944,7 +3041,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             Items = kit.Items.ToList(),
             Keystone = kit.Keystone,
             Page = kit.Page,
-            Spells = kit.Spells.ToList(),
             From = kit.From,
             Role = kit.Role,
             Victim = kit.Victim,
@@ -3013,7 +3109,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             c.ExtraKeystone = null;
             c.PerksUsed = new NuzlolPerksUsed();
             c.PendingRecord = null;
-            c.ExtraSpells = new List<int>();
             c.Level = 1;
             c.Affinity = c.Shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart;
             c.PreEvolution = null;

@@ -1,0 +1,32 @@
+// <copyright file="NuzlolTradeChampionDto.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
+{
+    /// <summary>
+    /// A champion as a trade shows it: what a shared game shows of it, and what picks it.
+    /// </summary>
+    public class NuzlolTradeChampionDto : NuzlolMateChampionDto
+    {
+        /// <summary>
+        /// Gets or sets the champion's UID in its run.
+        /// </summary>
+        public string Uid { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the champion key.
+        /// </summary>
+        public string Key { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the archetype.
+        /// </summary>
+        public string? Build { get; set; }
+
+        /// <summary>
+        /// Gets or sets where it stands in its run: team or pc, traded once a trade gave it away.
+        /// </summary>
+        public string Place { get; set; } = "team";
+    }
+}

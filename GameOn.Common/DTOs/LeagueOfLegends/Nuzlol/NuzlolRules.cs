@@ -102,9 +102,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int RestGames { get; set; } = 2;
 
         /// <summary>
-        /// Gets or sets the affinity of a new champion.
+        /// Gets or sets the affinity of a new champion: 0 since 2026-12-13, 1 before (a run's stored rules keep theirs).
         /// </summary>
-        public int AffinityStart { get; set; } = 1;
+        public int AffinityStart { get; set; }
 
         /// <summary>
         /// Gets or sets the affinity of a new shiny champion.
@@ -139,6 +139,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// <see cref="LeaveAfter"/>. Null or empty on rules saved before 2026-12-12: nothing before LeaveAfter.
         /// </summary>
         public List<int>? LeaveChances { get; set; }
+
+        /// <summary>
+        /// Gets or sets the revision of the defaults these rules were filled with (NuzlolRuleBook.FillNewRules): null before
+        /// 2026-12-13, 4 since. Tells an admin's defaults saved before (a new champion at 1 affinity) from a choice made since.
+        /// </summary>
+        public int? Revision { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether the imposed build is checked at the end of each game.
@@ -206,9 +212,19 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int MvpGold { get; set; } = 50;
 
         /// <summary>
-        /// Gets or sets the chance, in percent, that a game which is not a capture game gives double experience; every other one
-        /// carried an objective. Unused since 2026-12-12: a game that is not a capture game carries no event.
+        /// Gets or sets the chance, in percent, that a game which is not a capture game carries an event (a double XP or a
+        /// gold objective). Since 2026-12-13, for every run: rules stored before read the default.
         /// </summary>
-        public int DoubleXpChance { get; set; } = 8;
+        public int EventChance { get; set; } = 10;
+
+        /// <summary>
+        /// Gets or sets the share, in percent, of those events that are a double XP; the others are gold objectives.
+        /// </summary>
+        public int DoubleXpShare { get; set; } = 30;
+
+        /// <summary>
+        /// Gets or sets how many valid games a run waits between two trades with another player.
+        /// </summary>
+        public int TradeEvery { get; set; } = 5;
     }
 }

@@ -76,7 +76,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMeta
                 ShopItems = NuzlolRuleBook.ShopItems.ToList(),
                 LevelPerks = NuzlolRuleBook.LevelPerks.ToDictionary(x => x.Key, x => x.Value),
                 LevelSlots = NuzlolRuleBook.LevelSlots(),
-                SummonerSpells = NuzlolRuleBook.SummonerSpells(),
                 ShardRows = NuzlolRunePages.ShardRows.Select(row => row.ToList()).ToList(),
                 Archetypes = NuzlolArchetypes.All.ToList(),
             };

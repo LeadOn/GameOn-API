@@ -53,6 +53,7 @@ namespace GameOn.Application
             services.AddScoped<INuzlolBaseKitProvider, NuzlolBaseKitProvider>();
             services.AddScoped<INuzlolTraitProvider, NuzlolTraitProvider>();
             services.AddScoped<INuzlolRunService, NuzlolRunService>();
+            services.AddScoped<INuzlolTradeService, NuzlolTradeService>();
 
             // An instance started next to the deployed one (a developer's API on the production database)
             // must not run the jobs a second time: two NuzLoL syncs would race on the same runs, whose lock
