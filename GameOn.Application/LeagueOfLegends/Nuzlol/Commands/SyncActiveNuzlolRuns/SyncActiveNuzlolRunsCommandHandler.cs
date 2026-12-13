@@ -56,7 +56,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRun
                     await scope.ServiceProvider.GetRequiredService<INuzlolRunService>().SyncInBackground(run.Id, refresh, cancellationToken);
                     synced++;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     // One broken run must not keep the others from counting their games.
                     this.logger.LogError(ex, "NuzLoL: syncing run {RunId} failed.", run.Id);

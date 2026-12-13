@@ -17,5 +17,12 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer
         /// Gets or sets the player to refresh.
         /// </summary>
         public Player Player { get; set; } = new Player();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether HenrikDev is skipped when a visitor refreshed this account less
+        /// than <see cref="Common.Players.Services.RefreshThrottle.PlayerCooldown"/> ago: the stored account is
+        /// returned instead. Set by the anonymous route for every caller but an admin, never by jobs.
+        /// </summary>
+        public bool ApplyCooldown { get; set; }
     }
 }

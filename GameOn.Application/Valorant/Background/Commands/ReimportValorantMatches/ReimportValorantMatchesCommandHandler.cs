@@ -89,7 +89,7 @@ namespace GameOn.Application.Valorant.Background.Commands.ReimportValorantMatche
                         cancellationToken);
                     reimported++;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     failed++;
                     this.logger.LogWarning(ex, "Valorant reimport: match {MatchId} could not be re-imported.", game.MatchId);

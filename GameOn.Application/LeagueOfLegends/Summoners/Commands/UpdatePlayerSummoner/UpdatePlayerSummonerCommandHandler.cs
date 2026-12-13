@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummoner
 {
+    using GameOn.Application.Common.Players.Services;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRankChanges;
     using GameOn.Common.Interfaces;
@@ -22,6 +23,7 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
         private readonly ILeagueService leagueService;
         private readonly IMatchService matchService;
         private readonly ISender mediator;
+        private readonly IRefreshThrottle refreshThrottle;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpdatePlayerSummonerCommandHandler"/> class.
@@ -31,18 +33,21 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
         /// <param name="leagueService">League of Legends League Service, injected.</param>
         /// <param name="matchService">Match Service, injected.</param>
         /// <param name="mediator">Mediator interface, injected.</param>
+        /// <param name="refreshThrottle">Refresh delays of visitors, injected.</param>
         public UpdatePlayerSummonerCommandHandler(
             IApplicationDbContext context,
             ISummonerService summonerService,
             ILeagueService leagueService,
             IMatchService matchService,
-            ISender mediator)
+            ISender mediator,
+            IRefreshThrottle refreshThrottle)
         {
             this.context = context;
             this.summonerService = summonerService;
             this.leagueService = leagueService;
             this.matchService = matchService;
             this.mediator = mediator;
+            this.refreshThrottle = refreshThrottle;
         }
 
         /// <inheritdoc />
@@ -58,6 +63,12 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
             if (playerInDb == null)
             {
                 throw new NotImplementedException();
+            }
+
+            // A visitor's click within the delay serves the stored account: nothing has had time to change.
+            if (request.ApplyCooldown && !this.refreshThrottle.TryClaim(RefreshThrottle.LoLPlayer(playerInDb.Id), RefreshThrottle.PlayerCooldown, DateTime.UtcNow))
+            {
+                return playerInDb;
             }
 
             // Getting its league summoners ID

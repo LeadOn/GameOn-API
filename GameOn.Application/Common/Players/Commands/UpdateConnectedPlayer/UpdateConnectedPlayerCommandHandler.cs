@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.Common.Players.Commands.UpdateConnectedPlayer
 {
+    using GameOn.Application.Common.Services;
     using GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer;
     using GameOn.Common.DTOs.Common;
     using GameOn.Common.Interfaces;
@@ -40,6 +41,15 @@ namespace GameOn.Application.Common.Players.Commands.UpdateConnectedPlayer
         /// <inheritdoc />
         public async Task<UpdateConnectedPlayerResultDto> Handle(UpdateConnectedPlayerCommand request, CancellationToken cancellationToken)
         {
+            var problem = TextBounds.Problem(
+                new TextField("fullName", request.Player.FullName, Player.FullNameMaxLength),
+                new TextField("nickname", request.Player.Nickname, Player.NicknameMaxLength, Required: true));
+
+            if (problem is not null)
+            {
+                return new UpdateConnectedPlayerResultDto { Status = RiotIdUpdateStatus.InvalidField, Problem = problem };
+            }
+
             var playerInDb = await this.context.Players.FirstOrDefaultAsync(x => x.KeycloakId == request.Player.KeycloakId, cancellationToken);
 
             if (playerInDb == null)

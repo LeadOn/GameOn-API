@@ -5,6 +5,7 @@
 namespace GameOn.Application.Common.Players.Queries.GetConnectedPlayer
 {
     using GameOn.Application.Common.Players.Queries.GetPlayerById;
+    using GameOn.Application.Common.Services;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using MediatR;
@@ -32,6 +33,12 @@ namespace GameOn.Application.Common.Players.Queries.GetConnectedPlayer
         /// <inheritdoc />
         public async Task<Player?> Handle(GetConnectedPlayerQuery request, CancellationToken cancellationToken)
         {
+            // A subject longer than the column could be neither stored nor found again: an unknown user.
+            if (request.ConnectedPlayer.KeycloakId.Length > Player.KeycloakIdMaxLength)
+            {
+                return null;
+            }
+
             var userInDb = await this.context.Players.FirstOrDefaultAsync(x => x.KeycloakId == request.ConnectedPlayer.KeycloakId, cancellationToken);
 
             if (userInDb is null)
@@ -54,13 +61,14 @@ namespace GameOn.Application.Common.Players.Queries.GetConnectedPlayer
                     nickname = request.ConnectedPlayer.PreferredUsername;
                 }
 
-                // Creating user
+                // Creating user. Names come from the token, which the player cannot correct here: cut to fit
+                // (a 500 on this first insert would lock the account out of every route).
                 var user = new Player
                 {
                     KeycloakId = request.ConnectedPlayer.KeycloakId,
                     CreatedOn = DateTime.UtcNow,
-                    FullName = fullName,
-                    Nickname = nickname,
+                    FullName = TextBounds.Clip(fullName, Player.FullNameMaxLength),
+                    Nickname = TextBounds.Clip(nickname, Player.NicknameMaxLength),
                 };
 
                 this.context.Players.Add(user);

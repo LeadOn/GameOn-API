@@ -16,7 +16,7 @@ namespace GameOn.External.NetworkStorage.Interfaces
         /// </summary>
         /// <param name="bucketName">Bucket name.</param>
         /// <param name="fileName">File name.</param>
-        /// <returns>Stream.</returns>
+        /// <returns>The file, or null when the bucket or the file does not exist. Any other failure throws.</returns>
         Task<Stream?> GetFile(string bucketName, string fileName);
 
         /// <summary>

@@ -33,6 +33,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// <summary>
         /// Get all tournaments in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("home")]
@@ -40,14 +41,15 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get data used in home page of GameOn! front-end.")]
         [SwaggerResponse(200, "Home data, dynamicaly calculated depending on connected user.", typeof(HomeDataDto))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetHomeData()
+        public async Task<IActionResult> GetHomeData(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetHomeDataQuery()));
+            return this.Ok(await this.mediator.Send(new GetHomeDataQuery(), cancellationToken));
         }
 
         /// <summary>
         /// Get global GameOn! stats.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Global stats.</returns>
         [HttpGet]
         [Route("global/stats")]
@@ -55,9 +57,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get global GameOn! stats.")]
         [SwaggerResponse(200, "Global Stats.", typeof(GlobalStatsDto))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetGlobalStats()
+        public async Task<IActionResult> GetGlobalStats(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetGlobalStatsQuery()));
+            return this.Ok(await this.mediator.Send(new GetGlobalStatsQuery(), cancellationToken));
         }
     }
 }

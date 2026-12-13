@@ -103,15 +103,16 @@ namespace GameOn.Presentation.Controllers.Valorant
         /// <summary>
         /// Get the state of the Valorant background queue: running task, waiting tasks, last results.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with the state of the queue.</returns>
         [HttpGet]
         [Route("queue")]
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get the Valorant background queue.")]
         [SwaggerResponse(200, "State of the queue.", typeof(ValBackgroundQueueStatusDto))]
-        public async Task<IActionResult> GetQueue()
+        public async Task<IActionResult> GetQueue(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetValorantBackgroundQueueStatusQuery()));
+            return this.Ok(await this.mediator.Send(new GetValorantBackgroundQueueStatusQuery(), cancellationToken));
         }
     }
 }

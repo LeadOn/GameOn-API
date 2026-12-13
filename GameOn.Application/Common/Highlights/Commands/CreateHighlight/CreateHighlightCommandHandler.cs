@@ -5,7 +5,9 @@
 namespace GameOn.Application.Common.Highlights.Commands.CreateHighlight
 {
     using GameOn.Application.Common.Players.Queries.GetPlayerById;
+    using GameOn.Application.Common.Services;
     using GameOn.Application.FIFA.FifaGamePlayed.Queries.GetFifaGamePlayedById;
+    using GameOn.Common.DTOs.Common;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using MediatR;
@@ -13,7 +15,7 @@ namespace GameOn.Application.Common.Highlights.Commands.CreateHighlight
     /// <summary>
     /// CreateHighlightCommandHandler class.
     /// </summary>
-    public class CreateHighlightCommandHandler : IRequestHandler<CreateHighlightCommand, Highlight>
+    public class CreateHighlightCommandHandler : IRequestHandler<CreateHighlightCommand, InputResult<Highlight>>
     {
         private readonly IApplicationDbContext context;
         private readonly ISender mediator;
@@ -30,8 +32,18 @@ namespace GameOn.Application.Common.Highlights.Commands.CreateHighlight
         }
 
         /// <inheritdoc />
-        public async Task<Highlight> Handle(CreateHighlightCommand request, CancellationToken cancellationToken)
+        public async Task<InputResult<Highlight>> Handle(CreateHighlightCommand request, CancellationToken cancellationToken)
         {
+            var problem = TextBounds.Problem(
+                new TextField("name", request.Highlight.Name, Highlight.NameMaxLength, Required: true),
+                new TextField("description", request.Highlight.Description, Highlight.DescriptionMaxLength),
+                new TextField("externalUrl", request.Highlight.ExternalUrl, Highlight.ExternalUrlMaxLength));
+
+            if (problem is not null)
+            {
+                return InputResult<Highlight>.Refused(problem);
+            }
+
             var playerInDb = await this.mediator.Send(
                 new GetPlayerByIdQuery { PlayerId = request.Highlight.CreatedById },
                 cancellationToken);
@@ -50,7 +62,7 @@ namespace GameOn.Application.Common.Highlights.Commands.CreateHighlight
 
             this.context.Highlights.Add(request.Highlight);
             await this.context.SaveChangesAsync(cancellationToken);
-            return request.Highlight;
+            return InputResult<Highlight>.Accepted(request.Highlight);
         }
     }
 }

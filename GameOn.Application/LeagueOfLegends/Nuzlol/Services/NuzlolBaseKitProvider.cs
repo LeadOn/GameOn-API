@@ -124,7 +124,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                     }
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 // Best effort: every champion already has a memorised build (Ensure). Whatever was found before the
                 // failure is kept.

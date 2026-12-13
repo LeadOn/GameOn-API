@@ -46,6 +46,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// </summary>
         /// <param name="tournamentId">Tournament ID.</param>
         /// <param name="isPlayed">Get planned games or not.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("tournament/{tournamentId:int}")]
@@ -53,15 +54,16 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get games played by tournament.")]
         [SwaggerResponse(200, "List of games played.", typeof(List<FifaGamePlayedDto>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetTournamentGames(int tournamentId, bool isPlayed)
+        public async Task<IActionResult> GetTournamentGames(int tournamentId, bool isPlayed, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetFifaGamePlayedByTournamentIdQuery { TournamentId = tournamentId, IsPlayed = isPlayed }));
+            return this.Ok(await this.mediator.Send(new GetFifaGamePlayedByTournamentIdQuery { TournamentId = tournamentId, IsPlayed = isPlayed }, cancellationToken));
         }
 
         /// <summary>
         /// Get game played by ID.
         /// </summary>
         /// <param name="gameId">Game ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("{gameId:int}")]
@@ -70,9 +72,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerResponse(200, "Game played.", typeof(FifaGamePlayedDto))]
         [SwaggerResponse(404, "Game not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetById(int gameId)
+        public async Task<IActionResult> GetById(int gameId, CancellationToken cancellationToken)
         {
-            var gameInDb = await this.mediator.Send(new GetFifaGamePlayedByIdQuery { FifaGamePlayedId = gameId });
+            var gameInDb = await this.mediator.Send(new GetFifaGamePlayedByIdQuery { FifaGamePlayedId = gameId }, cancellationToken);
 
             if (gameInDb is null)
             {
@@ -87,6 +89,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// </summary>
         /// <param name="playerId">Player ID.</param>
         /// <param name="limit">Limit.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("planned/{playerId}")]
@@ -94,11 +97,11 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get users planned games.", Description = "Get future gamses to be played by user.")]
         [SwaggerResponse(200, "Games planned.", typeof(FifaGamePlayedDto))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetNextGames(int playerId, int? limit)
+        public async Task<IActionResult> GetNextGames(int playerId, int? limit, CancellationToken cancellationToken)
         {
             var limitToApply = limit != null ? (int)limit : 50;
 
-            var plannedGames = await this.mediator.Send(new GetUserNextPlannedMatchsQuery { PlayerId = playerId, Limit = limitToApply });
+            var plannedGames = await this.mediator.Send(new GetUserNextPlannedMatchsQuery { PlayerId = playerId, Limit = limitToApply }, cancellationToken);
 
             return this.Ok(plannedGames);
         }
@@ -107,6 +110,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// Get last games played.
         /// </summary>
         /// <param name="number">Number of data to retrieve.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Game list.</returns>
         [HttpGet]
         [Route("last/{number:int}")]
@@ -114,9 +118,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get last games played.", Description = "Get last games played with their players.")]
         [SwaggerResponse(200, "List of games played.", typeof(List<FifaGamePlayedDto>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetLastGamesPlayed(int number)
+        public async Task<IActionResult> GetLastGamesPlayed(int number, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetLastFifaGamesPlayedQuery { Limit = number }));
+            return this.Ok(await this.mediator.Send(new GetLastFifaGamesPlayedQuery { Limit = number }, cancellationToken));
         }
 
         /// <summary>
@@ -124,6 +128,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// </summary>
         /// <param name="number">Limit of results.</param>
         /// <param name="playerId">Player ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("last/{number:int}/player/{playerId:int}")]
@@ -131,9 +136,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get last games played by player.", Description = "Get last games played by player with their team members.")]
         [SwaggerResponse(200, "List of games played.", typeof(List<FifaGamePlayedDto>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetLastGamesPlayedByPlayer(int number, int playerId)
+        public async Task<IActionResult> GetLastGamesPlayedByPlayer(int number, int playerId, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetLastFifaGamesPlayedByPlayerIdQuery { PlayerId = playerId, Limit = number }));
+            return this.Ok(await this.mediator.Send(new GetLastFifaGamesPlayedByPlayerIdQuery { PlayerId = playerId, Limit = number }, cancellationToken));
         }
 
         /// <summary>
@@ -171,6 +176,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// <param name="platformId">Platform ID.</param>
         /// <param name="startDate">Start Date.</param>
         /// <param name="endDate">End date.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("")]
@@ -178,9 +184,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Search games played in database.")]
         [SwaggerResponse(200, "Games played.", typeof(List<FifaGamePlayedDto>))]
         [SwaggerResponse(500, "Something wrong happened.")]
-        public async Task<IActionResult> Search(int? limit, int? platformId, DateTime? startDate, DateTime? endDate)
+        public async Task<IActionResult> Search(int? limit, int? platformId, DateTime? startDate, DateTime? endDate, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new SearchFifaGamesPlayedQuery { Limit = limit, PlatformId = platformId, StartDate = startDate, EndDate = endDate }));
+            return this.Ok(await this.mediator.Send(new SearchFifaGamesPlayedQuery { Limit = limit, PlatformId = platformId, StartDate = startDate, EndDate = endDate }, cancellationToken));
         }
 
         /// <summary>

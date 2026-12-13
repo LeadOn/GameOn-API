@@ -4,7 +4,6 @@
 
 namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClientRank
 {
-    using System.Text.RegularExpressions;
     using GameOn.Application.Common.Players.Queries.GetConnectedPlayer;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRankChanges;
     using GameOn.Application.LeagueOfLegends.Matches.Services;
@@ -24,7 +23,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClien
     /// result) and with itself (exactly one game on the counters, LP moving the way the result says), the
     /// same checks <see cref="LoLGameRankChangeCalculator"/> runs on snapshots.
     /// </remarks>
-    public partial class ReportLoLGameClientRankCommandHandler : IRequestHandler<ReportLoLGameClientRankCommand, ReportLoLGameClientRankResult>
+    public class ReportLoLGameClientRankCommandHandler : IRequestHandler<ReportLoLGameClientRankCommand, ReportLoLGameClientRankResult>
     {
         // league-v4's tiers, and the client's word for an account not placed yet.
         private static readonly HashSet<string> ReadableTiers = new(StringComparer.OrdinalIgnoreCase)
@@ -150,7 +149,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClien
 
         private static string? Validate(string matchId, LoLClientRankReportRequestDto report)
         {
-            if (string.IsNullOrWhiteSpace(matchId) || !MatchIdPattern().IsMatch(matchId))
+            if (!LoLMatchIdFormat.IsValid(matchId))
             {
                 return "Malformed match ID.";
             }
@@ -199,8 +198,5 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClien
 
             return null;
         }
-
-        [GeneratedRegex("^[A-Za-z0-9]{2,10}_[0-9]{1,20}$")]
-        private static partial Regex MatchIdPattern();
     }
 }

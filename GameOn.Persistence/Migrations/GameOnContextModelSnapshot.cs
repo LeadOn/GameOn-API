@@ -2467,9 +2467,7 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnName("game_version");
 
                     b.Property<bool>("IsCompleted")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true)
                         .HasColumnName("is_completed");
 
                     b.Property<bool>("IsRemake")

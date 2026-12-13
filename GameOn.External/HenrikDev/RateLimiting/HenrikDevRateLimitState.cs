@@ -9,78 +9,123 @@ namespace GameOn.External.HenrikDev.RateLimiting
     /// <summary>
     /// Process-wide view of the HenrikDev quota. Registered as a singleton: the bucket belongs to the API key,
     /// not to a request, so the background refresh and a player's manual refresh have to see the same one.
+    /// A request takes its place when it leaves (<see cref="TryAcquire"/>), not when its answer comes back:
+    /// otherwise every request in flight saw the same room left and a burst overran the quota.
     /// </summary>
     public class HenrikDevRateLimitState
     {
+        /// <summary>
+        /// Requests per window of a HenrikDev key, assumed until a response tells the real count.
+        /// </summary>
+        public const int DefaultLimit = 30;
+
+        /// <summary>
+        /// Length of a window, assumed until a response tells when the current one ends.
+        /// </summary>
+        public static readonly TimeSpan DefaultWindow = TimeSpan.FromSeconds(60);
+
+        // Two responses of one window announce its end a second or so apart (the header is rounded).
+        private static readonly TimeSpan SameWindowTolerance = TimeSpan.FromSeconds(2);
+
         private readonly object sync = new();
+
+        private readonly Func<DateTime> clock;
 
         private DateTime blockedUntil = DateTime.MinValue;
 
-        private int? remaining;
+        private int remaining;
 
         private DateTime windowResetsAt = DateTime.MinValue;
 
         /// <summary>
-        /// Gets how long a caller has to wait before its request may leave, <see cref="TimeSpan.Zero"/> when
-        /// the bucket still has room.
+        /// Initializes a new instance of the <see cref="HenrikDevRateLimitState"/> class, on the UTC clock.
         /// </summary>
-        /// <returns>Remaining wait.</returns>
-        public TimeSpan GetWait()
+        public HenrikDevRateLimitState()
+            : this(() => DateTime.UtcNow)
         {
-            lock (this.sync)
-            {
-                var wait = this.blockedUntil - DateTime.UtcNow;
-                return wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
-            }
         }
 
         /// <summary>
-        /// Gets how long a low-priority caller (backfill, daily extras) has to wait: on top of the hard block, it
-        /// also waits for the next window whenever the bucket is down to its last <paramref name="reserve"/>
-        /// requests, which stay for the regular refresh and the players' clicks.
+        /// Initializes a new instance of the <see cref="HenrikDevRateLimitState"/> class.
         /// </summary>
-        /// <param name="reserve">Requests of the window a low-priority caller must leave untouched.</param>
-        /// <returns>Remaining wait.</returns>
-        public TimeSpan GetLowPriorityWait(int reserve)
+        /// <param name="clock">Current UTC time; tests drive it.</param>
+        public HenrikDevRateLimitState(Func<DateTime> clock)
+        {
+            this.clock = clock;
+        }
+
+        /// <summary>
+        /// Takes a place in the current window, or says how long to wait before asking again.
+        /// </summary>
+        /// <param name="reserve">Places left to other callers: 0 for a player's request, more for background work.</param>
+        /// <returns><see cref="TimeSpan.Zero"/> when the place is taken, else the wait.</returns>
+        public TimeSpan TryAcquire(int reserve)
         {
             lock (this.sync)
             {
-                var now = DateTime.UtcNow;
-                var wait = this.blockedUntil - now;
-
-                if (this.remaining is { } left && left <= reserve && this.windowResetsAt > now)
+                var now = this.clock();
+                var blocked = this.blockedUntil - now;
+                if (blocked > TimeSpan.Zero)
                 {
-                    var untilReset = this.windowResetsAt - now;
-                    wait = untilReset > wait ? untilReset : wait;
+                    return blocked;
                 }
 
-                return wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
+                // The window ended: assume a full one until a response says otherwise.
+                if (this.windowResetsAt <= now)
+                {
+                    this.remaining = DefaultLimit;
+                    this.windowResetsAt = now + DefaultWindow;
+                }
+
+                if (this.remaining <= reserve)
+                {
+                    return this.windowResetsAt - now;
+                }
+
+                this.remaining--;
+                return TimeSpan.Zero;
             }
         }
 
         /// <summary>
-        /// Records the bucket state read on the last response.
+        /// Records what a response says of the quota.
         /// </summary>
-        /// <param name="remainingRequests">Requests left in the window, null when the header was absent.</param>
-        /// <param name="reset">Time until the window resets.</param>
+        /// <param name="remainingRequests">Requests left in the window, null when the header is missing.</param>
+        /// <param name="reset">Time until the window ends.</param>
         public void Report(int? remainingRequests, TimeSpan reset)
         {
+            if (remainingRequests is not { } reported)
+            {
+                return;
+            }
+
             lock (this.sync)
             {
-                this.remaining = remainingRequests;
-                this.windowResetsAt = DateTime.UtcNow + reset;
+                var resetsAt = this.clock() + reset;
+
+                // A later window than the one counted here: its count replaces ours. In the same window, the lower
+                // count wins, so that a late response cannot give back places that requests since then have taken.
+                if (resetsAt > this.windowResetsAt + SameWindowTolerance)
+                {
+                    this.remaining = reported;
+                    this.windowResetsAt = resetsAt;
+                }
+                else
+                {
+                    this.remaining = Math.Min(this.remaining, reported);
+                }
             }
         }
 
         /// <summary>
-        /// Holds every request back until the given delay has elapsed. Never shortens a block already in place.
+        /// Holds every request back for a while (a 429, or a window used up).
         /// </summary>
-        /// <param name="delay">How long the bucket stays empty.</param>
+        /// <param name="delay">How long.</param>
         public void BlockFor(TimeSpan delay)
         {
             lock (this.sync)
             {
-                var until = DateTime.UtcNow + delay;
+                var until = this.clock() + delay;
                 if (until > this.blockedUntil)
                 {
                     this.blockedUntil = until;

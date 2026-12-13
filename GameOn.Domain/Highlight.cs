@@ -12,6 +12,21 @@ namespace GameOn.Domain
     public class Highlight
     {
         /// <summary>
+        /// Length of the name column.
+        /// </summary>
+        public const int NameMaxLength = 50;
+
+        /// <summary>
+        /// Length of the description column.
+        /// </summary>
+        public const int DescriptionMaxLength = 500;
+
+        /// <summary>
+        /// Length of the external_url column.
+        /// </summary>
+        public const int ExternalUrlMaxLength = 3000;
+
+        /// <summary>
         /// Gets or sets Highlight ID.
         /// </summary>
         public int Id { get; set; }

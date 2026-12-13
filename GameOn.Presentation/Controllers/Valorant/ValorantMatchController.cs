@@ -49,6 +49,7 @@ namespace GameOn.Presentation.Controllers.Valorant
         /// <param name="startDate">Only return matches starting on or after this date (inclusive).</param>
         /// <param name="endDate">Only return matches starting on or before this date (inclusive).</param>
         /// <param name="refresh">If true, fetches the latest 10 matches from HenrikDev before querying the database.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with paginated Valorant match list.</returns>
         [HttpGet]
         [Route("player/{playerId:int}")]
@@ -66,20 +67,23 @@ namespace GameOn.Presentation.Controllers.Valorant
             string? agentName = null,
             DateTime? startDate = null,
             DateTime? endDate = null,
-            bool refresh = false)
+            bool refresh = false,
+            CancellationToken cancellationToken = default)
         {
-            var lastGames = await this.mediator.Send(new GetLastValGamesPlayedQuery
-            {
-                PlayerId = playerId,
-                Page = page ?? 1,
-                NumberOfResults = size ?? 10,
-                RankedGamesOnly = rankedOnly,
-                Queues = ParseQueues(queues),
-                AgentName = agentName,
-                StartDate = startDate,
-                EndDate = endDate,
-                SyncFromApi = refresh,
-            });
+            var lastGames = await this.mediator.Send(
+                new GetLastValGamesPlayedQuery
+                {
+                    PlayerId = playerId,
+                    Page = page ?? 1,
+                    NumberOfResults = size ?? 10,
+                    RankedGamesOnly = rankedOnly,
+                    Queues = ParseQueues(queues),
+                    AgentName = agentName,
+                    StartDate = startDate,
+                    EndDate = endDate,
+                    SyncFromApi = refresh,
+                },
+                cancellationToken);
 
             if (lastGames is null)
             {
@@ -100,6 +104,7 @@ namespace GameOn.Presentation.Controllers.Valorant
         /// <param name="endDate">Only return matches starting on or before this date (inclusive).</param>
         /// <param name="includeSmurfs">If false, matches played by smurf accounts alone are excluded.</param>
         /// <param name="includeOutOfCrew">If true, matches played by accounts outside the crew alone are included.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with paginated Valorant match list.</returns>
         [HttpGet]
         [Route("last")]
@@ -115,19 +120,22 @@ namespace GameOn.Presentation.Controllers.Valorant
             DateTime? startDate = null,
             DateTime? endDate = null,
             bool includeSmurfs = true,
-            bool includeOutOfCrew = false)
+            bool includeOutOfCrew = false,
+            CancellationToken cancellationToken = default)
         {
-            var lastGames = await this.mediator.Send(new GetLastValGamesPlayedQuery
-            {
-                Page = page ?? 1,
-                NumberOfResults = size ?? 10,
-                RankedGamesOnly = rankedOnly,
-                Queues = ParseQueues(queues),
-                StartDate = startDate,
-                EndDate = endDate,
-                IncludeSmurfs = includeSmurfs,
-                IncludeOutOfCrew = includeOutOfCrew,
-            });
+            var lastGames = await this.mediator.Send(
+                new GetLastValGamesPlayedQuery
+                {
+                    Page = page ?? 1,
+                    NumberOfResults = size ?? 10,
+                    RankedGamesOnly = rankedOnly,
+                    Queues = ParseQueues(queues),
+                    StartDate = startDate,
+                    EndDate = endDate,
+                    IncludeSmurfs = includeSmurfs,
+                    IncludeOutOfCrew = includeOutOfCrew,
+                },
+                cancellationToken);
 
             return this.Ok(lastGames);
         }
@@ -136,6 +144,7 @@ namespace GameOn.Presentation.Controllers.Valorant
         /// Gets a single Valorant match by its UUID.
         /// </summary>
         /// <param name="matchId">Valorant match UUID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Valorant match.</returns>
         [HttpGet]
         [Route("{matchId}")]
@@ -144,9 +153,9 @@ namespace GameOn.Presentation.Controllers.Valorant
         [SwaggerResponse(200, "Valorant match.", typeof(ValGame))]
         [SwaggerResponse(404, "Match not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetById(string matchId)
+        public async Task<IActionResult> GetById(string matchId, CancellationToken cancellationToken)
         {
-            var game = await this.mediator.Send(new GetValGameByIdQuery { MatchId = matchId });
+            var game = await this.mediator.Send(new GetValGameByIdQuery { MatchId = matchId }, cancellationToken);
 
             if (game is null)
             {
@@ -160,6 +169,7 @@ namespace GameOn.Presentation.Controllers.Valorant
         /// Gets the round-by-round breakdown and chronological kill events for a Valorant match.
         /// </summary>
         /// <param name="matchId">Valorant match UUID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with rounds and kill events.</returns>
         [HttpGet]
         [Route("{matchId}/rounds")]
@@ -168,9 +178,9 @@ namespace GameOn.Presentation.Controllers.Valorant
         [SwaggerResponse(200, "Valorant match rounds and kills.", typeof(ValGameTimelineDto))]
         [SwaggerResponse(404, "Match not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetRoundsById(string matchId)
+        public async Task<IActionResult> GetRoundsById(string matchId, CancellationToken cancellationToken)
         {
-            var timeline = await this.mediator.Send(new GetValGameTimelineByMatchIdQuery { MatchId = matchId });
+            var timeline = await this.mediator.Send(new GetValGameTimelineByMatchIdQuery { MatchId = matchId }, cancellationToken);
 
             if (timeline is null)
             {

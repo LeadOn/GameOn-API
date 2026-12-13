@@ -5,6 +5,7 @@
 namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGame
 {
     using GameOn.Application.Common.Players.Queries.GetConnectedPlayer;
+    using GameOn.Application.Common.Services;
     using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Common.DTOs.LeagueOfLegends;
     using GameOn.Common.DTOs.LeagueOfLegends.LeagueClient;
@@ -178,6 +179,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
                 };
             }
 
+            // From here on the stored copy is replaced over several SaveChanges: one transaction makes them land
+            // together, so a failure keeps the previous copy instead of an empty game (the desktop app retries, and
+            // each retry used to wipe it again). Opened after the duplicate check above, which keeps its behaviour;
+            // a brand new game that fails stays an empty row, which the next import replaces.
+            await using var transaction = await this.context.BeginTransactionAsync(cancellationToken);
+
             if (replaced)
             {
                 var oldFrames = await this.context.LeagueOfLegendsGameTimelineFrames.Where(x => x.MatchId == matchId).ToListAsync(cancellationToken);
@@ -207,8 +214,8 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
                 {
                     MatchId = matchId,
                     Puuid = resolved.Puuid,
-                    RiotIdGameName = identity?.GameName ?? string.Empty,
-                    RiotIdTagLine = identity?.TagLine ?? string.Empty,
+                    RiotIdGameName = TextBounds.Clip(identity?.GameName ?? string.Empty, LoLGameParticipant.RiotIdGameNameMaxLength),
+                    RiotIdTagLine = TextBounds.Clip(identity?.TagLine ?? string.Empty, LoLGameParticipant.RiotIdTagLineMaxLength),
                     ChampionId = participant.ChampionId,
                     ChampionName = championNames.GetValueOrDefault(participant.ChampionId, string.Empty),
                     TeamId = participant.TeamId,
@@ -281,8 +288,10 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             ComputeParticipantStats(participantsInDb, game);
 
             matchInDb.GameId = game.GameId;
-            matchInDb.EndOfGameResult = game.EndOfGameResult;
-            matchInDb.GameVersion = game.GameVersion;
+
+            // The payload comes from a League client: what does not fit its column is cut, not refused.
+            matchInDb.EndOfGameResult = TextBounds.Clip(game.EndOfGameResult, LoLGame.EndOfGameResultMaxLength);
+            matchInDb.GameVersion = TextBounds.Clip(game.GameVersion, LoLGame.GameVersionMaxLength);
             matchInDb.GameStart = DateTime.UnixEpoch.AddMilliseconds(game.GameCreation);
             matchInDb.GameEnd = DateTime.UnixEpoch.AddMilliseconds(game.GameCreation + (game.GameDuration * 1000));
             matchInDb.FrameInterval = DetermineFrameInterval(framesInDb);
@@ -308,6 +317,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             matchInDb.AceParticipantId = aceParticipantId;
 
             await this.context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             if (importerId is not null)
             {
@@ -553,7 +563,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             {
                 MatchId = matchId,
                 Timestamp = evt.Timestamp,
-                EventType = evt.Type ?? string.Empty,
+                EventType = TextBounds.Clip(evt.Type ?? string.Empty, LoLGameTimelineEvent.TypeMaxLength),
                 ParticipantId = Identify(evt.ParticipantId),
                 ParticipantPUUID = ResolvePuuid(evt.ParticipantId),
                 KillerId = Identify(evt.KillerId),
@@ -563,11 +573,11 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
                 TeamId = Identify(evt.TeamId),
                 ItemId = Identify(evt.ItemId),
                 SkillSlot = Identify(evt.SkillSlot),
-                BuildingType = NullIfEmpty(evt.BuildingType),
-                TowerType = NullIfEmpty(evt.TowerType),
-                LaneType = NullIfEmpty(evt.LaneType),
-                MonsterType = NullIfEmpty(evt.MonsterType),
-                MonsterSubType = NullIfEmpty(evt.MonsterSubType),
+                BuildingType = TypeOrNull(evt.BuildingType),
+                TowerType = TypeOrNull(evt.TowerType),
+                LaneType = TypeOrNull(evt.LaneType),
+                MonsterType = TypeOrNull(evt.MonsterType),
+                MonsterSubType = TypeOrNull(evt.MonsterSubType),
                 PositionX = evt.Position?.X,
                 PositionY = evt.Position?.Y,
                 LoLGameTimelineEventAssists = (evt.AssistingParticipantIds ?? new List<int>())
@@ -581,8 +591,8 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             };
         }
 
-        private static string? NullIfEmpty(string? value)
-            => string.IsNullOrWhiteSpace(value) ? null : value;
+        private static string? TypeOrNull(string? value)
+            => string.IsNullOrWhiteSpace(value) ? null : TextBounds.Clip(value, LoLGameTimelineEvent.TypeMaxLength);
 
         private static long? DetermineFrameInterval(List<LoLGameTimelineFrame> frames)
             => frames.Count < 2 ? null : frames[1].Timestamp - frames[0].Timestamp;
@@ -650,10 +660,11 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
                         string.Equals(x.RiotGamesTagLine!.Trim(), identity.TagLine?.Trim(), StringComparison.OrdinalIgnoreCase));
 
                 // Falling back on the anonymized PUUID, then on the participant ID: (MatchId, Puuid)
-                // is an alternate key, so it has to be there and it has to be unique within the match.
+                // is an alternate key, so it has to be there and it has to be unique within the match. One
+                // longer than its column is dropped rather than cut: two cut PUUIDs could collide.
                 var puuid = player?.RiotGamesPUUID ?? identity?.Puuid;
 
-                if (string.IsNullOrWhiteSpace(puuid) || !usedPuuids.Add(puuid))
+                if (string.IsNullOrWhiteSpace(puuid) || puuid.Length > LoLGameParticipant.PuuidMaxLength || !usedPuuids.Add(puuid))
                 {
                     puuid = $"LCU_{participant.ParticipantId}";
                     usedPuuids.Add(puuid);

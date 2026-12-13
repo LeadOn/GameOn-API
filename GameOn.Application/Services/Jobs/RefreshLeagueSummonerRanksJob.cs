@@ -35,16 +35,17 @@ namespace GameOn.Application.Services.Jobs
             {
                 logger.LogInformation("RefreshLeagueSummonerRanksJob tick at {Time} — refreshing summoner ranks.", DateTimeOffset.UtcNow);
 
-                // An exception escaping ExecuteAsync stops the whole host (BackgroundServiceExceptionBehavior
-                // defaults to StopHost), so a third party hiccup on one tick would take the API down with it.
-                // The tick is logged and skipped, and the next one tries again.
+                // An exception escaping ExecuteAsync ends this job for good, so a third party hiccup on one tick
+                // would stop it until the next restart. The tick is logged and skipped, and the next one tries again.
+                // The filter tests the token, not the exception type: an HttpClient timeout is an
+                // OperationCanceledException too, and only a shutdown must get through.
                 try
                 {
                     using var scope = serviceScopeFactory.CreateScope();
                     var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
                     await mediator.Send(new UpdateAllPlayerRanksCommand(), stoppingToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
                     logger.LogError(ex, "RefreshLeagueSummonerRanksJob tick failed, retrying on the next one.");
                 }

@@ -5,13 +5,14 @@
 namespace GameOn.Application.Common.Players.Commands.UpdatePlayer
 {
     using GameOn.Common.DTOs;
+    using GameOn.Common.DTOs.Common;
     using GameOn.Domain;
     using MediatR;
 
     /// <summary>
     /// UpdatePlayerCommand class.
     /// </summary>
-    public class UpdatePlayerCommand : IRequest<Player>
+    public class UpdatePlayerCommand : IRequest<InputResult<Player>>
     {
         /// <summary>
         /// Gets or sets Update player DTO.

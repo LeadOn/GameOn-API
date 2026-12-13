@@ -13,6 +13,21 @@ namespace GameOn.Domain
     public class LoLGameParticipant : ParticipantDto
     {
         /// <summary>
+        /// Length of the puuid column.
+        /// </summary>
+        public const int PuuidMaxLength = 150;
+
+        /// <summary>
+        /// Length of the riot_id_game_name column.
+        /// </summary>
+        public const int RiotIdGameNameMaxLength = 150;
+
+        /// <summary>
+        /// Length of the riot_id_tagline column.
+        /// </summary>
+        public const int RiotIdTagLineMaxLength = 10;
+
+        /// <summary>
         /// Gets or sets ID.
         /// </summary>
         public int Id { get; set; }

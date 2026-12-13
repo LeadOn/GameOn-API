@@ -99,6 +99,11 @@ namespace GameOn.Application.Valorant.Matches.Commands.UpsertValorantMatches
 
                 ValGame gameInDb;
 
+                // A match is replaced over several SaveChanges: one transaction per match makes them land together,
+                // so a failure keeps the stored copy instead of a match without participants or rounds. The matches
+                // already done in this batch stay committed.
+                await using var transaction = await this.context.BeginTransactionAsync(cancellationToken);
+
                 if (existingGame is not null)
                 {
                     existingGame.MvpParticipantId = null;
@@ -354,6 +359,10 @@ namespace GameOn.Application.Valorant.Matches.Commands.UpsertValorantMatches
                     isRemake);
                 gameInDb.MvpParticipantId = mvpParticipantId;
                 gameInDb.AceParticipantId = aceParticipantId;
+
+                // Saved before the commit, so that MVP/ACE land with the rest of the match.
+                await this.context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
 
                 persistedGames.Add(gameInDb);
             }

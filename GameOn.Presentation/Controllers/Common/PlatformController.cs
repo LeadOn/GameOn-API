@@ -35,6 +35,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// <summary>
         /// Get all platforms in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Platform list.</returns>
         [HttpGet]
         [Route("")]
@@ -42,15 +43,16 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get all gaming platforms in database.")]
         [SwaggerResponse(200, "Platform in database.", typeof(List<Player>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllPlatformsQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllPlatformsQuery(), cancellationToken));
         }
 
         /// <summary>
         /// Get platform by ID.
         /// </summary>
         /// <param name="platformId">Platform ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("{platformId:int}")]
@@ -59,9 +61,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerResponse(200, "Platform.", typeof(Platform))]
         [SwaggerResponse(404, "Platform not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetById(int platformId)
+        public async Task<IActionResult> GetById(int platformId, CancellationToken cancellationToken)
         {
-            var platformInDb = await this.mediator.Send(new GetPlatformByIdQuery { PlatformId = platformId });
+            var platformInDb = await this.mediator.Send(new GetPlatformByIdQuery { PlatformId = platformId }, cancellationToken);
 
             if (platformInDb is null)
             {
@@ -82,12 +84,15 @@ namespace GameOn.Presentation.Controllers.Common
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Creates a platform in database.")]
         [SwaggerResponse(200, "Created platform.", typeof(Platform))]
+        [SwaggerResponse(400, "The name is too long or empty; nothing was saved.")]
         [SwaggerResponse(401, "User is not logged in.")]
         [SwaggerResponse(403, "User isn't admin.")]
         [SwaggerResponse(500, "Unknown error.")]
         public async Task<IActionResult> Create([FromBody] Platform platform)
         {
-            return this.Ok(await this.mediator.Send(new CreatePlatformCommand { Name = platform.Name }));
+            var result = await this.mediator.Send(new CreatePlatformCommand { Name = platform.Name });
+
+            return result.Problem is null ? this.Ok(result.Value) : this.BadRequest(result.Problem);
         }
 
         /// <summary>
@@ -101,12 +106,15 @@ namespace GameOn.Presentation.Controllers.Common
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Updates a platform in database.")]
         [SwaggerResponse(200, "Updated platform.", typeof(Platform))]
+        [SwaggerResponse(400, "The name is too long or empty; nothing was saved.")]
         [SwaggerResponse(401, "User is not logged in.")]
         [SwaggerResponse(403, "User isn't admin.")]
         [SwaggerResponse(500, "Unknown error.")]
         public async Task<IActionResult> Update([FromBody] Platform platform)
         {
-            return this.Ok(await this.mediator.Send(new UpdatePlatformCommand { PlatformId = platform.Id, Name = platform.Name }));
+            var result = await this.mediator.Send(new UpdatePlatformCommand { PlatformId = platform.Id, Name = platform.Name });
+
+            return result.Problem is null ? this.Ok(result.Value) : this.BadRequest(result.Problem);
         }
     }
 }

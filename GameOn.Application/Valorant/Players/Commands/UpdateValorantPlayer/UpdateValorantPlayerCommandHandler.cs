@@ -9,6 +9,7 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer
     using System.Linq;
     using System.Threading;
     using System.Threading.Tasks;
+    using GameOn.Application.Common.Players.Services;
     using GameOn.Application.Valorant.Matches.Commands.UpsertValorantMatches;
     using GameOn.Application.Valorant.Matches.Services;
     using GameOn.Application.Valorant.Players.Services;
@@ -42,6 +43,7 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer
         private readonly IValorantMmrService valorantMmrService;
         private readonly IValorantMatchService valorantMatchService;
         private readonly ISender mediator;
+        private readonly IRefreshThrottle refreshThrottle;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpdateValorantPlayerCommandHandler"/> class.
@@ -51,18 +53,21 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer
         /// <param name="valorantMmrService">Valorant MMR Service, injected.</param>
         /// <param name="valorantMatchService">Valorant Match Service, injected.</param>
         /// <param name="mediator">MediatR sender, injected.</param>
+        /// <param name="refreshThrottle">Refresh delays of visitors, injected.</param>
         public UpdateValorantPlayerCommandHandler(
             IApplicationDbContext context,
             IValorantAccountService valorantAccountService,
             IValorantMmrService valorantMmrService,
             IValorantMatchService valorantMatchService,
-            ISender mediator)
+            ISender mediator,
+            IRefreshThrottle refreshThrottle)
         {
             this.context = context;
             this.valorantAccountService = valorantAccountService;
             this.valorantMmrService = valorantMmrService;
             this.valorantMatchService = valorantMatchService;
             this.mediator = mediator;
+            this.refreshThrottle = refreshThrottle;
         }
 
         /// <inheritdoc />
@@ -80,60 +85,68 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer
                 throw new NotImplementedException();
             }
 
-            ValorantAccountDto? valorantAccount = null;
+            // A visitor's click within the delay serves the stored account: nothing has had time to change, and
+            // the HenrikDev quota is shared with the jobs.
+            var callHenrikDev = !request.ApplyCooldown
+                || this.refreshThrottle.TryClaim(RefreshThrottle.ValorantPlayer(playerInDb.Id), RefreshThrottle.PlayerCooldown, DateTime.UtcNow);
 
-            if (!string.IsNullOrWhiteSpace(playerInDb.ValorantPuuid))
+            if (callHenrikDev)
             {
-                valorantAccount = await this.valorantAccountService.GetAccountByPuuid(playerInDb.ValorantPuuid, cancellationToken);
-            }
-            else if (!string.IsNullOrWhiteSpace(playerInDb.RiotGamesNickname) && !string.IsNullOrWhiteSpace(playerInDb.RiotGamesTagLine))
-            {
-                valorantAccount = await this.valorantAccountService.GetAccountByRiotId(playerInDb.RiotGamesNickname, playerInDb.RiotGamesTagLine, cancellationToken);
-            }
+                ValorantAccountDto? valorantAccount = null;
 
-            if (valorantAccount is not null)
-            {
-                playerInDb.ValorantPuuid = valorantAccount.Puuid;
-                playerInDb.ValorantAccountLevel = valorantAccount.AccountLevel;
-                playerInDb.ValorantPlayerCardId = valorantAccount.Card;
-                playerInDb.ValorantPlayerTitleId = valorantAccount.Title;
-                playerInDb.ValorantRegion = valorantAccount.Region;
-                playerInDb.ValorantRefreshedOn = DateTime.UtcNow;
-
-                if (!string.IsNullOrWhiteSpace(valorantAccount.Name) && !string.IsNullOrWhiteSpace(valorantAccount.Tag))
+                if (!string.IsNullOrWhiteSpace(playerInDb.ValorantPuuid))
                 {
-                    playerInDb.RiotGamesNickname = valorantAccount.Name;
-                    playerInDb.RiotGamesTagLine = valorantAccount.Tag;
+                    valorantAccount = await this.valorantAccountService.GetAccountByPuuid(playerInDb.ValorantPuuid, cancellationToken);
                 }
-            }
-
-            this.context.Players.Update(playerInDb);
-            await this.context.SaveChangesAsync(cancellationToken);
-
-            if (!string.IsNullOrWhiteSpace(playerInDb.ValorantPuuid))
-            {
-                var region = string.IsNullOrWhiteSpace(playerInDb.ValorantRegion) ? "eu" : playerInDb.ValorantRegion;
-                var mmr = await this.valorantMmrService.GetMmrByPuuid(region, playerInDb.ValorantPuuid, cancellationToken);
-
-                if (mmr?.Peak?.Tier is not null && mmr.Peak.Tier.Id >= 3)
+                else if (!string.IsNullOrWhiteSpace(playerInDb.RiotGamesNickname) && !string.IsNullOrWhiteSpace(playerInDb.RiotGamesTagLine))
                 {
-                    playerInDb.ValorantPeakTierId = mmr.Peak.Tier.Id;
-                    playerInDb.ValorantPeakTierName = mmr.Peak.Tier.Name;
-                    playerInDb.ValorantPeakRr = mmr.Peak.Rr;
-                    playerInDb.ValorantPeakSeasonShort = mmr.Peak.Season?.Short;
-                    playerInDb.ValorantPeakRankingSchema = mmr.Peak.RankingSchema;
+                    valorantAccount = await this.valorantAccountService.GetAccountByRiotId(playerInDb.RiotGamesNickname, playerInDb.RiotGamesTagLine, cancellationToken);
                 }
 
-                if (mmr is not null)
+                if (valorantAccount is not null)
                 {
-                    ApplyMmrStanding(playerInDb, mmr);
-                    await this.SyncSeasonResults(playerInDb.Id, mmr, cancellationToken);
+                    playerInDb.ValorantPuuid = valorantAccount.Puuid;
+                    playerInDb.ValorantAccountLevel = valorantAccount.AccountLevel;
+                    playerInDb.ValorantPlayerCardId = valorantAccount.Card;
+                    playerInDb.ValorantPlayerTitleId = valorantAccount.Title;
+                    playerInDb.ValorantRegion = valorantAccount.Region;
+                    playerInDb.ValorantRefreshedOn = DateTime.UtcNow;
+
+                    if (!string.IsNullOrWhiteSpace(valorantAccount.Name) && !string.IsNullOrWhiteSpace(valorantAccount.Tag))
+                    {
+                        playerInDb.RiotGamesNickname = valorantAccount.Name;
+                        playerInDb.RiotGamesTagLine = valorantAccount.Tag;
+                    }
                 }
 
-                await this.SyncRankHistory(playerInDb.Id, region, playerInDb.ValorantPuuid, mmr, cancellationToken);
+                this.context.Players.Update(playerInDb);
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                await this.ImportRecentMatches(region, playerInDb.ValorantPuuid, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(playerInDb.ValorantPuuid))
+                {
+                    var region = string.IsNullOrWhiteSpace(playerInDb.ValorantRegion) ? "eu" : playerInDb.ValorantRegion;
+                    var mmr = await this.valorantMmrService.GetMmrByPuuid(region, playerInDb.ValorantPuuid, cancellationToken);
+
+                    if (mmr?.Peak?.Tier is not null && mmr.Peak.Tier.Id >= 3)
+                    {
+                        playerInDb.ValorantPeakTierId = mmr.Peak.Tier.Id;
+                        playerInDb.ValorantPeakTierName = mmr.Peak.Tier.Name;
+                        playerInDb.ValorantPeakRr = mmr.Peak.Rr;
+                        playerInDb.ValorantPeakSeasonShort = mmr.Peak.Season?.Short;
+                        playerInDb.ValorantPeakRankingSchema = mmr.Peak.RankingSchema;
+                    }
+
+                    if (mmr is not null)
+                    {
+                        ApplyMmrStanding(playerInDb, mmr);
+                        await this.SyncSeasonResults(playerInDb.Id, mmr, cancellationToken);
+                    }
+
+                    await this.SyncRankHistory(playerInDb.Id, region, playerInDb.ValorantPuuid, mmr, cancellationToken);
+                    await this.context.SaveChangesAsync(cancellationToken);
+
+                    await this.ImportRecentMatches(region, playerInDb.ValorantPuuid, cancellationToken);
+                }
             }
 
             var dto = new PlayerDto(playerInDb);
