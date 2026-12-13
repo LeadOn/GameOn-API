@@ -1,0 +1,58 @@
+# Audit de l'API : ce que les fronts devront suivre
+
+Suivi des changements à reporter dans GameOn! Front, JungleDiff (et son appli desktop) et PeekDiff, au fil des
+corrections de la branche `fix/api-audit`. **Obligatoire** : sans ça, quelque chose casse ou ment.
+**Conseillé** : rien ne casse, mais le front gagnerait à suivre. Fichier de travail : à retirer (ou à garder
+comme trace) au moment du merge.
+
+## P0-1 — Timeouts des jobs (`a28b255`)
+
+Rien à faire côté fronts.
+
+## P0-2 — Délai minimal des rafraîchissements anonymes (`7d62881`, `0b78766`)
+
+L'API sert désormais les données stockées, sans appeler Riot ni HenrikDev, quand la même ressource a été
+rafraîchie par un visiteur il y a moins de **2 min** (un compte) ou **5 min** (le crew). La réponse ne change pas
+de forme (200 avec le compte, ou 204) : rien ne casse. Les admins (`gameon_admin`) ne sont pas freinés.
+
+- **Conseillé — JungleDiff** `app/pages/summoner/[id].vue` (`handleRefresh`) : pendant le délai, le bouton
+  « Rafraîchir » relit les mêmes données. Désactiver le bouton 2 min après un clic, ou afficher « Déjà à jour ».
+- **Conseillé — PeekDiff** `app/pages/player/[id].vue` (`sync`) : idem.
+- **Conseillé — PeekDiff** `app/pages/index.vue` (`syncCrew`) : le commentaire dit la route ouverte à tous ;
+  ajouter qu'elle ne rappelle HenrikDev qu'une fois toutes les 5 min. Le bouton pourrait le dire aussi.
+- À noter : l'API ne signale pas encore qu'un rafraîchissement a été sauté. Si un front veut l'afficher
+  précisément, il faudra l'ajouter côté API (en-tête ou champ) — à décider.
+- `GET lol/match/player/{id}` et `GET lol/match/last` bornent maintenant `page ≥ 1` et `size` à 1–50. JungleDiff
+  demande 6 et 10 : rien à faire, sauf si un écran demande un jour plus de 50 games d'un coup.
+
+## P0-3 — Identité des joueurs (`ba0b46e`)
+
+Sur toute réponse contenant un `Player` ou un `PlayerDto`, `keycloakId` n'est écrit que pour un `gameon_admin`,
+`fullName` que pour un utilisateur connecté. Pour les autres, **le champ est absent** (`undefined`), pas `null`.
+
+- **Conseillé — PeekDiff** `app/utils/val-search.ts` : la recherche par vrai nom ne marche plus pour un visiteur
+  anonyme (le champ est absent). Soit retirer `fullName` des noms candidats et du commentaire, soit garder (ça
+  marche connecté).
+- **Conseillé — types** : passer en optionnels les champs qui peuvent manquer.
+  - PeekDiff `app/lib/types/player.ts` : `PlayerAccountDto.fullName: string | null` → `fullName?: string | null`.
+  - JungleDiff `app/lib/types/home.ts` : `fullName: string | null` → `fullName?: string | null`.
+  - JungleDiff `app/lib/types/admin.ts` : `LoLAdminAccountDto.keycloakId` → optionnel.
+  - Les tests existants (`!!account.keycloakId`, `typeof name === 'string'`) gèrent déjà l'absence.
+- **Conseillé — JungleDiff** `app/components/admin/AdminAccountModal.vue` : le corps de `PATCH /Player` reprend
+  `props.account.keycloakId`. Si la liste a été chargée sans token admin (session expirée puis renouvelée avant
+  l'enregistrement), ce champ est absent et l'enregistrement **détacherait le compte de son utilisateur
+  Keycloak**. Refuser d'enregistrer quand `keycloakId` est `undefined` (GameOn! Front a déjà ce garde-fou dans
+  `admin-player-edit.component.ts`). Piste côté API à décider : que `PATCH /Player` ignore un `keycloakId` absent.
+- GameOn! Front (intercepteur Keycloak) et les BFF de JungleDiff et PeekDiff envoient le token : les pages
+  admin et « mon compte » voient toujours les deux champs.
+
+## P0-4 — Échec d'authentification (`35c971d`)
+
+Un token invalide ou expiré ne fait plus répondre 401 sur une route publique : la requête passe en anonyme et
+renvoie les données publiques. Une route `[Authorize]` répond toujours 401, mais **sans corps JSON**
+(`{ error: "Unable to authenticate…" }` a disparu ; la cause est dans l'en-tête `WWW-Authenticate`).
+
+- Rien à faire : les fronts ne lisent que le statut (`code === 401` → « Session expirée » dans
+  `lol-admin.ts` et `val-admin.ts`).
+- À vérifier — **appli desktop JungleDiff** : si elle détecte une session expirée par un 401 sur une route
+  publique, elle ne le recevra plus ; elle doit se fier aux routes `[Authorize]` qu'elle appelle.
