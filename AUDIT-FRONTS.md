@@ -171,3 +171,8 @@ Une image de plus de 5 Mo répond **413** (message « The picture is larger than
   5 Mo avant l'envoi, et afficher le 413.
 - **JungleDiff** : `GameOnClient.uploadProfilePicture` : même contrôle avant l'envoi, message clair sur un 413.
 - PeekDiff : rien à faire (pas d'envoi d'image).
+
+## NU1903 — Paquets et images
+
+Rien à faire côté fronts. Côté prod : reconstruire l'image (runtime `aspnet:10.0.16`, qui corrige le déni de
+service CVE-2026-128145).
