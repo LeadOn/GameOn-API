@@ -2,10 +2,13 @@
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
+using System.Text.Json.Serialization.Metadata;
 using GameOn.Application;
+using GameOn.Application.Common.Players.Services;
 using GameOn.Common.Exceptions;
 using GameOn.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +24,13 @@ builder.Services.Configure<HostOptions>(o => o.BackgroundServiceExceptionBehavio
 
 // Setting up ASP.NET
 builder.Services.AddControllers();
+
+// A player's Keycloak ID only goes to admins and its real name only to signed-in users, on every route that
+// writes a Player or a PlayerDto (see PlayerIdentityJson).
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddOptions<JsonOptions>().Configure<IHttpContextAccessor>((options, accessor) =>
+    options.JsonSerializerOptions.TypeInfoResolver = (options.JsonSerializerOptions.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver())
+        .WithAddedModifier(PlayerIdentityJson.HideIdentity(() => accessor.HttpContext?.User)));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {

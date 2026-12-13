@@ -98,6 +98,11 @@ Persistence`.
   l'`INSERT` une valeur égale au défaut CLR). Cas réel : `Player.InCrew`, `false` pour tout nouveau compte.
 - Les champs Riot non déclarés dans un DTO sont **silencieusement ignorés** à la désérialisation (Newtonsoft
   sans `MissingMemberHandling`) : un champ manquant ne fait pas d'erreur, il vaut 0.
+- **Identité d'un joueur dans les réponses** : `PlayerIdentityJson` (modificateur System.Text.Json branché dans
+  `Program.cs`) n'écrit `KeycloakId` qu'aux `gameon_admin` et `FullName` qu'aux utilisateurs connectés, sur
+  `Player` et `PlayerDto`, où qu'ils soient embarqués. Ne pas les masquer route par route, ni par `[JsonIgnore]` :
+  les pages admin les lisent et `PATCH /Player` réécrit `keycloakId` avec ce qu'il reçoit. Un nouveau champ
+  privé d'un joueur s'ajoute à `PlayerIdentityJson.CanSee`.
 
 ## Pièges du domaine
 
