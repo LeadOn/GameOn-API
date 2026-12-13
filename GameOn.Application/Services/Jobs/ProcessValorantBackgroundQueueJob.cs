@@ -37,8 +37,9 @@ namespace GameOn.Application.Services.Jobs
                 var task = await queue.DequeueAsync(stoppingToken);
                 logger.LogInformation("Valorant background task {Kind} started (player {PlayerId}).", task.Kind, task.PlayerId);
 
-                // An exception escaping ExecuteAsync stops the whole host: a task that fails is recorded as
-                // failed and the line moves on.
+                // An exception escaping ExecuteAsync ends this job for good: a task that fails is recorded as
+                // failed and the line moves on. The filter tests the token, not the exception type: an HttpClient
+                // timeout is an OperationCanceledException too, and only a shutdown must get through.
                 try
                 {
                     using var scope = serviceScopeFactory.CreateScope();
@@ -55,7 +56,7 @@ namespace GameOn.Application.Services.Jobs
                     queue.Complete(summary, failed: false);
                     logger.LogInformation("Valorant background task {Kind} done: {Summary}", task.Kind, summary);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
                     queue.Complete(ex.Message, failed: true);
                     logger.LogError(ex, "Valorant background task {Kind} failed (player {PlayerId}).", task.Kind, task.PlayerId);

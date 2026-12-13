@@ -14,6 +14,11 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPersistence();
 builder.Services.AddApplication();
 
+// A background job that fails must not take the API down with it (the default, StopHost, would): each job
+// already catches and logs the error of its own ticks, so this is only the safety net for one that forgets.
+// The failed job stops and the host logs its exception.
+builder.Services.Configure<HostOptions>(o => o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
+
 // Setting up ASP.NET
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
