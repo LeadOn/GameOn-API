@@ -276,6 +276,104 @@ namespace GameOn.Persistence.Migrations
                     b.ToTable("LeagueOfLegendsRankHistory", (string)null);
                 });
 
+            modelBuilder.Entity("GameOn.Domain.LoLApexCutoff", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("day");
+
+                    b.Property<int>("MinLp")
+                        .HasColumnType("int")
+                        .HasColumnName("min_lp");
+
+                    b.Property<int>("Places")
+                        .HasColumnType("int")
+                        .HasColumnName("places");
+
+                    b.Property<string>("QueueType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("queue_type");
+
+                    b.Property<DateTime>("ReadOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("read_on");
+
+                    b.Property<string>("Tier")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("tier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Day", "QueueType", "Tier")
+                        .IsUnique();
+
+                    b.ToTable("LoLApexCutoff", (string)null);
+                });
+
+            modelBuilder.Entity("GameOn.Domain.LoLChampionMastery", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ChampionId")
+                        .HasColumnType("int")
+                        .HasColumnName("champion_id");
+
+                    b.Property<DateTime?>("LastPlayedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("last_played_on");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int")
+                        .HasColumnName("level");
+
+                    b.Property<int>("MarksEarned")
+                        .HasColumnType("int")
+                        .HasColumnName("marks_earned");
+
+                    b.Property<int>("MarksRequired")
+                        .HasColumnType("int")
+                        .HasColumnName("marks_required");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("int")
+                        .HasColumnName("points");
+
+                    b.Property<DateTime>("ReadOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("read_on");
+
+                    b.Property<int>("SeasonMilestone")
+                        .HasColumnType("int")
+                        .HasColumnName("season_milestone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId", "ChampionId")
+                        .IsUnique();
+
+                    b.ToTable("LoLChampionMastery", (string)null);
+                });
+
             modelBuilder.Entity("GameOn.Domain.LoLGame", b =>
                 {
                     b.Property<string>("MatchId")
@@ -1937,6 +2035,316 @@ namespace GameOn.Persistence.Migrations
                     b.ToTable("LeagueOfLegendsQueue", (string)null);
                 });
 
+            modelBuilder.Entity("GameOn.Domain.LoLRankedSeason", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("EndDivision")
+                        .HasMaxLength(5)
+                        .HasColumnType("nvarchar(5)")
+                        .HasColumnName("end_division");
+
+                    b.Property<int?>("EndLp")
+                        .HasColumnType("int")
+                        .HasColumnName("end_lp");
+
+                    b.Property<string>("EndTier")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("end_tier");
+
+                    b.Property<string>("HighestDivision")
+                        .HasMaxLength(5)
+                        .HasColumnType("nvarchar(5)")
+                        .HasColumnName("highest_division");
+
+                    b.Property<int?>("HighestLp")
+                        .HasColumnType("int")
+                        .HasColumnName("highest_lp");
+
+                    b.Property<string>("HighestTier")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("highest_tier");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int")
+                        .HasColumnName("player_id");
+
+                    b.Property<string>("QueueType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("queue_type");
+
+                    b.Property<DateTime>("ReadOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("read_on");
+
+                    b.Property<int>("SeasonId")
+                        .HasColumnType("int")
+                        .HasColumnName("season_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SeasonId");
+
+                    b.HasIndex("PlayerId", "QueueType", "SeasonId")
+                        .IsUnique();
+
+                    b.ToTable("LoLRankedSeason", (string)null);
+                });
+
+            modelBuilder.Entity("GameOn.Domain.LoLSeason", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("EndsOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ends_on");
+
+                    b.Property<string>("RankedSeason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("ranked_season");
+
+                    b.Property<int?>("Split")
+                        .HasColumnType("int")
+                        .HasColumnName("split");
+
+                    b.Property<DateTime>("StartsOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("starts_on");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("LoLSeason", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            EndsOn = new DateTime(2011, 12, 31, 6, 0, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S1",
+                            StartsOn = new DateTime(2011, 1, 1, 6, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2011
+                        },
+                        new
+                        {
+                            Id = 2,
+                            EndsOn = new DateTime(2012, 12, 31, 6, 0, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2",
+                            StartsOn = new DateTime(2012, 1, 1, 6, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2012
+                        },
+                        new
+                        {
+                            Id = 3,
+                            EndsOn = new DateTime(2013, 11, 11, 6, 0, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S3",
+                            StartsOn = new DateTime(2013, 1, 21, 6, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2013
+                        },
+                        new
+                        {
+                            Id = 4,
+                            EndsOn = new DateTime(2014, 11, 11, 6, 0, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S4",
+                            StartsOn = new DateTime(2014, 1, 21, 6, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2014
+                        },
+                        new
+                        {
+                            Id = 5,
+                            EndsOn = new DateTime(2015, 11, 10, 16, 1, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S5",
+                            StartsOn = new DateTime(2015, 1, 21, 6, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2015
+                        },
+                        new
+                        {
+                            Id = 6,
+                            EndsOn = new DateTime(2016, 11, 8, 0, 5, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S6",
+                            StartsOn = new DateTime(2016, 1, 20, 2, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2016
+                        },
+                        new
+                        {
+                            Id = 7,
+                            EndsOn = new DateTime(2017, 11, 8, 0, 5, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S7",
+                            StartsOn = new DateTime(2016, 12, 7, 5, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2017
+                        },
+                        new
+                        {
+                            Id = 8,
+                            EndsOn = new DateTime(2018, 11, 13, 0, 5, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S8",
+                            StartsOn = new DateTime(2018, 1, 16, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2018
+                        },
+                        new
+                        {
+                            Id = 9,
+                            EndsOn = new DateTime(2019, 11, 19, 0, 1, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S9",
+                            StartsOn = new DateTime(2019, 1, 24, 5, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2019
+                        },
+                        new
+                        {
+                            Id = 10,
+                            EndsOn = new DateTime(2020, 11, 10, 0, 0, 1, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2020",
+                            StartsOn = new DateTime(2020, 1, 10, 4, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2020
+                        },
+                        new
+                        {
+                            Id = 11,
+                            EndsOn = new DateTime(2021, 11, 15, 23, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2021",
+                            StartsOn = new DateTime(2021, 1, 8, 4, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2021
+                        },
+                        new
+                        {
+                            Id = 12,
+                            EndsOn = new DateTime(2022, 11, 14, 23, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2022",
+                            StartsOn = new DateTime(2022, 1, 7, 4, 0, 1, 0, DateTimeKind.Utc),
+                            Year = 2022
+                        },
+                        new
+                        {
+                            Id = 13,
+                            EndsOn = new DateTime(2023, 7, 17, 22, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2023 S1",
+                            Split = 1,
+                            StartsOn = new DateTime(2023, 1, 11, 5, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2023
+                        },
+                        new
+                        {
+                            Id = 14,
+                            EndsOn = new DateTime(2024, 1, 9, 23, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2023 S2",
+                            Split = 2,
+                            StartsOn = new DateTime(2023, 7, 19, 11, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2023
+                        },
+                        new
+                        {
+                            Id = 15,
+                            EndsOn = new DateTime(2024, 5, 14, 22, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2024 S1",
+                            Split = 1,
+                            StartsOn = new DateTime(2024, 1, 10, 12, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2024
+                        },
+                        new
+                        {
+                            Id = 16,
+                            EndsOn = new DateTime(2024, 9, 24, 22, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2024 S2",
+                            Split = 2,
+                            StartsOn = new DateTime(2024, 5, 15, 11, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2024
+                        },
+                        new
+                        {
+                            Id = 17,
+                            EndsOn = new DateTime(2025, 1, 8, 23, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2024 S3",
+                            Split = 3,
+                            StartsOn = new DateTime(2024, 9, 25, 11, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2024
+                        },
+                        new
+                        {
+                            Id = 18,
+                            EndsOn = new DateTime(2025, 4, 29, 22, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2025",
+                            Split = 1,
+                            StartsOn = new DateTime(2025, 1, 9, 12, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2025
+                        },
+                        new
+                        {
+                            Id = 19,
+                            EndsOn = new DateTime(2025, 8, 26, 22, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2025",
+                            Split = 2,
+                            StartsOn = new DateTime(2025, 4, 30, 11, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2025
+                        },
+                        new
+                        {
+                            Id = 20,
+                            EndsOn = new DateTime(2026, 1, 7, 23, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2025",
+                            Split = 3,
+                            StartsOn = new DateTime(2025, 8, 27, 11, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2025
+                        },
+                        new
+                        {
+                            Id = 21,
+                            EndsOn = new DateTime(2026, 4, 28, 22, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2026",
+                            Split = 1,
+                            StartsOn = new DateTime(2026, 1, 8, 12, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2026
+                        },
+                        new
+                        {
+                            Id = 22,
+                            EndsOn = new DateTime(2026, 7, 28, 22, 59, 59, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2026",
+                            Split = 2,
+                            StartsOn = new DateTime(2026, 4, 29, 11, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2026
+                        },
+                        new
+                        {
+                            Id = 23,
+                            EndsOn = new DateTime(2027, 1, 6, 23, 59, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2026",
+                            Split = 3,
+                            StartsOn = new DateTime(2026, 7, 29, 11, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2026
+                        },
+                        new
+                        {
+                            Id = 24,
+                            EndsOn = new DateTime(2027, 4, 6, 22, 59, 0, 0, DateTimeKind.Utc),
+                            RankedSeason = "S2027",
+                            Split = 1,
+                            StartsOn = new DateTime(2027, 1, 7, 12, 0, 0, 0, DateTimeKind.Utc),
+                            Year = 2027
+                        });
+                });
+
             modelBuilder.Entity("GameOn.Domain.PokelolProfile", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -2176,6 +2584,35 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("nvarchar(200)")
                         .HasColumnName("keycloak_id");
 
+                    b.Property<string>("LolChallengeLevel")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("lol_challenge_level");
+
+                    b.Property<double?>("LolChallengePercentile")
+                        .HasColumnType("float")
+                        .HasColumnName("lol_challenge_percentile");
+
+                    b.Property<int?>("LolChallengePoints")
+                        .HasColumnType("int")
+                        .HasColumnName("lol_challenge_points");
+
+                    b.Property<DateTime?>("LolExtrasRefreshedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("lol_extras_refreshed_on");
+
+                    b.Property<int?>("LolHonorCheckpoint")
+                        .HasColumnType("int")
+                        .HasColumnName("lol_honor_checkpoint");
+
+                    b.Property<int?>("LolHonorLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("lol_honor_level");
+
+                    b.Property<DateTime?>("LolHonorReadOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("lol_honor_read_on");
+
                     b.Property<int?>("LolIconId")
                         .HasColumnType("int")
                         .HasColumnName("lol_icon_id");
@@ -2186,6 +2623,16 @@ namespace GameOn.Persistence.Migrations
 
                     b.Property<long?>("LolSummonerLevel")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("LolTitle")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("lol_title");
+
+                    b.Property<string>("LolTitleId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("lol_title_id");
 
                     b.Property<string>("Nickname")
                         .IsRequired()
@@ -4272,6 +4719,18 @@ namespace GameOn.Persistence.Migrations
                     b.Navigation("Player");
                 });
 
+            modelBuilder.Entity("GameOn.Domain.LoLChampionMastery", b =>
+                {
+                    b.HasOne("GameOn.Domain.Player", "Player")
+                        .WithMany("LolChampionMasteries")
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_Player_LoLChampionMastery");
+
+                    b.Navigation("Player");
+                });
+
             modelBuilder.Entity("GameOn.Domain.LoLGame", b =>
                 {
                     b.HasOne("GameOn.Domain.LoLGameParticipant", null)
@@ -4486,6 +4945,27 @@ namespace GameOn.Persistence.Migrations
                         .HasConstraintName("FK_LoL_Game_Frame_Participant");
 
                     b.Navigation("TimelineFrame");
+                });
+
+            modelBuilder.Entity("GameOn.Domain.LoLRankedSeason", b =>
+                {
+                    b.HasOne("GameOn.Domain.Player", "Player")
+                        .WithMany("LolRankedSeasons")
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_Player_LoLRankedSeason");
+
+                    b.HasOne("GameOn.Domain.LoLSeason", "Season")
+                        .WithMany("Ranks")
+                        .HasForeignKey("SeasonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_LoLSeason_LoLRankedSeason");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Season");
                 });
 
             modelBuilder.Entity("GameOn.Domain.PokelolProfile", b =>
@@ -4825,6 +5305,11 @@ namespace GameOn.Persistence.Migrations
                     b.Navigation("LeagueOfLegendsGames");
                 });
 
+            modelBuilder.Entity("GameOn.Domain.LoLSeason", b =>
+                {
+                    b.Navigation("Ranks");
+                });
+
             modelBuilder.Entity("GameOn.Domain.Platform", b =>
                 {
                     b.Navigation("GamesPlayed");
@@ -4841,6 +5326,10 @@ namespace GameOn.Persistence.Migrations
                     b.Navigation("LeagueOfLegendsGameParticipants");
 
                     b.Navigation("LeagueOfLegendsRankHistory");
+
+                    b.Navigation("LolChampionMasteries");
+
+                    b.Navigation("LolRankedSeasons");
 
                     b.Navigation("SmurfAccounts");
 

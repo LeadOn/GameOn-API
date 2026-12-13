@@ -129,6 +129,26 @@ namespace GameOn.Common.Interfaces
         public DbSet<LoLQueue> LeagueOfLegendsQueues { get; set; }
 
         /// <summary>
+        /// Gets or sets League of Legends champion masteries.
+        /// </summary>
+        public DbSet<LoLChampionMastery> LeagueOfLegendsChampionMasteries { get; set; }
+
+        /// <summary>
+        /// Gets or sets League of Legends seasons (one per split since 2023).
+        /// </summary>
+        public DbSet<LoLSeason> LeagueOfLegendsSeasons { get; set; }
+
+        /// <summary>
+        /// Gets or sets League of Legends ranks by season.
+        /// </summary>
+        public DbSet<LoLRankedSeason> LeagueOfLegendsRankedSeasons { get; set; }
+
+        /// <summary>
+        /// Gets or sets League of Legends apex tier cutoffs.
+        /// </summary>
+        public DbSet<LoLApexCutoff> LeagueOfLegendsApexCutoffs { get; set; }
+
+        /// <summary>
         /// Gets or sets LoL Game Timeline Events.
         /// </summary>
         public DbSet<LoLGameTimelineEvent> LeagueOfLegendsGameTimelineEvents { get; set; }
