@@ -135,6 +135,26 @@ namespace GameOn.Persistence
         public DbSet<LoLQueue> LeagueOfLegendsQueues { get; set; } = null!;
 
         /// <summary>
+        /// Gets or sets League of Legends champion masteries.
+        /// </summary>
+        public DbSet<LoLChampionMastery> LeagueOfLegendsChampionMasteries { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets League of Legends seasons (one per split since 2023).
+        /// </summary>
+        public DbSet<LoLSeason> LeagueOfLegendsSeasons { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets League of Legends ranks by season.
+        /// </summary>
+        public DbSet<LoLRankedSeason> LeagueOfLegendsRankedSeasons { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets League of Legends apex tier cutoffs.
+        /// </summary>
+        public DbSet<LoLApexCutoff> LeagueOfLegendsApexCutoffs { get; set; } = null!;
+
+        /// <summary>
         /// Gets or sets LoL Game Timeline Events.
         /// </summary>
         public DbSet<LoLGameTimelineEvent> LeagueOfLegendsGameTimelineEvents { get; set; } = null!;
@@ -299,6 +319,36 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.LolRefreshedOn)
                     .HasColumnName("lol_refreshed_on");
+
+                entity.Property(e => e.LolChallengePoints)
+                    .HasColumnName("lol_challenge_points");
+
+                entity.Property(e => e.LolChallengeLevel)
+                    .HasColumnName("lol_challenge_level")
+                    .HasMaxLength(Player.LolChallengeLevelMaxLength);
+
+                entity.Property(e => e.LolChallengePercentile)
+                    .HasColumnName("lol_challenge_percentile");
+
+                entity.Property(e => e.LolTitleId)
+                    .HasColumnName("lol_title_id")
+                    .HasMaxLength(Player.LolTitleIdMaxLength);
+
+                entity.Property(e => e.LolTitle)
+                    .HasColumnName("lol_title")
+                    .HasMaxLength(Player.LolTitleMaxLength);
+
+                entity.Property(e => e.LolExtrasRefreshedOn)
+                    .HasColumnName("lol_extras_refreshed_on");
+
+                entity.Property(e => e.LolHonorLevel)
+                    .HasColumnName("lol_honor_level");
+
+                entity.Property(e => e.LolHonorCheckpoint)
+                    .HasColumnName("lol_honor_checkpoint");
+
+                entity.Property(e => e.LolHonorReadOn)
+                    .HasColumnName("lol_honor_read_on");
 
                 entity.Property(e => e.ValorantPuuid)
                     .HasColumnName("valorant_puuid")
@@ -3332,6 +3382,214 @@ namespace GameOn.Persistence
                     .HasForeignKey(e => e.PlayerId)
                     .HasConstraintName("FK_Player_ValorantAgentMastery")
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<LoLChampionMastery>(entity =>
+            {
+                entity.ToTable("LoLChampionMastery");
+
+                entity.Property(e => e.Id)
+                    .ValueGeneratedOnAdd()
+                    .HasColumnName("id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.PlayerId)
+                    .HasColumnName("player_id");
+
+                entity.Property(e => e.ChampionId)
+                    .HasColumnName("champion_id");
+
+                entity.Property(e => e.Level)
+                    .HasColumnName("level");
+
+                entity.Property(e => e.Points)
+                    .HasColumnName("points");
+
+                entity.Property(e => e.LastPlayedOn)
+                    .HasColumnName("last_played_on");
+
+                entity.Property(e => e.SeasonMilestone)
+                    .HasColumnName("season_milestone");
+
+                entity.Property(e => e.MarksRequired)
+                    .HasColumnName("marks_required");
+
+                entity.Property(e => e.MarksEarned)
+                    .HasColumnName("marks_earned");
+
+                entity.Property(e => e.ReadOn)
+                    .HasColumnName("read_on");
+
+                entity.HasIndex(e => new { e.PlayerId, e.ChampionId }).IsUnique();
+
+                entity.HasOne(e => e.Player)
+                    .WithMany(f => f.LolChampionMasteries)
+                    .HasForeignKey(e => e.PlayerId)
+                    .HasConstraintName("FK_Player_LoLChampionMastery")
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<LoLSeason>(entity =>
+            {
+                entity.ToTable("LoLSeason");
+
+                entity.Property(e => e.Id)
+                    .ValueGeneratedNever()
+                    .HasColumnName("id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.StartsOn)
+                    .HasColumnName("starts_on");
+
+                entity.Property(e => e.EndsOn)
+                    .HasColumnName("ends_on");
+
+                entity.Property(e => e.Year)
+                    .HasColumnName("year");
+
+                entity.Property(e => e.Split)
+                    .HasColumnName("split");
+
+                entity.Property(e => e.RankedSeason)
+                    .HasColumnName("ranked_season")
+                    .HasMaxLength(LoLSeason.RankedSeasonMaxLength)
+                    .IsRequired();
+
+                // Riot's season IDs as the League client lists them (lol-challenges/v1/seasons, read on 2026-12-13).
+                // The ranked seasons are written by hand: 2023 and 2024 reset the ranks at every split, 2025 and 2026
+                // once a year. A season the client announces later is added by the client profile report.
+                entity.HasData(
+                    new LoLSeason { Id = 1, StartsOn = new DateTime(2011, 1, 1, 6, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2011, 12, 31, 6, 0, 0, DateTimeKind.Utc), Year = 2011, Split = null, RankedSeason = "S1" },
+                    new LoLSeason { Id = 2, StartsOn = new DateTime(2012, 1, 1, 6, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2012, 12, 31, 6, 0, 0, DateTimeKind.Utc), Year = 2012, Split = null, RankedSeason = "S2" },
+                    new LoLSeason { Id = 3, StartsOn = new DateTime(2013, 1, 21, 6, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2013, 11, 11, 6, 0, 0, DateTimeKind.Utc), Year = 2013, Split = null, RankedSeason = "S3" },
+                    new LoLSeason { Id = 4, StartsOn = new DateTime(2014, 1, 21, 6, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2014, 11, 11, 6, 0, 0, DateTimeKind.Utc), Year = 2014, Split = null, RankedSeason = "S4" },
+                    new LoLSeason { Id = 5, StartsOn = new DateTime(2015, 1, 21, 6, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2015, 11, 10, 16, 1, 0, DateTimeKind.Utc), Year = 2015, Split = null, RankedSeason = "S5" },
+                    new LoLSeason { Id = 6, StartsOn = new DateTime(2016, 1, 20, 2, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2016, 11, 8, 0, 5, 0, DateTimeKind.Utc), Year = 2016, Split = null, RankedSeason = "S6" },
+                    new LoLSeason { Id = 7, StartsOn = new DateTime(2016, 12, 7, 5, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2017, 11, 8, 0, 5, 0, DateTimeKind.Utc), Year = 2017, Split = null, RankedSeason = "S7" },
+                    new LoLSeason { Id = 8, StartsOn = new DateTime(2018, 1, 16, 0, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2018, 11, 13, 0, 5, 0, DateTimeKind.Utc), Year = 2018, Split = null, RankedSeason = "S8" },
+                    new LoLSeason { Id = 9, StartsOn = new DateTime(2019, 1, 24, 5, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2019, 11, 19, 0, 1, 0, DateTimeKind.Utc), Year = 2019, Split = null, RankedSeason = "S9" },
+                    new LoLSeason { Id = 10, StartsOn = new DateTime(2020, 1, 10, 4, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2020, 11, 10, 0, 0, 1, DateTimeKind.Utc), Year = 2020, Split = null, RankedSeason = "S2020" },
+                    new LoLSeason { Id = 11, StartsOn = new DateTime(2021, 1, 8, 4, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2021, 11, 15, 23, 59, 59, DateTimeKind.Utc), Year = 2021, Split = null, RankedSeason = "S2021" },
+                    new LoLSeason { Id = 12, StartsOn = new DateTime(2022, 1, 7, 4, 0, 1, DateTimeKind.Utc), EndsOn = new DateTime(2022, 11, 14, 23, 59, 59, DateTimeKind.Utc), Year = 2022, Split = null, RankedSeason = "S2022" },
+                    new LoLSeason { Id = 13, StartsOn = new DateTime(2023, 1, 11, 5, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2023, 7, 17, 22, 59, 59, DateTimeKind.Utc), Year = 2023, Split = 1, RankedSeason = "S2023 S1" },
+                    new LoLSeason { Id = 14, StartsOn = new DateTime(2023, 7, 19, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2024, 1, 9, 23, 59, 59, DateTimeKind.Utc), Year = 2023, Split = 2, RankedSeason = "S2023 S2" },
+                    new LoLSeason { Id = 15, StartsOn = new DateTime(2024, 1, 10, 12, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2024, 5, 14, 22, 59, 59, DateTimeKind.Utc), Year = 2024, Split = 1, RankedSeason = "S2024 S1" },
+                    new LoLSeason { Id = 16, StartsOn = new DateTime(2024, 5, 15, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2024, 9, 24, 22, 59, 59, DateTimeKind.Utc), Year = 2024, Split = 2, RankedSeason = "S2024 S2" },
+                    new LoLSeason { Id = 17, StartsOn = new DateTime(2024, 9, 25, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2025, 1, 8, 23, 59, 59, DateTimeKind.Utc), Year = 2024, Split = 3, RankedSeason = "S2024 S3" },
+                    new LoLSeason { Id = 18, StartsOn = new DateTime(2025, 1, 9, 12, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2025, 4, 29, 22, 59, 59, DateTimeKind.Utc), Year = 2025, Split = 1, RankedSeason = "S2025" },
+                    new LoLSeason { Id = 19, StartsOn = new DateTime(2025, 4, 30, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2025, 8, 26, 22, 59, 59, DateTimeKind.Utc), Year = 2025, Split = 2, RankedSeason = "S2025" },
+                    new LoLSeason { Id = 20, StartsOn = new DateTime(2025, 8, 27, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2026, 1, 7, 23, 59, 59, DateTimeKind.Utc), Year = 2025, Split = 3, RankedSeason = "S2025" },
+                    new LoLSeason { Id = 21, StartsOn = new DateTime(2026, 1, 8, 12, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2026, 4, 28, 22, 59, 59, DateTimeKind.Utc), Year = 2026, Split = 1, RankedSeason = "S2026" },
+                    new LoLSeason { Id = 22, StartsOn = new DateTime(2026, 4, 29, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2026, 7, 28, 22, 59, 59, DateTimeKind.Utc), Year = 2026, Split = 2, RankedSeason = "S2026" },
+                    new LoLSeason { Id = 23, StartsOn = new DateTime(2026, 7, 29, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2027, 1, 6, 23, 59, 0, DateTimeKind.Utc), Year = 2026, Split = 3, RankedSeason = "S2026" },
+                    new LoLSeason { Id = 24, StartsOn = new DateTime(2027, 1, 7, 12, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2027, 4, 6, 22, 59, 0, DateTimeKind.Utc), Year = 2027, Split = 1, RankedSeason = "S2027" });
+            });
+
+            modelBuilder.Entity<LoLRankedSeason>(entity =>
+            {
+                entity.ToTable("LoLRankedSeason");
+
+                entity.Property(e => e.Id)
+                    .ValueGeneratedOnAdd()
+                    .HasColumnName("id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.PlayerId)
+                    .HasColumnName("player_id");
+
+                entity.Property(e => e.QueueType)
+                    .HasColumnName("queue_type")
+                    .HasMaxLength(LoLRankedSeason.QueueTypeMaxLength)
+                    .IsRequired();
+
+                entity.Property(e => e.SeasonId)
+                    .HasColumnName("season_id");
+
+                entity.Property(e => e.EndTier)
+                    .HasColumnName("end_tier")
+                    .HasMaxLength(LoLRankedSeason.TierMaxLength);
+
+                entity.Property(e => e.EndDivision)
+                    .HasColumnName("end_division")
+                    .HasMaxLength(LoLRankedSeason.DivisionMaxLength);
+
+                entity.Property(e => e.EndLp)
+                    .HasColumnName("end_lp");
+
+                entity.Property(e => e.HighestTier)
+                    .HasColumnName("highest_tier")
+                    .HasMaxLength(LoLRankedSeason.TierMaxLength);
+
+                entity.Property(e => e.HighestDivision)
+                    .HasColumnName("highest_division")
+                    .HasMaxLength(LoLRankedSeason.DivisionMaxLength);
+
+                entity.Property(e => e.HighestLp)
+                    .HasColumnName("highest_lp");
+
+                entity.Property(e => e.Source)
+                    .HasColumnName("source")
+                    .HasMaxLength(LoLRankedSeason.SourceMaxLength)
+                    .IsRequired();
+
+                entity.Property(e => e.ReadOn)
+                    .HasColumnName("read_on");
+
+                entity.HasIndex(e => new { e.PlayerId, e.QueueType, e.SeasonId }).IsUnique();
+
+                entity.HasOne(e => e.Player)
+                    .WithMany(f => f.LolRankedSeasons)
+                    .HasForeignKey(e => e.PlayerId)
+                    .HasConstraintName("FK_Player_LoLRankedSeason")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Season)
+                    .WithMany(f => f.Ranks)
+                    .HasForeignKey(e => e.SeasonId)
+                    .HasConstraintName("FK_LoLSeason_LoLRankedSeason")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<LoLApexCutoff>(entity =>
+            {
+                entity.ToTable("LoLApexCutoff");
+
+                entity.Property(e => e.Id)
+                    .ValueGeneratedOnAdd()
+                    .HasColumnName("id")
+                    .IsRequired();
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Day)
+                    .HasColumnName("day");
+
+                entity.Property(e => e.QueueType)
+                    .HasColumnName("queue_type")
+                    .HasMaxLength(LoLRankedSeason.QueueTypeMaxLength)
+                    .IsRequired();
+
+                entity.Property(e => e.Tier)
+                    .HasColumnName("tier")
+                    .HasMaxLength(LoLRankedSeason.TierMaxLength)
+                    .IsRequired();
+
+                entity.Property(e => e.Places)
+                    .HasColumnName("places");
+
+                entity.Property(e => e.MinLp)
+                    .HasColumnName("min_lp");
+
+                entity.Property(e => e.ReadOn)
+                    .HasColumnName("read_on");
+
+                entity.HasIndex(e => new { e.Day, e.QueueType, e.Tier }).IsUnique();
             });
 
             modelBuilder.Entity<ValorantAccoladeSummary>(entity =>

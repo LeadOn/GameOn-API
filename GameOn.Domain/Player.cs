@@ -37,6 +37,21 @@ namespace GameOn.Domain
         public const int RiotGamesTagLineMaxLength = 10;
 
         /// <summary>
+        /// Longest challenge level.
+        /// </summary>
+        public const int LolChallengeLevelMaxLength = 20;
+
+        /// <summary>
+        /// Longest title ID.
+        /// </summary>
+        public const int LolTitleIdMaxLength = 50;
+
+        /// <summary>
+        /// Longest title name.
+        /// </summary>
+        public const int LolTitleMaxLength = 100;
+
+        /// <summary>
         /// Gets or sets player's ID.
         /// </summary>
         public int Id { get; set; }
@@ -90,6 +105,51 @@ namespace GameOn.Domain
         /// Gets or sets player's LOL refreshed on datetime.
         /// </summary>
         public DateTime? LolRefreshedOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the challenge points (challenges-v1), null until read.
+        /// </summary>
+        public int? LolChallengePoints { get; set; }
+
+        /// <summary>
+        /// Gets or sets the challenge level (IRON to CHALLENGER), null until read.
+        /// </summary>
+        public string? LolChallengeLevel { get; set; }
+
+        /// <summary>
+        /// Gets or sets the share of players below on challenge points, between 0 and 1.
+        /// </summary>
+        public double? LolChallengePercentile { get; set; }
+
+        /// <summary>
+        /// Gets or sets the title worn, as challenges-v1 gives it (an item ID), null when none.
+        /// </summary>
+        public string? LolTitleId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the French name of the title worn, null when none or unknown.
+        /// </summary>
+        public string? LolTitle { get; set; }
+
+        /// <summary>
+        /// Gets or sets when the mastery and challenges were last read (UTC).
+        /// </summary>
+        public DateTime? LolExtrasRefreshedOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the honor level, as the League client last said it.
+        /// </summary>
+        public int? LolHonorLevel { get; set; }
+
+        /// <summary>
+        /// Gets or sets the honor checkpoint (progress within the level), null when the client gave none.
+        /// </summary>
+        public int? LolHonorCheckpoint { get; set; }
+
+        /// <summary>
+        /// Gets or sets when the honor was read (UTC).
+        /// </summary>
+        public DateTime? LolHonorReadOn { get; set; }
 
         /// <summary>
         /// Gets or sets player's Valorant PUUID (36-char Riot account UUID used by Valorant endpoints,
@@ -276,6 +336,18 @@ namespace GameOn.Domain
         /// </summary>
         [JsonIgnore]
         public virtual List<LeagueOfLegendsRankHistory> LeagueOfLegendsRankHistory { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets the champion masteries.
+        /// </summary>
+        [JsonIgnore]
+        public virtual List<LoLChampionMastery> LolChampionMasteries { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets the ranks by season.
+        /// </summary>
+        [JsonIgnore]
+        public virtual List<LoLRankedSeason> LolRankedSeasons { get; set; } = null!;
 
         /// <summary>
         /// Gets or sets League of Legends Game Participants.

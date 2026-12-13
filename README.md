@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.11.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.12.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -67,6 +67,14 @@ Data Dragon and CommunityDragon. Served to JungleDiff.
   (performance KPIs, champions, roles, duos), the rank history and **the LP won or lost on every ranked
   game** (`rank/changes`), which Riot does not give: it is pinned from rank snapshots, or taken from the
   player's own League client when the JungleDiff desktop app read it.
+- **What a profile shows beyond the games** (`lol/Summoner/{id}/…`, anonymous): `mastery` (champion-mastery-v4,
+  read every six hours with the challenges of challenges-v1 — their points, level, percentile and the title
+  worn, named from CommunityDragon — which the player carries), `seasons` (the peak, end and lowest of every
+  ranked season and split, each value with its source: the League client, JungleDiff's rank readings or an
+  admin) and `collection` (the champions and skins the desktop app read). `POST lol/Summoner/client-profile`
+  takes what the player's client says of their own account and Riot's API does not serve: honor, and the
+  peaks and ends of the splits; `PUT lol/Ranked/seasons` lets an admin correct a season, and the client then
+  never overwrites it. `lol/Ranked/apex?queue=` says what Grandmaster and Challenger take (places, fewest LP).
 - **Games** (`lol/Match`): a player's history and the crew's latest games (paginated, filterable,
   with or without smurfs), a game with its timeline, a resync from Riot, and the imports:
   `{id}/import` (a matchmade game, from match-v5), `custom/import` (admin) and `custom/client` (a
@@ -135,7 +143,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.11.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.12.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -143,6 +151,8 @@ engine) lives in pure static services.
 | --- | --- | --- |
 | `RefreshLeagueSummonerRanksJob` | 20 min | Refreshes every LoL rank (and so the LP snapshots) |
 | `RefreshLeagueQueuesJob` | 24 h | Synchronises Riot's queue list |
+| `RefreshLeaguePlayerExtrasJob` | 6 h | Reads the champion mastery and challenges of every account not archived |
+| `RefreshLoLApexCutoffsJob` | 6 h | Reads what Grandmaster and Challenger take in both ranked queues |
 | `ProcessLoLCoachQueueJob` | continuous | The coach queue's single consumer, paced for the LLM provider |
 | `SyncPokelolRunsJob` | 3 min | Applies new games to every PokeLoL run in progress |
 | `RefreshValorantPlayerRanksJob` | 30 min | Refreshes Valorant profiles, ranks and recent matches |
@@ -241,6 +251,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.12.0** (2026-12-13) | What a League profile shows beyond the games, all additive. `GET lol/Summoner/{id}/mastery` (champion-mastery-v4), `seasons` (ranks by ranked season and split: peak, end, lowest, each with its source) and `collection` (champions and skins read by the desktop app); the player gets `lolChallengePoints`, `lolChallengeLevel`, `lolChallengePercentile`, `lolTitleId`, `lolTitle` (challenges-v1, the title named from CommunityDragon), `lolHonorLevel`, `lolHonorCheckpoint` and their reading dates. `POST lol/Summoner/client-profile` records honor and the splits' peaks and ends from the player's League client (own accounts only, a 400 for an unreadable report); `PUT lol/Ranked/seasons` (admin) corrects a season; `GET lol/Ranked/apex?queue=` gives what Grandmaster and Challenger take. Jobs `RefreshLeaguePlayerExtrasJob` and `RefreshLoLApexCutoffsJob` (6 h). Migration `Added_LoL_Client_Profile_Data` (tables `LoLChampionMastery`, `LoLSeason` seeded with Riot's seasons 1 to 24, `LoLRankedSeason`, `LoLApexCutoff`, nine player columns). |
 | **8.11.0** (2026-12-13) | PokeLoL rules version 4 (minor). Summoner spells are no longer imposed, on every run: the engine stops recording and judging them, and the meta's `summonerSpells`, `championStatus.extraSpellSlots`, `levelSlots.spells` and the `spell` action are removed. A resting champion plays as usual when no other team champion can be picked (each resting or not owned in League), told by `championStatus.restWaived`. A new champion starts at 0 affinity; an admin's saved defaults are brought up once (`rules.revision`). A new free `order` action puts the team or the PC in the player's order. Double XP and gold objectives come back, rare (`eventChance` 10 %, `doubleXpShare` 30 % of those). Trades between two players' runs of the same queue, gold on either side: `GET runs/{id}/trade-partners`, `POST runs/{id}/trades`, `POST trades/{id}/{accept\|refuse\|cancel}`, one every `tradeEvery` (5) games; the champion given stays in its run as `traded`, and a run never receives a champion it has had; migration `Added_PokelolTrade` (table `PokelolTrade`). |
 | **8.10.0** (2026-12-13) | Code audit. Anonymous refreshes (`PATCH lol/Summoner/{id}`, `ranks`, `PATCH val/player/{id}`, `ranks`) are throttled per resource, 2 min per account and 5 min for the crew, serving stored data meanwhile. `keycloakId` is written for `gameon_admin` only and `fullName` for signed-in users only, wherever a player is embedded. An invalid token on a public route is read as anonymous. A text too long or empty answers 400 with the field (no more 500), a picture over 5 MB answers 413, an unreadable `queues` 400, `PATCH lol/Summoner/{id}` on an unknown player 404 and `GET /Player/me` without a player 401. Game replacements run in a transaction, a failing crew account no longer stops the others, every `GET` stops when the client leaves, the HenrikDev limiter is exact and Riot 429s are retried once. Valorant KAST trades need a teammate of the victim and Riot's ace ceremony wins over the kill count. Every package on its latest .NET 10 release (runtime 10.0.16 fixes CVE-2026-128145), migration `RemoveValGameIsCompletedDefault`, `LLM_PROVIDER` defaults to Groq and refuses an unknown value. |
 | **8.9.0** (2026-12-12) | PokeLoL serves what the fronts used to work out: the meta's `levelSlots` (extra item and spell slots by level) and `summonerSpells` (the spells a run may allow, with their Data Dragon IDs); on each living champion's `championStatus`, `extraItemSlots`, `extraSpellSlots`, `eggWait` and `eggParent`; `GET lol/pokelol/runs/{id}/eggs/preview?parents=…` (what an egg from these parents could hatch, refused like the buy). Every PokeLoL refusal now answers `{ message, code }` (`PokelolErrorCodes`: `run_changed` for a run changed since it was read, `queue_taken`, `nothing_to_undo`…), and a toast says `shiny`. All additive. |

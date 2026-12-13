@@ -68,6 +68,8 @@ namespace GameOn.Application
                 services.AddHostedService<ProcessValorantBackgroundQueueJob>();
                 services.AddHostedService<RefreshValorantPlayerExtrasJob>();
                 services.AddHostedService<SyncPokelolRunsJob>();
+                services.AddHostedService<RefreshLeaguePlayerExtrasJob>();
+                services.AddHostedService<RefreshLoLApexCutoffsJob>();
             }
 
             return services;

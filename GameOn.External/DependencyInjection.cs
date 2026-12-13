@@ -50,8 +50,11 @@ namespace GameOn.External
             services.AddHttpClient<IMatchService, MatchV5Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
             services.AddHttpClient<IQueueService, QueueService>().AddHttpMessageHandler<RiotRateLimitHandler>();
             services.AddHttpClient<ISpectatorService, SpectatorV5Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<IChampionMasteryService, ChampionMasteryV4Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<IChallengesService, ChallengesV1Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
             services.AddHttpClient<ICommunityDragonQueueService, CommunityDragonQueueService>();
             services.AddHttpClient<ICommunityDragonChampionService, CommunityDragonChampionService>();
+            services.AddHttpClient<ICommunityDragonChallengeService, CommunityDragonChallengeService>();
             services.AddHttpClient<IDataDragonService, DataDragonService>();
             services.AddHttpClient<IOpggBuildService, OpggBuildService>();
             services.AddHttpClient<IRiotUniverseService, RiotUniverseService>();
