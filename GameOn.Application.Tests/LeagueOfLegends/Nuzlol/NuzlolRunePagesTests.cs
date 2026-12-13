@@ -11,8 +11,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
     using Xunit;
 
     /// <summary>
-    /// A rune page League accepts, the level 2 change of runes (the whole page from rules version 2) and an admin's
-    /// edit of a page.
+    /// A rune page League accepts, the level 2 change of runes and the level 3 second page (whole pages from rules
+    /// version 2) and an admin's edit of a page.
     /// </summary>
     public class NuzlolRunePagesTests
     {
@@ -107,6 +107,31 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
             Assert.Equal(new List<int> { 8437, 8446, 8429, 8451, 8126, 8137 }, c.Kit.Page.Perks);
             Assert.True(c.PerksUsed.Runes);
             Assert.Throws<NuzlolEngineException>(() => NuzlolEngine.ChangeKeystone(run, c.Uid, 0, Resolve(8200), Catalog(), Now));
+        }
+
+        /// <summary>
+        /// The level 3 addition is a whole second page from rules version 2, kept beside the first one; a version 1 run
+        /// still allows a second keystone alone.
+        /// </summary>
+        [Fact]
+        public void TheLevelThreeAdditionIsASecondWholePage()
+        {
+            var (run, c) = Run(NuzlolEngine.RulesV2);
+            c.Level = 3;
+            var keystoneOnly = Assert.Throws<NuzlolEngineException>(() => NuzlolEngine.SetExtraKeystone(run, c.Uid, 8437, null, Catalog(), Now));
+            Assert.Contains("page de runes entière", keystoneOnly.Message);
+
+            NuzlolEngine.SetExtraKeystone(run, c.Uid, 0, Resolve(8100), Catalog(), Now);
+            Assert.Equal(8437, c.ExtraKeystone);
+            Assert.Equal(new List<int> { 8437, 8446, 8429, 8451, 8126, 8137 }, c.ExtraPage!.Perks);
+            Assert.Equal(8351, c.Kit.Page!.Keystone);
+            Assert.Throws<NuzlolEngineException>(() => NuzlolEngine.SetExtraKeystone(run, c.Uid, 0, Resolve(8200), Catalog(), Now));
+
+            var (old, oc) = Run(1);
+            oc.Level = 3;
+            NuzlolEngine.SetExtraKeystone(old, oc.Uid, 8437, null, Catalog(), Now);
+            Assert.Equal(8437, oc.ExtraKeystone);
+            Assert.Null(oc.ExtraPage);
         }
 
         /// <summary>

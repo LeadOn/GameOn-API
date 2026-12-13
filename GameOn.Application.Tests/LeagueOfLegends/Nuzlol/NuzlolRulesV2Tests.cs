@@ -535,6 +535,54 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
+        /// The second rune page is checked whole, like the first: its runes, not only its keystone.
+        /// </summary>
+        [Fact]
+        public void TheSecondRunePageIsCheckedWhole()
+        {
+            var (run, annie, _) = Run();
+            annie.ExtraPage = new NuzlolRunePage { Keystone = 8214, Primary = 8200, Sub = 8100, Perks = new List<int> { 8214, 8226, 8210, 8237, 8126, 8140 }, Shards = new List<int> { 5008, 5008, 5001 } };
+            annie.ExtraKeystone = 8214;
+
+            Assert.True(Play(run, NuzlolTestData.Annie, win: true, page: annie.ExtraPage).BuildCheck!.Ok);
+            var other = new NuzlolRunePage { Keystone = 8214, Primary = 8200, Sub = 8100, Perks = new List<int> { 8214, 8224, 8210, 8237, 8126, 8140 }, Shards = new List<int> { 5008, 5008, 5001 } };
+            Assert.True(Play(run, NuzlolTestData.Annie, win: true, page: other).BuildCheck!.BadRunes);
+        }
+
+        /// <summary>
+        /// A game played support keeps its support item outside the build, live and at the end, and the item never
+        /// enters a build still filling up. An item that only earns gold (Stormsurge's tag) is not a support item.
+        /// </summary>
+        [Fact]
+        public void ASupportItemIsAcceptedWhenPlayedSupport()
+        {
+            var (run, annie, garen) = Run();
+            var items = new List<int> { 3871, 3118, 4646, 4645, 3020, 3116 };
+            NuzlolNormalizedGame Support(string key) => new NuzlolNormalizedGame
+            {
+                GameId = $"EUW1_{run.Games.Count + 1}",
+                MatchId = $"EUW1_{run.Games.Count + 1}",
+                QueueId = 420,
+                EndedOn = DateTime.UtcNow,
+                Duration = 1800,
+                Me = new NuzlolNormalizedPlayer { ChampionKey = key, Win = true, Position = "UTILITY", Items = items.ToList(), Perks = AnniePage },
+            };
+
+            Assert.Null(NuzlolEngine.CheckLiveItems(run, annie, "EUW1_1", 900, new List<int> { 3118, 3871, 3020 }, NuzlolTestData.Catalog));
+            NuzlolEngine.ApplyGame(run, Support(NuzlolTestData.Annie), Context());
+            Assert.True(run.Games.Last().BuildCheck!.Ok);
+
+            garen.Kit = new NuzlolKit { From = "archetype", Recorded = true };
+            NuzlolEngine.ApplyGame(run, Support(Garen), Context());
+            Assert.True(run.Games.Last().BuildCheck!.Ok);
+            Assert.Equal(5, garen.Kit.Items.Count);
+            Assert.DoesNotContain(3871, garen.Kit.Items);
+
+            Assert.True(NuzlolArchetypes.IsSupportItem(3871, NuzlolTestData.Catalog));
+            Assert.False(NuzlolArchetypes.IsSupportItem(4646, NuzlolTestData.Catalog));
+        }
+
+        /// <summary>
         /// An item changed in time clears the warning.
         /// </summary>
         [Fact]

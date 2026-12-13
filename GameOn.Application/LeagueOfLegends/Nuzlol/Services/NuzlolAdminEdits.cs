@@ -194,6 +194,20 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                         throw new NuzlolEngineException($"{name} : la rune majeure du kit et celle de sa page de runes diffèrent.");
                     }
                 }
+
+                if (c.ExtraPage is not null && !SamePage(c.ExtraPage, old?.ExtraPage))
+                {
+                    var problem = NuzlolRunePages.Problem(c.ExtraPage, trees);
+                    if (problem is not null)
+                    {
+                        throw new NuzlolEngineException($"{name}, 2e page de runes : {problem}");
+                    }
+
+                    if (c.ExtraKeystone != c.ExtraPage.Keystone)
+                    {
+                        throw new NuzlolEngineException($"{name} : la 2e rune majeure et celle de la 2e page de runes diffèrent.");
+                    }
+                }
             }
         }
 

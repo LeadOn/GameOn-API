@@ -61,5 +61,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the second keystone allowed, if any.
         /// </summary>
         public int? ExtraKeystone { get; set; }
+
+        /// <summary>
+        /// Gets or sets the second rune page allowed, if any.
+        /// </summary>
+        public NuzlolRunePage? ExtraPage { get; set; }
     }
 }

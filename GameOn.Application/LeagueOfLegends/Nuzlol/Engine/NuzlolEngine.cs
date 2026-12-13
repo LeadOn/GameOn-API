@@ -1414,20 +1414,42 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// Level 3: a second keystone allowed (once).
+        /// Level 3: a second rune page allowed (once). From rules version 2 the whole page is imposed, so the second
+        /// one is a whole page too, one League accepts; version 1 allows a second keystone alone.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="uid">Champion UID.</param>
-        /// <param name="keystone">Keystone rune.</param>
+        /// <param name="keystone">Keystone rune (version 1).</param>
+        /// <param name="page">The second page (version 2 and later).</param>
+        /// <param name="catalog">Data Dragon catalog: the rune trees and their rows.</param>
         /// <param name="now">Current time.</param>
         /// <returns>The outcome.</returns>
-        public static NuzlolOutcome SetExtraKeystone(NuzlolRunState run, string uid, int keystone, DateTime now)
+        public static NuzlolOutcome SetExtraKeystone(NuzlolRunState run, string uid, int keystone, NuzlolRunePage? page, DataDragonCatalog catalog, DateTime now)
         {
             var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
-            NeedLevel(c, 3, "La 2e rune majeure");
+            NeedLevel(c, 3, "La 2e page de runes");
             if (c.ExtraKeystone is not null)
             {
-                Fail("2e rune majeure déjà choisie (c’est définitif).");
+                Fail("2e page de runes déjà choisie (c’est définitif).");
+            }
+
+            if (run.Version >= RulesV2)
+            {
+                if (page is null)
+                {
+                    Fail("Choisis la 2e page de runes entière : la rune majeure seule ne suffit pas.");
+                }
+
+                var problem = NuzlolRunePages.Problem(page, catalog.Runes);
+                if (problem is not null)
+                {
+                    Fail(problem);
+                }
+
+                c.ExtraPage = NuzlolRunePages.Ordered(page!, catalog.Runes);
+                c.ExtraKeystone = page!.Keystone;
+                Log(run, "build", $"{Short(c)} : 2e page de runes autorisée", now, champ: c.Uid);
+                return new NuzlolOutcome();
             }
 
             if (keystone <= 0)
@@ -2793,9 +2815,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return;
             }
 
-            var done = NuzlolArchetypes.FinishedOf(rec.Items, catalog);
+            // A game played support keeps its support item whatever the build: it is neither judged nor recorded.
+            var judged = rec.Position == "UTILITY" && !NuzlolArchetypes.IsSupportArchetype(c.Build)
+                ? rec.Items.Where(id => !NuzlolArchetypes.IsSupportItem(id, catalog)).ToList()
+                : rec.Items;
+            var done = NuzlolArchetypes.FinishedOf(judged, catalog);
             var ks = rec.Perks?.Keystone;
-            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog, c.Build);
+            var label = NuzlolArchetypes.FairLabel(judged, catalog, c.Build);
 
             void Record(bool second, string what)
             {
@@ -3072,7 +3098,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         // A page known only by its keystone, or a game whose page is incomplete, is not judged here.
         private static bool PageOk(NuzlolRunePage played, NuzlolChampion c)
         {
-            var pages = new[] { c.Kit.Page, c.Kit2?.Page }.Where(p => p is not null && p.Perks.Count >= 6).Select(p => p!).ToList();
+            var pages = new[] { c.Kit.Page, c.Kit2?.Page, c.ExtraPage }.Where(p => p is not null && p.Perks.Count >= 6).Select(p => p!).ToList();
             if (pages.Count == 0 || played.Perks.Count < 6)
             {
                 return true;
@@ -3107,6 +3133,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             c.Kit2 = null;
             c.ExtraItems = new List<int>();
             c.ExtraKeystone = null;
+            c.ExtraPage = null;
             c.PerksUsed = new NuzlolPerksUsed();
             c.PendingRecord = null;
             c.Level = 1;

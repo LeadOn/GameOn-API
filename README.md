@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.12.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.13.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -143,7 +143,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.12.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.13.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -251,6 +251,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.13.0** (2026-12-14) | NuzLoL. From rules version 2 the level 3 addition (`extra-keystone`) takes a whole second rune page (`page`), kept as the champion's `extraPage` beside `extraKeystone` and judged whole like the build's pages; a version 1 run still allows a keystone alone, and a second keystone chosen alone before stays as it is. A game played support (Riot's `UTILITY`) keeps its support item whatever the build: it is neither judged nor recorded into a build still filling up. A support item is a known one or a lane item earning gold (`GoldPer` and `Lane`): Stormsurge, tagged `GoldPer` only, no longer reads as one. No migration. |
 | **8.12.0** (2026-12-13) | What a League profile shows beyond the games, all additive. `GET lol/Summoner/{id}/mastery` (champion-mastery-v4), `seasons` (ranks by ranked season and split: peak, end, lowest, each with its source) and `collection` (champions and skins read by the desktop app); the player gets `lolChallengePoints`, `lolChallengeLevel`, `lolChallengePercentile`, `lolTitleId`, `lolTitle` (challenges-v1, the title named from CommunityDragon), `lolHonorLevel`, `lolHonorCheckpoint` and their reading dates. `POST lol/Summoner/client-profile` records honor and the splits' peaks and ends from the player's League client (own accounts only, a 400 for an unreadable report); `PUT lol/Ranked/seasons` (admin) corrects a season; `GET lol/Ranked/apex?queue=` gives what Grandmaster and Challenger take. Jobs `RefreshLeaguePlayerExtrasJob` and `RefreshLoLApexCutoffsJob` (6 h). Migration `Added_LoL_Client_Profile_Data` (tables `LoLChampionMastery`, `LoLSeason` seeded with Riot's seasons 1 to 24, `LoLRankedSeason`, `LoLApexCutoff`, nine player columns). |
 | **8.11.0** (2026-12-13) | NuzLoL rules version 4 (minor). Summoner spells are no longer imposed, on every run: the engine stops recording and judging them, and the meta's `summonerSpells`, `championStatus.extraSpellSlots`, `levelSlots.spells` and the `spell` action are removed. A resting champion plays as usual when no other team champion can be picked (each resting or not owned in League), told by `championStatus.restWaived`. A new champion starts at 0 affinity; an admin's saved defaults are brought up once (`rules.revision`). A new free `order` action puts the team or the PC in the player's order. Double XP and gold objectives come back, rare (`eventChance` 10 %, `doubleXpShare` 30 % of those). Trades between two players' runs of the same queue, gold on either side: `GET runs/{id}/trade-partners`, `POST runs/{id}/trades`, `POST trades/{id}/{accept\|refuse\|cancel}`, one every `tradeEvery` (5) games; the champion given stays in its run as `traded`, and a run never receives a champion it has had; migration `Added_NuzlolTrade` (table `NuzlolTrade`). |
 | **8.10.0** (2026-12-13) | Code audit. Anonymous refreshes (`PATCH lol/Summoner/{id}`, `ranks`, `PATCH val/player/{id}`, `ranks`) are throttled per resource, 2 min per account and 5 min for the crew, serving stored data meanwhile. `keycloakId` is written for `gameon_admin` only and `fullName` for signed-in users only, wherever a player is embedded. An invalid token on a public route is read as anonymous. A text too long or empty answers 400 with the field (no more 500), a picture over 5 MB answers 413, an unreadable `queues` 400, `PATCH lol/Summoner/{id}` on an unknown player 404 and `GET /Player/me` without a player 401. Game replacements run in a transaction, a failing crew account no longer stops the others, every `GET` stops when the client leaves, the HenrikDev limiter is exact and Riot 429s are retried once. Valorant KAST trades need a teammate of the victim and Riot's ace ceremony wins over the kill count. Every package on its latest .NET 10 release (runtime 10.0.16 fixes CVE-2026-128145), migration `RemoveValGameIsCompletedDefault`, `LLM_PROVIDER` defaults to Groq and refuses an unknown value. |
