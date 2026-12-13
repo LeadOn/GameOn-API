@@ -114,3 +114,8 @@ Rien à faire : un compte en échec ne bloque plus les suivants (LoL et Valorant
 - `GET /Player/me` répond 401 quand le jeton n'identifie aucun joueur (au lieu d'un 204 vide).
 - Plus tard, si on veut des 404 : adapter d'abord `DesktopClientPanels.vue` (404 ⇒ « missing ») et
   `tournaments-details.component.ts`, puis l'API.
+
+## P2-3 — Filtre `queues`
+
+Rien à faire : `?queues=abc` sur `lol/Match/player/{id}`, `lol/Match/last` et `lol/Summoner/{id}` répond 400 au lieu
+de 500. Les fronts n'envoient que des IDs numériques.
