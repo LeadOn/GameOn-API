@@ -5,6 +5,7 @@
 namespace GameOn.Application
 {
     using System.Reflection;
+    using GameOn.Application.Common.Players.Services;
     using GameOn.Application.LeagueOfLegends.Coach.Services;
     using GameOn.Application.LeagueOfLegends.Live.Services;
     using GameOn.Application.LeagueOfLegends.Pokelol.Services;
@@ -43,6 +44,9 @@ namespace GameOn.Application
             // account per minute at most, however many people have the home page open.
             services.AddSingleton<ILoLLiveGameCache, LoLLiveGameCache>();
             services.AddSingleton<IValorantBackgroundQueue, ValorantBackgroundQueue>();
+
+            // Refreshes asked by visitors share one delay per account and per crew, held in memory.
+            services.AddSingleton<IRefreshThrottle, RefreshThrottle>();
 
             // PokeLoL runs are documents changed under a per-run lock, which only holds within one instance.
             services.AddSingleton<IPokelolRunLock, PokelolRunLock>();

@@ -224,14 +224,15 @@ namespace GameOn.Presentation.Controllers.Valorant
         }
 
         /// <summary>
-        /// Refresh Valorant player profile and rank by ID.
+        /// Refresh Valorant player profile and rank by ID. Open to every visitor: within two minutes of the last
+        /// refresh asked here, the stored account is returned without calling HenrikDev (admins are not held back).
         /// </summary>
         /// <param name="id">Player ID.</param>
         /// <returns>200 OK with updated PlayerDto, 404 if not found.</returns>
         [HttpPatch]
         [Route("{id:int}")]
         [Produces("application/json")]
-        [SwaggerOperation(Summary = "Refresh user Valorant profile and rank by ID.")]
+        [SwaggerOperation(Summary = "Refresh user Valorant profile and rank by ID (at most once every 2 minutes per account for visitors).")]
         [SwaggerResponse(200, "Updated Valorant profile.", typeof(PlayerDto))]
         [SwaggerResponse(404, "Player not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
@@ -244,7 +245,7 @@ namespace GameOn.Presentation.Controllers.Valorant
                 return this.NotFound();
             }
 
-            return this.Ok(await this.mediator.Send(new UpdateValorantPlayerCommand { Player = playerInDb }));
+            return this.Ok(await this.mediator.Send(new UpdateValorantPlayerCommand { Player = playerInDb, ApplyCooldown = !this.User.IsInRole("gameon_admin") }));
         }
 
         /// <summary>
@@ -405,18 +406,19 @@ namespace GameOn.Presentation.Controllers.Valorant
         }
 
         /// <summary>
-        /// Refresh Valorant profile and rank of every crew member.
+        /// Refresh Valorant profile and rank of every crew member. Open to every visitor: within five minutes of the
+        /// last refresh asked here, nothing is refreshed and the stored ranks stay (admins are not held back).
         /// </summary>
         /// <returns>204 No Content.</returns>
         [HttpPatch]
         [Route("ranks")]
         [Produces("application/json")]
-        [SwaggerOperation(Summary = "Refresh every crew member's Valorant profile and rank.")]
+        [SwaggerOperation(Summary = "Refresh every crew member's Valorant profile and rank (at most once every 5 minutes for visitors).")]
         [SwaggerResponse(204, "Updated Valorant profiles and ranks.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateAllRanks()
         {
-            await this.mediator.Send(new UpdateAllValorantPlayerRanksCommand());
+            await this.mediator.Send(new UpdateAllValorantPlayerRanksCommand { ApplyCooldown = !this.User.IsInRole("gameon_admin") });
             return this.NoContent();
         }
     }

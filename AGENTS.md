@@ -123,6 +123,12 @@ Persistence`.
   Gemini (20 requêtes/jour) est inutilisable : Groq est le provider retenu.
 - `GET lol/live` : spectator-v5 derrière `LoLLiveGameCache` (un appel par compte et par minute au plus) — il
   n'existe aucun autre limiteur de débit devant Riot.
+- **Rafraîchissements anonymes** (`PATCH lol/Summoner/{id}` et `ranks`, `PATCH val/player/{id}` et `ranks`) :
+  ouverts à tous les visiteurs, voulu par les fronts. `RefreshThrottle` (en mémoire) leur impose un délai **par
+  ressource** — 2 min par compte, 5 min pour le crew — pendant lequel les données stockées sont servies sans
+  appeler Riot ni HenrikDev. Par ressource et pas par IP : les fronts appellent l'API depuis leur serveur, tous
+  les visiteurs partagent une IP. Le contrôleur pose `ApplyCooldown` sauf pour `gameon_admin` ; jobs et autres
+  handlers ne le posent jamais.
 
 ### Valorant (HenrikDev)
 
