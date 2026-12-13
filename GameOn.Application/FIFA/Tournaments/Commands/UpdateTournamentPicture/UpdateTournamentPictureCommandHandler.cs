@@ -41,7 +41,7 @@ namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournamentPicture
             // Named after the checked content type, never after the uploaded file name (free text).
             var extension = PictureFiles.Extension(request.File.ContentType);
 
-            if (extension is null)
+            if (extension is null || request.File.Length > PictureFiles.MaxBytes)
             {
                 return false;
             }

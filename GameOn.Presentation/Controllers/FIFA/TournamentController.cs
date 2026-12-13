@@ -5,6 +5,7 @@
 namespace GameOn.Presentation.Controllers.FIFA
 {
     using GameOn.Application.Common.Players.Queries.GetConnectedPlayer;
+    using GameOn.Application.Common.Services;
     using GameOn.Application.FIFA.TournamentPlayers.Commands.RemoveTournamentSubscription;
     using GameOn.Application.FIFA.TournamentPlayers.Commands.UpdateTournamentSubscription;
     using GameOn.Application.FIFA.Tournaments.Commands.CreateTournament;
@@ -357,16 +358,23 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// <param name="tournamentPicture">Tournament picture file.</param>
         /// <returns>IActionResult.</returns>
         [HttpPost]
+        [RequestSizeLimit(PictureFiles.MaxRequestBytes)]
         [Authorize(Roles = "gameon_admin")]
         [Route("{tournamentId}/logo")]
         [SwaggerOperation(Summary = "Updates tournament picture.")]
         [SwaggerResponse(201, "Tournament's picture created on the server.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(406, "Wrong file format.")]
+        [SwaggerResponse(413, "Picture larger than 5 MB.")]
         [SwaggerResponse(404, "No profile picture found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateTournamentPicture(int tournamentId, IFormFile tournamentPicture)
         {
+            if (tournamentPicture.Length > PictureFiles.MaxBytes)
+            {
+                return this.StatusCode(StatusCodes.Status413PayloadTooLarge, "The picture is larger than 5 MB.");
+            }
+
             if (!CheckIfPictureFormatIsAuthorized(tournamentPicture.ContentType))
             {
                 return this.StatusCode(406);
