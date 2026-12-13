@@ -164,8 +164,14 @@ Persistence`.
 
 - Moteur pur et statique dans `LeagueOfLegends/Pokelol/Engine/`. Une run est un document JSON (`state`) ;
   `undo_state` garde l'état d'avant la dernière game.
-- **Hasard déterministe** (`PokelolRandom.Hash01`, graines textuelles) : la même run donne les mêmes tirages
-  dans tous les onglets et pendant/après la game. Ne jamais utiliser `Random`.
+- **Hasard** : deux sources, selon ce que le tirage suit.
+  - **Ce qui découle d'une game** (capture, drop, shiny d'un kill, départ après la tristesse) ou peut être
+    recalculé : `PokelolRandom.Hash01` et une graine textuelle (`shiny:{gameId}:{clé}`). La même game donne le même
+    tirage dans tous les onglets et pendant/après la partie.
+  - **Une action ponctuelle du joueur dont le résultat est enregistré aussitôt, sous le verrou de la run**
+    (starters, tour ou relance de roue, objectifs et éclosion d'un œuf, skins en attente) : `ctx.Rng`
+    (`PokelolContext`), jamais un `new Random()` dans le moteur (un test peut y mettre une graine fixe). Pas de
+    `Hash01` ici : une graine connue (ID de roue, numéro de game) rendrait le tirage prévisible depuis un front.
 - **Règles versionnées** : une règle de la v2 se teste contre la constante `PokelolEngine.RulesV2`, **jamais**
   contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run n'est marquée « ancienne version »
   (`Outdated`, `PokelolEngine.IsOutdated`) que sous `LatestMajorVersion` : une version **mineure** (v3 : des valeurs

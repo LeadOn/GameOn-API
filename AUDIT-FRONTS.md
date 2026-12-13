@@ -128,3 +128,8 @@ Les écritures vont toujours au bout.
 ## P2-5 — `PlayerDto.CreatedOn`
 
 Rien à faire : le défaut passe en UTC, et toutes les réponses recopient déjà la date du joueur.
+
+## P2-6 — Hasard PokeLoL
+
+Rien à faire : seule la règle d'AGENTS.md change (Hash01 pour les tirages de game, `ctx.Rng` pour les actions
+ponctuelles enregistrées sous verrou). Le code ne change pas.
