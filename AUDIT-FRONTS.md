@@ -124,3 +124,7 @@ de 500. Les fronts n'envoient que des IDs numériques.
 
 Rien à faire : les routes `GET` s'arrêtent quand le client abandonne la requête (paramètre invisible dans Swagger).
 Les écritures vont toujours au bout.
+
+## P2-5 — `PlayerDto.CreatedOn`
+
+Rien à faire : le défaut passe en UTC, et toutes les réponses recopient déjà la date du joueur.
