@@ -210,7 +210,11 @@ Persistence`.
 - `BACKGROUND_JOBS_DISABLED=true` coupe tous les jobs de fond. **Obligatoire** pour toute instance lancée à
   côté de la prod sur la même base — un `launchSettings.json` local peut pointer sur la base de prod.
 - Un job de fond attrape et logue l'erreur de chaque tick : une exception qui sort d'un `ExecuteAsync` arrête
-  tout l'hôte.
+  le job pour de bon (`BackgroundServiceExceptionBehavior.Ignore` dans `Program.cs`, filet qui évite d'arrêter
+  tout l'hôte). Le filtre teste le jeton, **jamais le type** : `catch (Exception ex) when
+  (!stoppingToken.IsCancellationRequested)`. Un timeout `HttpClient` est aussi une `OperationCanceledException` ;
+  `when (ex is not OperationCanceledException)` le laisse filer. Même règle pour les `catch` par élément des
+  handlers appelés par un job.
 
 ## Commandes
 

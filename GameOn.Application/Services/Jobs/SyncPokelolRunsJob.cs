@@ -34,14 +34,16 @@ namespace GameOn.Application.Services.Jobs
 
             while (await this.timer.WaitForNextTickAsync(stoppingToken))
             {
-                // An exception escaping ExecuteAsync stops the whole host: the tick is logged and skipped.
+                // An exception escaping ExecuteAsync ends this job for good: the tick is logged and skipped. The
+                // filter tests the token, not the exception type: an HttpClient timeout is an
+                // OperationCanceledException too, and only a shutdown must get through.
                 try
                 {
                     using var scope = serviceScopeFactory.CreateScope();
                     var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
                     await mediator.Send(new SyncActivePokelolRunsCommand(), stoppingToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
                     logger.LogError(ex, "SyncPokelolRunsJob tick failed, retrying on the next one.");
                 }

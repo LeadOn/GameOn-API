@@ -56,7 +56,7 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
                 {
                     await this.mediator.Send(new UpdateValorantPlayerCommand { Player = playerInDb }, cancellationToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     this.logger.LogError(ex, "Valorant refresh failed for player {PlayerId}, moving on to the next one.", playerInDb.Id);
                 }
