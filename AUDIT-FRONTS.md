@@ -157,3 +157,8 @@ dus à un 429 de HenrikDev).
 
 Rien à faire : un 429 de Riot avec une courte attente est rejoué une fois côté API ; au-delà, l'hôte est laissé
 tranquille le temps demandé et la réponse reste une erreur comme avant.
+
+## P3-4 — Cache des parties en cours
+
+Rien à faire : `GET lol/live` répond tout de suite avec les réponses connues quand un rafraîchissement est déjà en
+cours (au plus une minute et un rafraîchissement de retard).
