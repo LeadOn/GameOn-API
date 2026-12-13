@@ -67,3 +67,9 @@ intacte au lieu d'une game vide (l'appli desktop JungleDiff qui retente une cust
 `GET lol/Summoner/{id}/rank` **sans** `granularity` garde maintenant un point par game en Flex comme en Solo (les
 séries de victoires ou de défaites n'étaient plus qu'un seul point). Rien à faire : aucun front n'appelle cette
 route sans `granularity` (JungleDiff envoie toujours `Day` ou `Month`, chemin non touché).
+
+## P1-4 — `ValGame.IsCompleted`
+
+Un match Valorant que HenrikDev déclare inachevé est désormais stocké `isCompleted: false` (il l'était à `true`).
+Rien à faire : PeekDiff déclare le champ (`types/match.ts`) sans le lire. Les matchs déjà en base gardent leur
+valeur ; une réimportation admin les corrige.
