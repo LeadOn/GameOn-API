@@ -72,7 +72,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                 "abandon" => (run, ctx) => NuzlolEngine.AbandonRun(run, ctx.Now),
                 "park" => (run, ctx) => NuzlolEngine.ParkRun(run, ctx.Now),
                 "activate" => (run, ctx) => NuzlolEngine.ActivateRun(run, ctx.Now),
-                "spell" => (run, ctx) => NuzlolEngine.SetExtraSpell(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.SpellId ?? 0, ctx.Now),
                 "rules" => (run, ctx) => NuzlolEngine.UpdateRules(run, p.Rules ?? throw new NuzlolEngineException("Règles manquantes."), ctx.Now),
                 "wheel-spin" => (run, ctx) =>
                 {
@@ -82,6 +81,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                 "wheel-confirm" => (run, ctx) => NuzlolEngine.ConfirmWheel(run, Required(p.WheelId, "Roue"), p.Nickname, ctx.Now),
                 "rename" => (run, ctx) => NuzlolEngine.RenameChampion(run, Required(p.Uid, "Champion"), p.Nickname),
                 "move" => (run, ctx) => NuzlolEngine.MoveChampion(run, Required(p.Uid, "Champion"), Required(p.To, "Destination"), ctx.Now),
+                "order" => (run, ctx) => NuzlolEngine.OrderChampions(run, Required(p.To, "Liste"), p.Order ?? throw new NuzlolEngineException("Ordre manquant.")),
                 "swap" => (run, ctx) => NuzlolEngine.SwapChampions(run, Required(p.Out, "Champion sortant"), Required(p.In, "Champion entrant"), ctx.Now),
                 "extra-item" => (run, ctx) => NuzlolEngine.SetExtraItem(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.ItemId ?? 0, ctx.Catalog, ctx.Now),
                 "keystone" => (run, ctx) => NuzlolEngine.ChangeKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),

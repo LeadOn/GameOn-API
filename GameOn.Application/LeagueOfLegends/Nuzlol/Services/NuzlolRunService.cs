@@ -62,6 +62,19 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             this.logger = logger;
         }
 
+        /// <summary>
+        /// Reads a run's document, with its ID and player from the row.
+        /// </summary>
+        /// <param name="entity">The run.</param>
+        /// <returns>Its document.</returns>
+        public static NuzlolRunState Read(NuzlolRun entity)
+        {
+            var run = NuzlolJson.ReadRun(entity.State);
+            run.Id = entity.Id;
+            run.PlayerId = entity.PlayerId;
+            return run;
+        }
+
         /// <inheritdoc/>
         public async Task<NuzlolContext> CreateContext(int playerId, string? puuid, CancellationToken cancellationToken)
         {
@@ -122,7 +135,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 NuzlolRunViews.WriteColumns(entity, run, ctx.Now);
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                return new NuzlolActionResultDto { Run = await this.WithMates(NuzlolRunViews.Dto(entity, run, entity.Player, playerId, ctx.Now, ctx), cancellationToken), Toasts = outcome.Toasts };
+                return new NuzlolActionResultDto { Run = await this.Complete(NuzlolRunViews.Dto(entity, run, entity.Player, playerId, ctx.Now, ctx), entity.Player, cancellationToken), Toasts = outcome.Toasts };
             }
         }
 
@@ -147,7 +160,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 NuzlolRunViews.WriteColumns(entity, restored, now);
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                return new NuzlolActionResultDto { Run = await this.WithMates(NuzlolRunViews.Dto(entity, restored, entity.Player, playerId, now), cancellationToken), Toasts = outcome.Toasts };
+                return new NuzlolActionResultDto { Run = await this.Complete(NuzlolRunViews.Dto(entity, restored, entity.Player, playerId, now), entity.Player, cancellationToken), Toasts = outcome.Toasts };
             }
         }
 
@@ -155,7 +168,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         public async Task<NuzlolActionResultDto> Sync(int runId, int? viewerId, bool refresh, CancellationToken cancellationToken)
         {
             var (entity, run, ctx, toasts, now) = await this.SyncCore(runId, refresh, cancellationToken);
-            return new NuzlolActionResultDto { Run = await this.WithMates(NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), cancellationToken), Toasts = toasts };
+            return new NuzlolActionResultDto { Run = await this.Complete(NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), entity.Player, cancellationToken), Toasts = toasts };
         }
 
         /// <inheritdoc/>
@@ -205,7 +218,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
 
             var run = Read(entity);
             var ctx = run.Status is "starter" or "active" or "paused" ? await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken) : null;
-            return await this.WithMates(NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, DateTime.UtcNow, ctx), cancellationToken);
+            return await this.Complete(NuzlolRunViews.Dto(entity, run, entity.Player, viewerId, DateTime.UtcNow, ctx), entity.Player, cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -289,14 +302,6 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             }
         }
 
-        private static NuzlolRunState Read(NuzlolRun entity)
-        {
-            var run = NuzlolJson.ReadRun(entity.State);
-            run.Id = entity.Id;
-            run.PlayerId = entity.PlayerId;
-            return run;
-        }
-
         private static NuzlolRank ToRank(LeagueOfLegendsRankHistory snapshot)
             => new NuzlolRank { Tier = snapshot.Tier, Division = snapshot.Rank, Lp = snapshot.LeaguePoints };
 
@@ -364,6 +369,17 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         /// Finds the other crew runs that played this run's recent games: a game shared by two Nuzlockers shows both runs.
         /// Computed on read, so a mate whose run syncs later still appears; nothing is stored.
         /// </summary>
+        // What the page needs besides the run: its owner's trade offers, then the crew runs met in its games.
+        private async Task<NuzlolRunDto> Complete(NuzlolRunDto dto, Player player, CancellationToken cancellationToken)
+        {
+            if (dto.CanEdit)
+            {
+                dto.Trades = await NuzlolTradeViews.ForRun(this.context, dto.Run, player, cancellationToken);
+            }
+
+            return await this.WithMates(dto, cancellationToken);
+        }
+
         private async Task<NuzlolRunDto> WithMates(NuzlolRunDto dto, CancellationToken cancellationToken)
         {
             var run = dto.Run;

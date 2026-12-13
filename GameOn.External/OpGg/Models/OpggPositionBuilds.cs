@@ -42,10 +42,5 @@ namespace GameOn.External.OpGg.Models
         /// Gets or sets the rune pages, one per keystone family, most picked first.
         /// </summary>
         public List<OpggRunePage> RunePages { get; set; } = new List<OpggRunePage>();
-
-        /// <summary>
-        /// Gets or sets the summoner spell pairs, most played first.
-        /// </summary>
-        public List<OpggItemPick> Spells { get; set; } = new List<OpggItemPick>();
     }
 }

@@ -5,8 +5,10 @@
 namespace GameOn.Presentation.Controllers.LeagueOfLegends
 {
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.AnswerNuzlolTrade;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.CreateNuzlolRun;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.EditNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.OfferNuzlolTrade;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SetNuzlolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncNuzlolRun;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolAdminRun;
@@ -19,6 +21,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolMeta;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolPlayerRuns;
     using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolRun;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolTradePartners;
     using GameOn.Common.DTOs.LeagueOfLegends.Nuzlol;
     using GameOn.Presentation.Classes;
     using MediatR;
@@ -174,6 +177,39 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Authorize]
         public async Task<ActionResult<NuzlolActionResultDto>> Act(int id, string name, [FromBody] NuzlolActionRequest? request)
             => this.Ok(await this.mediator.Send(new ActOnNuzlolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new NuzlolActionRequest() }));
+
+        /// <summary>
+        /// The other players' runs a run of the signed-in player may trade with: in progress, in the same queue.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
+        /// <returns>The runs, with their champions.</returns>
+        [HttpGet("runs/{id:int}/trade-partners")]
+        [Authorize]
+        public async Task<ActionResult<List<NuzlolTradePartnerDto>>> GetTradePartners(int id, CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolTradePartnersQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), RunId = id }, cancellationToken));
+
+        /// <summary>
+        /// Offers a trade to another player's run: a champion for a champion, gold on top. Nothing moves until accepted.
+        /// </summary>
+        /// <param name="id">The run offering.</param>
+        /// <param name="request">The offer.</param>
+        /// <returns>The run offering, its offers included.</returns>
+        [HttpPost("runs/{id:int}/trades")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolActionResultDto>> OfferTrade(int id, [FromBody] NuzlolTradeOfferRequest request)
+            => this.Ok(await this.mediator.Send(new OfferNuzlolTradeCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), RunId = id, Request = request }));
+
+        /// <summary>
+        /// Answers a trade offer: `accept` or `refuse` for the run asked, `cancel` for the run offering.
+        /// </summary>
+        /// <param name="tradeId">Offer ID.</param>
+        /// <param name="answer">accept, refuse or cancel.</param>
+        /// <returns>The answering player's run.</returns>
+        [HttpPost("trades/{tradeId:int}/{answer}")]
+        [Authorize]
+        public async Task<ActionResult<NuzlolActionResultDto>> AnswerTrade(int tradeId, string answer)
+            => this.Ok(await this.mediator.Send(new AnswerNuzlolTradeCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), TradeId = tradeId, Answer = answer }));
 
         /// <summary>
         /// Lists every run, any status, the latest changed first. Admins only.

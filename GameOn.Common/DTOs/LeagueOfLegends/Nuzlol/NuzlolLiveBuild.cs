@@ -7,7 +7,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
     using System.Collections.Generic;
 
     /// <summary>
-    /// What the champion played must follow during the game: its build, summoner spells and rune page, with what
+    /// What the champion played must follow during the game: its build and rune page, with what
     /// its levels added. Drawn by the desktop app's in-game overlay.
     /// </summary>
     public class NuzlolLiveBuild
@@ -43,7 +43,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public string? Archetype { get; set; }
 
         /// <summary>
-        /// Gets or sets the imposed build: items, summoner spells, rune page.
+        /// Gets or sets the imposed build: items and rune page.
         /// </summary>
         public NuzlolKit Kit { get; set; } = new NuzlolKit();
 
@@ -61,10 +61,5 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the second keystone allowed, if any.
         /// </summary>
         public int? ExtraKeystone { get; set; }
-
-        /// <summary>
-        /// Gets or sets the extra summoner spells allowed (0 for a slot not chosen yet).
-        /// </summary>
-        public List<int> ExtraSpells { get; set; } = new List<int>();
     }
 }

@@ -119,6 +119,11 @@ namespace GameOn.Common.Interfaces
         public DbSet<NuzlolProfile> NuzlolProfiles { get; set; }
 
         /// <summary>
+        /// Gets or sets NuzLoL trade offers.
+        /// </summary>
+        public DbSet<NuzlolTrade> NuzlolTrades { get; set; }
+
+        /// <summary>
         /// Gets or sets LoL Queues.
         /// </summary>
         public DbSet<LoLQueue> LeagueOfLegendsQueues { get; set; }
