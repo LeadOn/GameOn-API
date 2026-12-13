@@ -162,3 +162,12 @@ tranquille le temps demandé et la réponse reste une erreur comme avant.
 
 Rien à faire : `GET lol/live` répond tout de suite avec les réponses connues quand un rafraîchissement est déjà en
 cours (au plus une minute et un rafraîchissement de retard).
+
+## P3-11 — Taille des images envoyées
+
+Une image de plus de 5 Mo répond **413** (message « The picture is larger than 5 MB. ») au lieu d'être stockée.
+
+- **GameOn-Front** : `profile.component.ts` (photo de profil) et l'admin des tournois (logo) : refuser au-delà de
+  5 Mo avant l'envoi, et afficher le 413.
+- **JungleDiff** : `GameOnClient.uploadProfilePicture` : même contrôle avant l'envoi, message clair sur un 413.
+- PeekDiff : rien à faire (pas d'envoi d'image).

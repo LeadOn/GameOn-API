@@ -44,7 +44,7 @@ namespace GameOn.Application.Common.Players.Commands.UpdatePlayerProfilePicture
             // in the storage key and a bounded column.
             var extension = PictureFiles.Extension(request.File.ContentType);
 
-            if (extension is null)
+            if (extension is null || request.File.Length > PictureFiles.MaxBytes)
             {
                 return false;
             }

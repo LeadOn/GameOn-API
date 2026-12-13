@@ -11,6 +11,16 @@ namespace GameOn.Application.Common.Services
     public static class PictureFiles
     {
         /// <summary>
+        /// Largest picture accepted (5 MB): a profile picture or a logo is served on every page that shows it.
+        /// </summary>
+        public const long MaxBytes = 5 * 1024 * 1024;
+
+        /// <summary>
+        /// Largest upload request: the picture and the room the multipart envelope around it takes.
+        /// </summary>
+        public const long MaxRequestBytes = MaxBytes + (64 * 1024);
+
+        /// <summary>
         /// The extension a picture of this content type is stored under.
         /// </summary>
         /// <param name="contentType">Content type of the upload.</param>

@@ -13,6 +13,7 @@ namespace GameOn.Presentation.Controllers.Common
     using GameOn.Application.Common.Players.Queries.GetPlayerById;
     using GameOn.Application.Common.Players.Queries.GetPlayerStats;
     using GameOn.Application.Common.Players.Queries.GetProfilePicture;
+    using GameOn.Application.Common.Services;
     using GameOn.Common.DTOs;
     using GameOn.Common.DTOs.Common;
     using GameOn.Domain;
@@ -238,16 +239,23 @@ namespace GameOn.Presentation.Controllers.Common
         /// <param name="profilePicture">Profile picture file.</param>
         /// <returns>IActionResult.</returns>
         [HttpPost]
+        [RequestSizeLimit(PictureFiles.MaxRequestBytes)]
         [Authorize]
         [Route("pp")]
         [SwaggerOperation(Summary = "Sends profile picture to a player.")]
         [SwaggerResponse(201, "Player's profile picture created on the server.", typeof(FileStreamResult))]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(406, "Wrong file format.")]
+        [SwaggerResponse(413, "Picture larger than 5 MB.")]
         [SwaggerResponse(404, "No profile picture found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateProfilePicture(IFormFile profilePicture)
         {
+            if (profilePicture.Length > PictureFiles.MaxBytes)
+            {
+                return this.StatusCode(StatusCodes.Status413PayloadTooLarge, "The picture is larger than 5 MB.");
+            }
+
             if (!CheckIfPictureFormatIsAuthorized(profilePicture.ContentType))
             {
                 return this.StatusCode(406);
