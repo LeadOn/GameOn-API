@@ -183,12 +183,12 @@ Everything comes from environment variables (`appsettings` plays no part).
 | `OPGG_REGION` | `EUW` | OP.GG region for NuzLoL builds |
 | `HENRIKDEV_API_KEY` | — | HenrikDev key (Valorant) |
 | `HENRIKDEV_API_BASE_URL` | `https://api.henrikdev.xyz` | HenrikDev host |
-| `LLM_PROVIDER` | `gemini` | Coach model provider: `gemini`, `groq` or `ollama` |
+| `LLM_PROVIDER` | `groq` | Coach model provider: `groq`, `gemini` or `ollama` (any other value stops the start) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | —, `gemini-3.6-flash` | Gemini |
 | `GROQ_API_KEY`, `GROQ_MODEL` | —, `openai/gpt-oss-120b` | Groq |
 | `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_KEEP_ALIVE` | —, `qwen3.5:9b`, `30m` | Ollama (the URL is required with this provider) |
 | `LLM_TIMEOUT_SECONDS` | `180` (`900` with Ollama) | Timeout of one generation |
-| `LLM_MIN_INTERVAL_SECONDS` | `12` Gemini, `35` Groq | Minimum gap between two generations |
+| `LLM_MIN_INTERVAL_SECONDS` | `35` Groq, `12` Gemini | Minimum gap between two generations |
 | `LLM_NUM_CTX`, `LLM_NUM_PREDICT`, `LLM_NUM_THREADS` | `8192`, `1024`, `0` | Ollama tuning |
 
 ## 🚀 Running it

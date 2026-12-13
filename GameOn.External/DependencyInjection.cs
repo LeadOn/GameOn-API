@@ -64,7 +64,10 @@ namespace GameOn.External
 
             // The provider is picked at startup rather than at compile time: switching to the self-hosted box,
             // or falling back off it, is an environment variable and a restart rather than a deployment.
-            var provider = (Environment.GetEnvironmentVariable("LLM_PROVIDER") ?? "gemini").Trim().ToLowerInvariant();
+            // Groq by default: the Gemini free tier (20 requests a day) cannot carry the coach. An unknown value stops
+            // the start rather than falling back silently on another provider.
+            var setting = Environment.GetEnvironmentVariable("LLM_PROVIDER");
+            var provider = string.IsNullOrWhiteSpace(setting) ? "groq" : setting.Trim().ToLowerInvariant();
 
             // Dedicated client: a generation runs far longer than the 100 second default carried by the ambient
             // HttpClient above, which would abort every request well before the model is done. A model running
@@ -85,10 +88,13 @@ namespace GameOn.External
                     services.AddScoped<ILlmService, GroqLlmService>();
                     break;
 
-                default:
+                case "gemini":
                     services.AddHttpClient(GeminiLlmService.HttpClientName, client => client.Timeout = llmTimeout);
                     services.AddScoped<ILlmService, GeminiLlmService>();
                     break;
+
+                default:
+                    throw new InvalidOperationException($"LLM_PROVIDER \"{setting}\" is not one of gemini, groq, ollama.");
             }
 
             // Adding connection to the S3-compatible storage (Garage, formerly MinIO), through the MinIO client.
