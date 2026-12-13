@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Live.Services
 {
+    using System.Collections.Concurrent;
     using System.Net;
     using GameOn.External.Common.Exceptions;
     using GameOn.External.RiotGames.Interfaces;
@@ -16,10 +17,11 @@ namespace GameOn.Application.LeagueOfLegends.Live.Services
     /// are the state, and they only save calls if every request shares them.
     /// </summary>
     /// <remarks>
-    /// There is no rate limiter in front of the Riot clients, so this is where the budget is kept: one call
-    /// per account per <see cref="CacheDuration"/> at most, whatever the traffic, and none at all while
-    /// nobody is looking. A single lock serializes the refreshes, so that ten simultaneous page loads cost
-    /// one round of calls rather than ten.
+    /// The Riot clients only honour a 429 once it came, so this is where the budget is kept: one call per
+    /// account per <see cref="CacheDuration"/> at most, whatever the traffic, and none at all while nobody is
+    /// looking. A single lock serializes the refreshes, so that ten simultaneous page loads cost one round of
+    /// calls rather than ten; a page load that finds a refresh under way is served the answers already known
+    /// rather than queued behind it.
     /// </remarks>
     public class LoLLiveGameCache : ILoLLiveGameCache
     {
@@ -27,13 +29,15 @@ namespace GameOn.Application.LeagueOfLegends.Live.Services
         // lasts half an hour, so a minute of lag is invisible where half a minute would double the calls.
         private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(60);
 
-        // How long Riot is left alone after a 429. ExternalApiException doesn't carry the Retry-After header,
-        // and a minute covers Riot's shortest windows (1 second and 2 minutes for a development key, 10
+        // How long Riot is left alone after a 429 the client gave up on (a long Retry-After, or a second 429):
+        // ExternalApiException does not carry the header, and a minute covers Riot's shortest windows (1 second and 2 minutes for a development key, 10
         // seconds and 10 minutes for a production one) well enough without starving the page for long.
         private static readonly TimeSpan RateLimitBackoff = TimeSpan.FromSeconds(60);
 
         private readonly SemaphoreSlim refreshLock = new SemaphoreSlim(1, 1);
-        private readonly Dictionary<string, LoLLiveGameSnapshot> snapshots = new Dictionary<string, LoLLiveGameSnapshot>(StringComparer.Ordinal);
+
+        // Concurrent: read without the lock by the page loads that find a refresh under way.
+        private readonly ConcurrentDictionary<string, LoLLiveGameSnapshot> snapshots = new ConcurrentDictionary<string, LoLLiveGameSnapshot>(StringComparer.Ordinal);
         private readonly IServiceScopeFactory serviceScopeFactory;
         private readonly ILogger<LoLLiveGameCache> logger;
         private DateTime rateLimitedUntil = DateTime.MinValue;
@@ -41,7 +45,7 @@ namespace GameOn.Application.LeagueOfLegends.Live.Services
         /// <summary>
         /// Initializes a new instance of the <see cref="LoLLiveGameCache"/> class.
         /// </summary>
-        /// <param name="serviceScopeFactory">Scope factory, injected: the Riot client is scoped, this cache is not.</param>
+        /// <param name="serviceScopeFactory">Scope factory, injected: the Riot client is resolved per refresh, this cache lives as long as the app.</param>
         /// <param name="logger">Logger, injected.</param>
         public LoLLiveGameCache(IServiceScopeFactory serviceScopeFactory, ILogger<LoLLiveGameCache> logger)
         {
@@ -52,12 +56,24 @@ namespace GameOn.Application.LeagueOfLegends.Live.Services
         /// <inheritdoc/>
         public async Task<IReadOnlyDictionary<string, LoLLiveGameSnapshot>> GetActiveGames(IReadOnlyCollection<string> puuids, CancellationToken cancellationToken)
         {
-            await this.refreshLock.WaitAsync(cancellationToken);
+            var wanted = puuids.Distinct(StringComparer.Ordinal).ToList();
+
+            // A refresh under way: answers at most a minute and one refresh old are served rather than waited on.
+            // Only an account never answered for yet waits for the lock.
+            if (!await this.refreshLock.WaitAsync(0, cancellationToken))
+            {
+                if (wanted.All(this.snapshots.ContainsKey))
+                {
+                    return this.Known(wanted);
+                }
+
+                await this.refreshLock.WaitAsync(cancellationToken);
+            }
 
             try
             {
                 var now = DateTime.UtcNow;
-                var expired = puuids
+                var expired = wanted
                     .Where(puuid => !this.snapshots.TryGetValue(puuid, out var snapshot) || now - snapshot.RetrievedOn >= CacheDuration)
                     .ToHashSet(StringComparer.Ordinal);
 
@@ -69,15 +85,26 @@ namespace GameOn.Application.LeagueOfLegends.Live.Services
                     await this.Refresh(expired, cancellationToken);
                 }
 
-                return puuids
-                    .Distinct(StringComparer.Ordinal)
-                    .Where(this.snapshots.ContainsKey)
-                    .ToDictionary(puuid => puuid, puuid => this.snapshots[puuid], StringComparer.Ordinal);
+                return this.Known(wanted);
             }
             finally
             {
                 this.refreshLock.Release();
             }
+        }
+
+        private Dictionary<string, LoLLiveGameSnapshot> Known(List<string> puuids)
+        {
+            var known = new Dictionary<string, LoLLiveGameSnapshot>(StringComparer.Ordinal);
+            foreach (var puuid in puuids)
+            {
+                if (this.snapshots.TryGetValue(puuid, out var snapshot))
+                {
+                    known[puuid] = snapshot;
+                }
+            }
+
+            return known;
         }
 
         /// <summary>
