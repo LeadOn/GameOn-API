@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed
 {
+    using GameOn.Application.Common.Players.Services;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames;
     using GameOn.Common.DTOs.Common;
     using GameOn.Common.Interfaces;
@@ -20,6 +21,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed
         private readonly IApplicationDbContext context;
         private readonly IMatchService matchService;
         private readonly ISender mediator;
+        private readonly IRefreshThrottle refreshThrottle;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="GetLastGamesPlayedQueryHandler"/> class.
@@ -27,16 +29,22 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed
         /// <param name="context">DbContext, injected.</param>
         /// <param name="matchService">IMatchService, injected.</param>
         /// <param name="mediator">Mediator, injected.</param>
-        public GetLastGamesPlayedQueryHandler(IApplicationDbContext context, IMatchService matchService, ISender mediator)
+        /// <param name="refreshThrottle">Refresh delays of visitors, injected.</param>
+        public GetLastGamesPlayedQueryHandler(IApplicationDbContext context, IMatchService matchService, ISender mediator, IRefreshThrottle refreshThrottle)
         {
             this.context = context;
             this.matchService = matchService;
             this.mediator = mediator;
+            this.refreshThrottle = refreshThrottle;
         }
 
         /// <inheritdoc />
         public async Task<ListResultDto<LoLGame>?> Handle(GetLastGamesPlayedQuery request, CancellationToken cancellationToken)
         {
+            // Both routes are anonymous: a page below 1 made a negative Skip (500), and the size had no ceiling.
+            var page = Math.Max(1, request.Page);
+            var size = Math.Clamp(request.NumberOfResults, 1, 50);
+
             var query = this.context.LeagueOfLegendsGames.AsQueryable();
 
             if (request.PlayerId is null)
@@ -84,21 +92,21 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed
                 var count = await query.CountAsync(cancellationToken);
                 var resultsFromDb = await query
                     .OrderByDescending(x => x.GameStart)
-                    .Skip((request.Page - 1) * request.NumberOfResults)
-                    .Take(request.NumberOfResults)
+                    .Skip((page - 1) * size)
+                    .Take(size)
                     .ToListAsync(cancellationToken);
 
                 return new ListResultDto<LoLGame>
                 {
-                    Page = request.Page,
+                    Page = page,
                     Results = resultsFromDb,
-                    ResultsPerPage = request.NumberOfResults,
+                    ResultsPerPage = size,
                     Total = count,
                 };
             }
 
             // Getting player in database
-            var playerInDb = await this.context.Players.FirstOrDefaultAsync(x => x.Id == request.PlayerId && x.RiotGamesPUUID != null);
+            var playerInDb = await this.context.Players.FirstOrDefaultAsync(x => x.Id == request.PlayerId && x.RiotGamesPUUID != null, cancellationToken);
 
             if (playerInDb == null)
             {
@@ -106,11 +114,17 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed
             }
             else
             {
-                // Getting IDs from Riot Games API
-                var matchesFromRiot = await this.matchService.GetLastGamesPlayed(playerInDb.RiotGamesPUUID ?? throw new NotImplementedException(), cancellationToken);
+                // Reading the list brings the account's latest games in first, but at most once per delay: every
+                // page turn and every visitor used to cost a Riot call, outside the jobs' budget.
+                if (this.refreshThrottle.TryClaim(RefreshThrottle.LoLGames(playerInDb.Id), RefreshThrottle.PlayerCooldown, DateTime.UtcNow))
+                {
+                    // Getting IDs from Riot Games API
+                    var matchesFromRiot = await this.matchService.GetLastGamesPlayed(playerInDb.RiotGamesPUUID ?? throw new NotImplementedException(), cancellationToken);
 
-                // Updating those games in database
-                await this.mediator.Send(new ImportLoLGamesCommand { MatchIDs = matchesFromRiot.ToList(), Player = playerInDb });
+                    // Updating those games in database. Not cancelled with the request: an import stopped half-way
+                    // would leave stub games behind.
+                    await this.mediator.Send(new ImportLoLGamesCommand { MatchIDs = matchesFromRiot.ToList(), Player = playerInDb });
+                }
 
                 query = query.Include(x => x.LeagueOfLegendsGameParticipants).ThenInclude(y => y.Stats)
                     .Include(x => x.LeagueOfLegendsGameParticipants).ThenInclude(y => y.Challenges)
@@ -151,15 +165,15 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed
 
                 var count = await query.CountAsync(cancellationToken);
                 var resultsFromDb = await query.OrderByDescending(x => x.GameStart)
-                    .Skip((request.Page - 1) * request.NumberOfResults)
-                    .Take(request.NumberOfResults)
+                    .Skip((page - 1) * size)
+                    .Take(size)
                     .ToListAsync(cancellationToken);
 
                 return new ListResultDto<LoLGame>
                 {
-                    Page = request.Page,
+                    Page = page,
                     Results = resultsFromDb,
-                    ResultsPerPage = request.NumberOfResults,
+                    ResultsPerPage = size,
                     Total = count,
                 };
             }

@@ -128,7 +128,9 @@ Persistence`.
   ressource** — 2 min par compte, 5 min pour le crew — pendant lequel les données stockées sont servies sans
   appeler Riot ni HenrikDev. Par ressource et pas par IP : les fronts appellent l'API depuis leur serveur, tous
   les visiteurs partagent une IP. Le contrôleur pose `ApplyCooldown` sauf pour `gameon_admin` ; jobs et autres
-  handlers ne le posent jamais.
+  handlers ne le posent jamais. `GET lol/match/player/{id}` importe les dernières games de Riot avant de lire, au
+  plus une fois par 2 min et par compte, sous sa propre clé (`LoLGames`) : ouvrir un profil ne doit pas bloquer
+  son bouton de rafraîchissement.
 
 ### Valorant (HenrikDev)
 

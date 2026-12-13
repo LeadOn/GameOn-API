@@ -66,6 +66,7 @@ namespace GameOn.Application.Tests.Common.Players
             throttle.TryClaim(RefreshThrottle.LoLPlayer(1), Cooldown, Start);
 
             Assert.True(throttle.TryClaim(RefreshThrottle.LoLPlayer(2), Cooldown, Start));
+            Assert.True(throttle.TryClaim(RefreshThrottle.LoLGames(1), Cooldown, Start));
             Assert.True(throttle.TryClaim(RefreshThrottle.ValorantPlayer(1), Cooldown, Start));
             Assert.True(throttle.TryClaim(RefreshThrottle.LoLCrew, RefreshThrottle.CrewCooldown, Start));
             Assert.False(throttle.TryClaim(RefreshThrottle.LoLCrew, RefreshThrottle.CrewCooldown, Start.AddMinutes(4)));
