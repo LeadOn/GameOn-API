@@ -8,7 +8,6 @@ namespace GameOn.Persistence
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using Microsoft.EntityFrameworkCore;
-    using Microsoft.EntityFrameworkCore.Infrastructure;
     using Microsoft.EntityFrameworkCore.Storage;
     using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -224,15 +223,6 @@ namespace GameOn.Persistence
         /// Gets or sets Valorant Premier Teams.
         /// </summary>
         public DbSet<ValorantPremierTeam> ValorantPremierTeams { get; set; } = null!;
-
-        /// <summary>
-        /// Returns Database object from DbContext.
-        /// </summary>
-        /// <returns><see cref="DatabaseFacade"/>.</returns>
-        public DatabaseFacade GetDatabase()
-        {
-            return this.Database;
-        }
 
         /// <inheritdoc />
         public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken)

@@ -6,7 +6,6 @@ namespace GameOn.Common.Interfaces
 {
     using GameOn.Domain;
     using Microsoft.EntityFrameworkCore;
-    using Microsoft.EntityFrameworkCore.Infrastructure;
     using Microsoft.EntityFrameworkCore.Storage;
 
     /// <summary>
@@ -218,12 +217,6 @@ namespace GameOn.Common.Interfaces
         /// Gets or sets Valorant Premier Teams.
         /// </summary>
         public DbSet<ValorantPremierTeam> ValorantPremierTeams { get; set; }
-
-        /// <summary>
-        /// Returns Database object from DbContext.
-        /// </summary>
-        /// <returns><see cref="DatabaseFacade" /> object.</returns>
-        DatabaseFacade GetDatabase();
 
         /// <summary>
         /// Starts a database transaction: the SaveChanges calls made until it is committed land together or not at
