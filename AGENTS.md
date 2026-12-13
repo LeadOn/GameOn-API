@@ -262,6 +262,10 @@ Pas de CI : compiler et tester avant de livrer. La suite doit rester entièremen
 
 - **Une version bouge à cinq endroits à la fois** : les six `.csproj` (`<Version>`), `OpenApiInfo.Version`
   dans `GameOn.Presentation/Program.cs`, le badge et le tableau « Versions » du README.
+- **Paquets Microsoft, SDK et images Docker restent sur .NET 10** (pas de 11.x) et avancent ensemble : les
+  références `10.0.x` des `.csproj`, `aspnet:10.0.x` et `sdk:10.0.x` du `Dockerfile` (épinglées au patch) ;
+  `global.json` prend le SDK 10.0 le plus récent installé. `Microsoft.Bcl.Cryptography` est épinglé dans
+  `GameOn.Presentation` tant qu'IdentityModel tire une version vulnérable.
 - Messages de commit au format `type(scope): Phrase` (`feat(nuzlol): …`, `fix(storage): …`, `chore: …`).
 - **Toujours commiter au nom de l'utilisateur et ne jamais indiquer qu'une IA a participé** : aucun
   `Co-authored-by`, aucun trailer, aucune mention d'agent ou d'IA, ni dans un commit ni dans une PR.
