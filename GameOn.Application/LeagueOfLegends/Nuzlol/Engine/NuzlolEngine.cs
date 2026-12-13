@@ -1824,8 +1824,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         /// <summary>
         /// Why two runs cannot trade, in French, or null when they can: two runs in progress of one queue, each giving
-        /// a living champion of its team or PC that parents no egg in incubation and the gold it has, receiving no second
-        /// copy of a champion it holds, and having waited `TradeEvery` valid games since its last trade. The caller tells
+        /// a living champion of its team or PC that parents no egg in incubation and the gold it has, receiving no champion it
+        /// has ever had (alive, dead, gone or traded away), and having waited `TradeEvery` valid games since its last trade. The caller tells
         /// the players apart (two different people) and names them.
         /// </summary>
         /// <param name="from">The run offering.</param>
@@ -1860,8 +1860,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <summary>
         /// Trades two champions and gold between two runs (checked by <see cref="TradeProblem"/> first). A champion
         /// arrives as it was — level, builds, runes, shiny, nickname, stats, its skin when the receiving player owns it —
-        /// but with a new champion's affinity and no rest, sadness or neglect, and takes the place the one given leaves,
-        /// team or PC. Each run then waits `TradeEvery` valid games before its next trade.
+        /// but with a new champion's affinity and no rest, sadness or neglect, and takes the place of the one given,
+        /// team or PC, which stays in its run as traded. Each run then waits `TradeEvery` valid games before its next trade.
         /// </summary>
         /// <param name="from">The run offering.</param>
         /// <param name="fromWho">The name of the player offering.</param>
@@ -1885,11 +1885,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
             var given = GetChamp(from, fromUid)!;
             var taken = GetChamp(to, toUid)!;
+
+            // Both copies are taken before either run changes: the champion given stays in its run, marked traded.
+            var givenCopy = CopyChampion(given);
+            var takenCopy = CopyChampion(taken);
             from.Gold += toGold - fromGold;
             to.Gold += fromGold - toGold;
             return (
-                ReceiveTraded(from, toWho, given, taken, toGold - fromGold, fromSkins, now),
-                ReceiveTraded(to, fromWho, taken, given, fromGold - toGold, toSkins, now));
+                ReceiveTraded(from, toWho, given, takenCopy, toGold - fromGold, fromSkins, now),
+                ReceiveTraded(to, fromWho, taken, givenCopy, fromGold - toGold, toSkins, now));
         }
 
         // ───────────────────────── Shop ─────────────────────────
@@ -2211,16 +2215,24 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return $"{who} pourra échanger dans {wait} game{(wait > 1 ? "s" : string.Empty)}.";
             }
 
+            // A champion once in the run never comes back, as for the wheels, drops and eggs: dead, gone or traded away.
             var incoming = GetChamp(other, otherUid);
-            return incoming is not null && run.Champions.Any(x => x.Status == "alive" && x.Uid != uid && x.Key == incoming.Key)
-                ? $"{who} a déjà {incoming.Name}."
-                : null;
+            var held = incoming is null ? null : run.Champions.FirstOrDefault(x => x.Uid != uid && x.Key == incoming.Key);
+            return held switch
+            {
+                null => null,
+                { Status: "alive" } => $"{who} a déjà {incoming!.Name}.",
+                _ => $"{who} a déjà eu {incoming!.Name} dans sa run : il ne revient pas.",
+            };
         }
 
-        // The champion received by a trade: a copy under a new UID, in the place of the one given.
-        private static NuzlolOutcome ReceiveTraded(NuzlolRunState run, string partner, NuzlolChampion given, NuzlolChampion incoming, int gold, Dictionary<string, List<int>>? skins, DateTime now)
+        private static NuzlolChampion CopyChampion(NuzlolChampion c)
+            => System.Text.Json.JsonSerializer.Deserialize<NuzlolChampion>(System.Text.Json.JsonSerializer.Serialize(c))!;
+
+        // The champion received by a trade (a copy) under a new UID, in the place of the one given, which stays in the
+        // run as traded: the run's history, summary and journal keep it.
+        private static NuzlolOutcome ReceiveTraded(NuzlolRunState run, string partner, NuzlolChampion given, NuzlolChampion ch, int gold, Dictionary<string, List<int>>? skins, DateTime now)
         {
-            var ch = System.Text.Json.JsonSerializer.Deserialize<NuzlolChampion>(System.Text.Json.JsonSerializer.Serialize(incoming))!;
             ch.Uid = $"c{++run.Seq}";
             ch.Affinity = ch.Shiny ? run.Rules.AffinityShiny : run.Rules.AffinityStart;
             ch.Idle = 0;
@@ -2247,7 +2259,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var place = run.Team.IndexOf(given.Uid);
             var list = place >= 0 ? run.Team : run.Pc;
             list[place >= 0 ? place : run.Pc.IndexOf(given.Uid)] = ch.Uid;
-            run.Champions.Remove(given);
+            given.Status = "traded";
+            given.TradedOn = now;
+            given.TradedWith = partner;
+            given.RestLeft = 0;
+            given.Sad = false;
+            given.RenameOpen = false;
+            given.SkinPending = false;
             run.Champions.Add(ch);
             run.LastTradeGame = run.ValidGames;
 

@@ -37,7 +37,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
             Level = c.Level,
             Shiny = c.Shiny,
             Build = c.Build,
-            Place = run.Team.Contains(c.Uid) ? "team" : "pc",
+            Place = c.Status == "traded" ? "traded" : run.Team.Contains(c.Uid) ? "team" : "pc",
         };
 
         /// <summary>

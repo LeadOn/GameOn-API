@@ -210,9 +210,12 @@ Persistence`.
   revérifie tout (`NuzlolEngine.TradeProblem`) et applique `ApplyTrade` aux deux documents, qui perdent leur
   point d'annulation ; les autres offres en attente sur l'un des deux champions sont annulées. Le champion garde
   tout (niveau, builds, runes, shiny, surnom) sauf l'affinité (celle d'un nouveau champion, celle d'un shiny pour
-  un shiny), son skin seulement si le receveur le possède, et prend un nouvel uid. Un échange toutes les
+  un shiny), son skin seulement si le receveur le possède, et prend un nouvel uid. Celui qui part **reste dans sa
+  run**, statut `traded` (`TradedOn`, `TradedWith`), hors équipe et PC : un champion ne sort jamais du document
+  (starter, résumé, journal et games le lisent). Un échange toutes les
   `TradeEvery` games valides par run (5, `LastTradeGame`, `TradeWait`). Refusés : un champion qui n'est plus là,
-  parent d'un œuf en couvaison, un champion que l'autre a déjà (même `Key`), plus d'or que la run n'en a. La run
+  parent d'un œuf en couvaison, un champion que l'autre a déjà eu, vivant, tombé, parti ou échangé (même `Key`,
+  comme les roues, drops et œufs), plus d'or que la run n'en a. La run
   de son propriétaire porte `Trades` (en attente, puis répondues depuis moins de trois jours) et `TradeWait`.
 - **Classement** : `Summary.Score` = games survécues × file (Normale 1, Flex 1,5, Solo/Duo 2) × elo moyen (Fer 1,
   +0,5 par palier, Challenger 5,5 ; 1 en Normale). Le meilleur run de chacun et le classement se trient dessus.

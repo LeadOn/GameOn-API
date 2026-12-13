@@ -36,7 +36,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
         /// <summary>
         /// Champion statuses.
         /// </summary>
-        public static readonly IReadOnlySet<string> ChampionStatuses = new HashSet<string> { "alive", "dead", "gone" };
+        public static readonly IReadOnlySet<string> ChampionStatuses = new HashSet<string> { "alive", "dead", "gone", "traded" };
 
         /// <summary>
         /// The fingerprint of a stored document. Not the run's `UpdatedOn`: a synchronisation writes an active run
