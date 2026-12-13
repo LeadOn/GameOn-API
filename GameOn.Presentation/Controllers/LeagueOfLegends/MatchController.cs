@@ -57,11 +57,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get last games played by summoner.")]
         [SwaggerResponse(200, "Games played.", typeof(List<LoLGame>))]
+        [SwaggerResponse(400, "Unreadable queues filter.")]
         [SwaggerResponse(404, "Player not found / no Riot Games PUUID found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> GetLastGamesForUser(int playerId, int? page, int? size, bool rankedOnly = false, string? queues = null, DateTime? startDate = null, DateTime? endDate = null, string? teamPosition = null)
         {
-            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { PlayerId = playerId, Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = ParseQueueIds(queues), StartDate = startDate, EndDate = endDate, TeamPosition = teamPosition });
+            if (!LoLQueueIds.TryParse(queues, out var queueIds))
+            {
+                return this.BadRequest(LoLQueueIds.Problem);
+            }
+
+            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { PlayerId = playerId, Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = queueIds, StartDate = startDate, EndDate = endDate, TeamPosition = teamPosition });
 
             if (lastGames is not null)
             {
@@ -90,10 +96,16 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get last games played.")]
         [SwaggerResponse(200, "Games played.", typeof(List<LoLGame>))]
+        [SwaggerResponse(400, "Unreadable queues filter.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> GetLastGamesPlayed(int? page, int? size, bool rankedOnly = false, string? queues = null, DateTime? startDate = null, DateTime? endDate = null, bool includeSmurfs = true, bool includeOutOfCrew = false)
         {
-            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = ParseQueueIds(queues), StartDate = startDate, EndDate = endDate, IncludeSmurfs = includeSmurfs, IncludeOutOfCrew = includeOutOfCrew });
+            if (!LoLQueueIds.TryParse(queues, out var queueIds))
+            {
+                return this.BadRequest(LoLQueueIds.Problem);
+            }
+
+            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = queueIds, StartDate = startDate, EndDate = endDate, IncludeSmurfs = includeSmurfs, IncludeOutOfCrew = includeOutOfCrew });
 
             if (lastGames is not null)
             {
@@ -311,24 +323,6 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         public async Task<IActionResult> RecomputeRankChanges(int? playerId = null)
         {
             return this.Ok(await this.mediator.Send(new RecomputeLoLGameRankChangesCommand { PlayerId = playerId }));
-        }
-
-        /// <summary>
-        /// Parses a comma-separated list of queue IDs (e.g. "420,440") into a list of ints.
-        /// </summary>
-        /// <param name="queues">Comma-separated queue IDs.</param>
-        /// <returns>Parsed list, or null if the input is empty.</returns>
-        private static List<int>? ParseQueueIds(string? queues)
-        {
-            if (string.IsNullOrWhiteSpace(queues))
-            {
-                return null;
-            }
-
-            return queues
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(int.Parse)
-                .ToList();
         }
 
         private IActionResult CustomImportResult(ImportCustomLoLGameOutcome outcome)

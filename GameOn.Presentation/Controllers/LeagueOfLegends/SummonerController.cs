@@ -9,6 +9,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.Common.Players.Queries.GetConnectedPlayer;
     using GameOn.Application.Common.Players.Queries.GetPlayerById;
     using GameOn.Application.Common.Services;
+    using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.LinkSmurfAccount;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdateAllPlayerRanks;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummoner;
@@ -81,11 +82,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get a summoner by its ID.", Description = "Get a summoner by its ID, and retrieve its information.")]
         [SwaggerResponse(200, "Summoner is found.", typeof(PlayerDto))]
+        [SwaggerResponse(400, "Unreadable queues filter.")]
         [SwaggerResponse(404, "Player not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> GetSummonerById(int id, LoLStatsPeriod? period, string? queues = null, string? teamPosition = null)
         {
-            var playerInDb = await this.mediator.Send(new GetLeaguePlayerByIdQuery { PlayerId = id, Period = period ?? LoLStatsPeriod.AllTime, QueueIds = ParseQueueIds(queues), TeamPosition = teamPosition });
+            if (!LoLQueueIds.TryParse(queues, out var queueIds))
+            {
+                return this.BadRequest(LoLQueueIds.Problem);
+            }
+
+            var playerInDb = await this.mediator.Send(new GetLeaguePlayerByIdQuery { PlayerId = id, Period = period ?? LoLStatsPeriod.AllTime, QueueIds = queueIds, TeamPosition = teamPosition });
 
             if (playerInDb is not null)
             {
@@ -337,26 +344,6 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
             }
 
             return this.Ok(smurfAccount);
-        }
-
-        /// <summary>
-        /// Parses a comma-separated list of queue IDs (e.g. "420,440") into a list of ints.
-        /// Duplicated from <see cref="MatchController"/>: worth factoring out into a shared
-        /// helper if a third caller shows up.
-        /// </summary>
-        /// <param name="queues">Comma-separated queue IDs.</param>
-        /// <returns>Parsed list, or null if the input is empty.</returns>
-        private static List<int>? ParseQueueIds(string? queues)
-        {
-            if (string.IsNullOrWhiteSpace(queues))
-            {
-                return null;
-            }
-
-            return queues
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(int.Parse)
-                .ToList();
         }
     }
 }
