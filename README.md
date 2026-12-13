@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.9.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.10.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -136,7 +136,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.7.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.10.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -242,6 +242,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.10.0** (2026-12-13) | Code audit. Anonymous refreshes (`PATCH lol/Summoner/{id}`, `ranks`, `PATCH val/player/{id}`, `ranks`) are throttled per resource, 2 min per account and 5 min for the crew, serving stored data meanwhile. `keycloakId` is written for `gameon_admin` only and `fullName` for signed-in users only, wherever a player is embedded. An invalid token on a public route is read as anonymous. A text too long or empty answers 400 with the field (no more 500), a picture over 5 MB answers 413, an unreadable `queues` 400, `PATCH lol/Summoner/{id}` on an unknown player 404 and `GET /Player/me` without a player 401. Game replacements run in a transaction, a failing crew account no longer stops the others, every `GET` stops when the client leaves, the HenrikDev limiter is exact and Riot 429s are retried once. Valorant KAST trades need a teammate of the victim and Riot's ace ceremony wins over the kill count. Every package on its latest .NET 10 release (runtime 10.0.16 fixes CVE-2026-128145), migration `RemoveValGameIsCompletedDefault`, `LLM_PROVIDER` defaults to Groq and refuses an unknown value. |
 | **8.9.0** (2026-12-12) | NuzLoL serves what the fronts used to work out: the meta's `levelSlots` (extra item and spell slots by level) and `summonerSpells` (the spells a run may allow, with their Data Dragon IDs); on each living champion's `championStatus`, `extraItemSlots`, `extraSpellSlots`, `eggWait` and `eggParent`; `GET lol/nuzlol/runs/{id}/eggs/preview?parents=…` (what an egg from these parents could hatch, refused like the buy). Every NuzLoL refusal now answers `{ message, code }` (`NuzlolErrorCodes`: `run_changed` for a run changed since it was read, `queue_taken`, `nothing_to_undo`…), and a toast says `shiny`. All additive. |
 | **8.8.1** (2026-12-12) | NuzLoL: a run is shown as outdated (`outdated`) only when created before the last major rules version (`NuzlolEngine.LatestMajorVersion`, version 2). A minor version, such as version 3 and its retouched values, no longer flags the runs already going. |
 | **8.8.0** (2026-12-12) | The changelog leaves the API: the `Changelog` routes and `latestChangelog` in `GET Common/home` are gone, and migration `Removed_Changelog` drops the table. Each front now ships its players' changelog with its bundle; the API's is this table and the GitHub releases. GameOn! Front must stop calling those routes before this version is deployed. |
