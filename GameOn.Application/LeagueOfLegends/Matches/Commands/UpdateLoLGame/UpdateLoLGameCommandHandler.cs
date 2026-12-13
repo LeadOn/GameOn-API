@@ -65,6 +65,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
                 throw new NotImplementedException("Timeline doesn't exist in Riot Games API!");
             }
 
+            // The stored game is replaced over several SaveChanges (the order the Restrict FKs below impose): one
+            // transaction makes them land together. A failure half-way left the game committed without
+            // participants, teams or timeline, and with its GameVersion still set, so no import ever refilled it.
+            // Opened after the Riot calls, so that no lock is held during an HTTP request.
+            await using var transaction = await this.context.BeginTransactionAsync(cancellationToken);
+
             // Removing old timeline frames (and, by DB cascade, their events) first and committing
             // before touching participants: LoLGameTimelineEvent has a Restrict FK to LoLGameParticipant,
             // so old participants can't be deleted while old events still reference them.
@@ -300,6 +306,10 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
             matchInDb.AceParticipantId = aceParticipantId;
 
             await this.context.SaveChangesAsync(cancellationToken);
+
+            // Committed before the LP recompute below, which keeps the transaction short: the recompute is
+            // idempotent, and every refresh runs it again over the last week.
+            await transaction.CommitAsync(cancellationToken);
 
             // Participants were just deleted and recreated, and their LP changes went with them (cascade).
             // Put back from the snapshots, which a game import never touches. Bounded to this game's own

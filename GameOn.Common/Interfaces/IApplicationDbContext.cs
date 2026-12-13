@@ -7,6 +7,7 @@ namespace GameOn.Common.Interfaces
     using GameOn.Domain;
     using Microsoft.EntityFrameworkCore;
     using Microsoft.EntityFrameworkCore.Infrastructure;
+    using Microsoft.EntityFrameworkCore.Storage;
 
     /// <summary>
     /// Application Database Context interface.
@@ -223,6 +224,15 @@ namespace GameOn.Common.Interfaces
         /// </summary>
         /// <returns><see cref="DatabaseFacade" /> object.</returns>
         DatabaseFacade GetDatabase();
+
+        /// <summary>
+        /// Starts a database transaction: the SaveChanges calls made until it is committed land together or not at
+        /// all. Disposing it without a commit rolls back; the tracked entities, though, keep their changes, so a
+        /// caller that catches the failure must not save with the same context again.
+        /// </summary>
+        /// <param name="cancellationToken">Cancellation token <see cref="CancellationToken"/>.</param>
+        /// <returns>The transaction, to commit then dispose.</returns>
+        Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
 
         /// <summary>
         /// Saves changes to the database context.

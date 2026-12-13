@@ -178,6 +178,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
                 };
             }
 
+            // From here on the stored copy is replaced over several SaveChanges: one transaction makes them land
+            // together, so a failure keeps the previous copy instead of an empty game (the desktop app retries, and
+            // each retry used to wipe it again). Opened after the duplicate check above, which keeps its behaviour;
+            // a brand new game that fails stays an empty row, which the next import replaces.
+            await using var transaction = await this.context.BeginTransactionAsync(cancellationToken);
+
             if (replaced)
             {
                 var oldFrames = await this.context.LeagueOfLegendsGameTimelineFrames.Where(x => x.MatchId == matchId).ToListAsync(cancellationToken);
@@ -308,6 +314,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             matchInDb.AceParticipantId = aceParticipantId;
 
             await this.context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             if (importerId is not null)
             {
