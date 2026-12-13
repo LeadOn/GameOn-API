@@ -33,6 +33,7 @@ namespace GameOn.Presentation.Controllers.Valorant
         /// Get a Premier team by its roster ID (<c>valorantPremierTeamId</c> on a player). Refreshed once a day.
         /// </summary>
         /// <param name="teamId">Premier roster ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with the team, 404 when unknown.</returns>
         [HttpGet]
         [Route("{teamId}")]
@@ -40,9 +41,9 @@ namespace GameOn.Presentation.Controllers.Valorant
         [SwaggerOperation(Summary = "Get a Valorant Premier team.")]
         [SwaggerResponse(200, "The team.", typeof(ValorantPremierTeam))]
         [SwaggerResponse(404, "Unknown team.")]
-        public async Task<IActionResult> GetTeam(string teamId)
+        public async Task<IActionResult> GetTeam(string teamId, CancellationToken cancellationToken)
         {
-            var team = await this.mediator.Send(new GetValorantPremierTeamQuery { TeamId = teamId });
+            var team = await this.mediator.Send(new GetValorantPremierTeamQuery { TeamId = teamId }, cancellationToken);
             return team is null ? this.NotFound() : this.Ok(team);
         }
     }

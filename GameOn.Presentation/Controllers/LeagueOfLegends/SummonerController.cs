@@ -52,6 +52,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="archived">If true, get archived players.</param>
         /// <param name="includeSmurfs">If false, only primary accounts are returned. Defaults to true: smurf accounts hold their own rank and are listed alongside their owner, tagged with <see cref="PlayerDto.PrimaryPlayerId"/>.</param>
         /// <param name="includeOutOfCrew">If true, accounts outside the crew are listed too. Defaults to false: this list is the crew's ladder, and an account outside the crew is one whose numbers we stopped counting. Every entry carries <see cref="PlayerDto.InCrew"/>.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Player list.</returns>
         [HttpGet]
         [Route("")]
@@ -59,14 +60,16 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerOperation(Summary = "Get all League of Legends players in database.")]
         [SwaggerResponse(200, "Players in database.", typeof(List<Player>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll(bool? archived, bool? includeSmurfs, bool? includeOutOfCrew)
+        public async Task<IActionResult> GetAll(bool? archived, bool? includeSmurfs, bool? includeOutOfCrew, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllLeaguePlayersQuery
-            {
-                Archived = archived ?? false,
-                IncludeSmurfs = includeSmurfs ?? true,
-                IncludeOutOfCrew = includeOutOfCrew ?? false,
-            }));
+            return this.Ok(await this.mediator.Send(
+                new GetAllLeaguePlayersQuery
+                {
+                    Archived = archived ?? false,
+                    IncludeSmurfs = includeSmurfs ?? true,
+                    IncludeOutOfCrew = includeOutOfCrew ?? false,
+                },
+                cancellationToken));
         }
 
         /// <summary>
@@ -76,6 +79,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="period">Rolling time window for <see cref="PlayerDto.PerformanceStats"/>. Defaults to all-time.</param>
         /// <param name="queues">Restrict <see cref="PlayerDto.PerformanceStats"/> to these queue IDs, comma-separated (Riot queueId, see LoLQueue).</param>
         /// <param name="teamPosition">Restrict <see cref="PlayerDto.PerformanceStats"/> to games played at this position (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY). Defaults to every role.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Player if found, 404 if not found.</returns>
         [HttpGet]
         [Route("{id:int}")]
@@ -85,14 +89,14 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerResponse(400, "Unreadable queues filter.")]
         [SwaggerResponse(404, "Player not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetSummonerById(int id, LoLStatsPeriod? period, string? queues = null, string? teamPosition = null)
+        public async Task<IActionResult> GetSummonerById(int id, LoLStatsPeriod? period, string? queues = null, string? teamPosition = null, CancellationToken cancellationToken = default)
         {
             if (!LoLQueueIds.TryParse(queues, out var queueIds))
             {
                 return this.BadRequest(LoLQueueIds.Problem);
             }
 
-            var playerInDb = await this.mediator.Send(new GetLeaguePlayerByIdQuery { PlayerId = id, Period = period ?? LoLStatsPeriod.AllTime, QueueIds = queueIds, TeamPosition = teamPosition });
+            var playerInDb = await this.mediator.Send(new GetLeaguePlayerByIdQuery { PlayerId = id, Period = period ?? LoLStatsPeriod.AllTime, QueueIds = queueIds, TeamPosition = teamPosition }, cancellationToken);
 
             if (playerInDb is not null)
             {
@@ -111,6 +115,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="limit">Limit.</param>
         /// <param name="granularity">When set, only the last rank snapshot of each period (day/week/month) is returned, instead of every change.</param>
         /// <param name="days">How many days back to look when <paramref name="granularity"/> is set. Defaults to a sensible window for the chosen granularity.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("{id:int}/rank")]
@@ -119,10 +124,10 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerResponse(200, "List of rank history.", typeof(List<LeagueOfLegendsRankHistory>))]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetRankHistory(int id, int? limit, LoLRankHistoryGranularity? granularity, int? days)
+        public async Task<IActionResult> GetRankHistory(int id, int? limit, LoLRankHistoryGranularity? granularity, int? days, CancellationToken cancellationToken)
         {
 #pragma warning disable CS8601 // Possible null reference assignment.
-            return this.Ok(await this.mediator.Send(new GetSummonerRankHistoryQuery { PlayerId = id, Limit = limit, Granularity = granularity, Days = days }));
+            return this.Ok(await this.mediator.Send(new GetSummonerRankHistoryQuery { PlayerId = id, Limit = limit, Granularity = granularity, Days = days }, cancellationToken));
 #pragma warning restore CS8601 // Possible null reference assignment.
         }
 
@@ -133,6 +138,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="queue">Queue restriction: All (both ranked queues), Solo or Flex.</param>
         /// <param name="limit">How many of the most recent games to return. Defaults to 50.</param>
         /// <param name="days">How many days back to look. No restriction when omitted.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("{id:int}/rank/changes")]
@@ -140,9 +146,9 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerOperation(Summary = "Get the LP won or lost in each of the summoner's last ranked games, oldest first.")]
         [SwaggerResponse(200, "Ranked games with their LP change (null when it couldn't be attributed).", typeof(List<LoLGameRankChangeDto>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetRankChanges(int id, LoLQueueFilter queue = LoLQueueFilter.All, int? limit = null, int? days = null)
+        public async Task<IActionResult> GetRankChanges(int id, LoLQueueFilter queue = LoLQueueFilter.All, int? limit = null, int? days = null, CancellationToken cancellationToken = default)
         {
-            return this.Ok(await this.mediator.Send(new GetSummonerRankChangesQuery { PlayerId = id, Queue = queue, Limit = limit, Days = days }));
+            return this.Ok(await this.mediator.Send(new GetSummonerRankChangesQuery { PlayerId = id, Queue = queue, Limit = limit, Days = days }, cancellationToken));
         }
 
         /// <summary>

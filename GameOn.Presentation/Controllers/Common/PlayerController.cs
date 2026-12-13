@@ -47,6 +47,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// <summary>
         /// Gets connected user from Database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with user account, 401 if not authorized, 500 if something bad happens.</returns>
         [HttpGet]
         [Authorize]
@@ -56,9 +57,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerResponse(200, "Current user profile.", typeof(Player))]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetConnected()
+        public async Task<IActionResult> GetConnected(CancellationToken cancellationToken)
         {
-            var player = await this.mediator.Send(new GetConnectedPlayerQuery { ConnectedPlayer = this.User.GetConnectedPlayer() });
+            var player = await this.mediator.Send(new GetConnectedPlayerQuery { ConnectedPlayer = this.User.GetConnectedPlayer() }, cancellationToken);
 
             // No player for a valid token: its subject cannot be stored (see GetConnectedPlayerQueryHandler).
             return player is null ? this.Unauthorized() : this.Ok(player);
@@ -68,6 +69,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// Get a player by its ID.
         /// </summary>
         /// <param name="id">Player ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Player if found, 404 if not found.</returns>
         [HttpGet]
         [Route("{id:int}")]
@@ -76,9 +78,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerResponse(200, "Player is found.", typeof(Player))]
         [SwaggerResponse(404, "Player not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetById(int id)
+        public async Task<IActionResult> GetById(int id, CancellationToken cancellationToken)
         {
-            var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = id });
+            var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = id }, cancellationToken);
 
             if (playerInDb is not null)
             {
@@ -95,6 +97,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// </summary>
         /// <param name="archived">If true, get archived players.</param>
         /// <param name="includeSmurfs">If false, only primary accounts are returned. Defaults to true: smurf accounts are listed like any other, tagged with their owner's ID in <see cref="Player.PrimaryPlayerId"/>.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Player list.</returns>
         [HttpGet]
         [Route("")]
@@ -102,9 +105,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get all players in database.")]
         [SwaggerResponse(200, "Players in database.", typeof(List<Player>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll(bool? archived, bool? includeSmurfs)
+        public async Task<IActionResult> GetAll(bool? archived, bool? includeSmurfs, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllPlayersQuery { Archived = archived ?? false, IncludeSmurfs = includeSmurfs ?? true }));
+            return this.Ok(await this.mediator.Send(new GetAllPlayersQuery { Archived = archived ?? false, IncludeSmurfs = includeSmurfs ?? true }, cancellationToken));
         }
 
         /// <summary>
@@ -112,6 +115,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// </summary>
         /// <param name="playerId">Player ID.</param>
         /// <param name="seasonId">Season ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Player list.</returns>
         [HttpGet]
         [Route("{playerId}/stats")]
@@ -119,9 +123,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get all stats of a user.", Description = "Get all statistics for each platform of a user.")]
         [SwaggerResponse(200, "List of stats.", typeof(FifaPlayerStatsDto))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetPlayerStats(int playerId, int? seasonId)
+        public async Task<IActionResult> GetPlayerStats(int playerId, int? seasonId, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetPlayerStatsQuery { PlayerId = playerId, SeasonId = seasonId }));
+            return this.Ok(await this.mediator.Send(new GetPlayerStatsQuery { PlayerId = playerId, SeasonId = seasonId }, cancellationToken));
         }
 
         /// <summary>
@@ -208,6 +212,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// Gets profile picture from network attached storage.
         /// </summary>
         /// <param name="playerId">Player ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>File.</returns>
         [HttpGet]
         [Route("{playerId}/pp")]
@@ -215,9 +220,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerResponse(200, "Player's profile picture from server.", typeof(FileStreamResult))]
         [SwaggerResponse(404, "No profile picture found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetPlayerProfilePicture(int playerId)
+        public async Task<IActionResult> GetPlayerProfilePicture(int playerId, CancellationToken cancellationToken)
         {
-            var ppDto = await this.mediator.Send(new GetProfilePictureQuery { PlayerId = playerId });
+            var ppDto = await this.mediator.Send(new GetProfilePictureQuery { PlayerId = playerId }, cancellationToken);
 
             if (ppDto.FileStream is null)
             {

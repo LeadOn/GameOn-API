@@ -36,6 +36,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// <summary>
         /// Get all highlights in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Highlight list.</returns>
         [HttpGet]
         [Route("")]
@@ -43,9 +44,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get all Highlights in database.")]
         [SwaggerResponse(200, "Highlights in database.", typeof(List<Highlight>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllHighlightsQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllHighlightsQuery(), cancellationToken));
         }
 
         /// <summary>

@@ -34,6 +34,7 @@ namespace GameOn.Presentation.Controllers
         /// <summary>
         /// Gets admin dashboard stats.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult objects.</returns>
         [HttpGet]
         [Route("dashboard")]
@@ -43,9 +44,9 @@ namespace GameOn.Presentation.Controllers
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(403, "Not enough roles.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAdminDashboard()
+        public async Task<IActionResult> GetAdminDashboard(CancellationToken cancellationToken)
         {
-            var adminDashboard = await this.mediator.Send(new GetAdminDashboardStatsQuery { ConnectedPlayer = this.User.GetConnectedPlayer() });
+            var adminDashboard = await this.mediator.Send(new GetAdminDashboardStatsQuery { ConnectedPlayer = this.User.GetConnectedPlayer() }, cancellationToken);
 
             if (adminDashboard is null)
             {

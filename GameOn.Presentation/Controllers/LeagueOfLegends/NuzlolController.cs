@@ -48,20 +48,22 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <summary>
         /// Gets the patch data and rules NuzLoL renders.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The meta.</returns>
         [HttpGet("meta")]
         [SwaggerOperation(Summary = "Champions, items, keystones, shop and default rules.")]
-        public async Task<ActionResult<NuzlolMetaDto>> GetMeta()
-            => this.Ok(await this.mediator.Send(new GetNuzlolMetaQuery()));
+        public async Task<ActionResult<NuzlolMetaDto>> GetMeta(CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolMetaQuery(), cancellationToken));
 
         /// <summary>
         /// Gets the signed-in player's NuzLoL state.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The player's runs and defaults.</returns>
         [HttpGet("me")]
         [Authorize]
-        public async Task<ActionResult<NuzlolMeDto>> GetMe()
-            => this.Ok(await this.mediator.Send(new GetNuzlolMeQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin") }));
+        public async Task<ActionResult<NuzlolMeDto>> GetMe(CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolMeQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin") }, cancellationToken));
 
         /// <summary>
         /// Stores the skins the signed-in player owns, read from the League client by the local bridge.
@@ -86,41 +88,45 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <summary>
         /// Gets the crew's survival leaderboard.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The leaderboard.</returns>
         [HttpGet("leaderboard")]
-        public async Task<ActionResult<List<NuzlolLeaderboardEntryDto>>> GetLeaderboard()
-            => this.Ok(await this.mediator.Send(new GetNuzlolLeaderboardQuery()));
+        public async Task<ActionResult<List<NuzlolLeaderboardEntryDto>>> GetLeaderboard(CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolLeaderboardQuery(), cancellationToken));
 
         /// <summary>
         /// Gets a player's runs.
         /// </summary>
         /// <param name="playerId">Player ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The runs, latest first.</returns>
         [HttpGet("player/{playerId:int}/runs")]
-        public async Task<ActionResult<List<NuzlolRunCardDto>>> GetPlayerRuns(int playerId)
-            => this.Ok(await this.mediator.Send(new GetNuzlolPlayerRunsQuery { PlayerId = playerId }));
+        public async Task<ActionResult<List<NuzlolRunCardDto>>> GetPlayerRuns(int playerId, CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolPlayerRunsQuery { PlayerId = playerId }, cancellationToken));
 
         /// <summary>
         /// Gets the NuzLoL runs that recorded some crew games.
         /// </summary>
         /// <param name="matchIds">Match IDs, repeated or comma-separated (at most 50 are read).</param>
         /// <param name="playerId">LoL account to keep to, or none for every crew account in those games.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>One entry per run and game, in the order the match IDs were given.</returns>
         [HttpGet("games")]
         [SwaggerOperation(Summary = "Which runs recorded these games, with each game's record in the run.")]
-        public async Task<ActionResult<List<NuzlolGameLinkDto>>> GetGameLinks([FromQuery] List<string> matchIds, [FromQuery] int? playerId)
-            => this.Ok(await this.mediator.Send(new GetNuzlolGameLinksQuery { MatchIds = matchIds, PlayerId = playerId }));
+        public async Task<ActionResult<List<NuzlolGameLinkDto>>> GetGameLinks([FromQuery] List<string> matchIds, [FromQuery] int? playerId, CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolGameLinksQuery { MatchIds = matchIds, PlayerId = playerId }, cancellationToken));
 
         /// <summary>
         /// Gets a run.
         /// </summary>
         /// <param name="id">Run ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The run.</returns>
         [HttpGet("runs/{id:int}")]
-        public async Task<ActionResult<NuzlolRunDto>> GetRun(int id)
+        public async Task<ActionResult<NuzlolRunDto>> GetRun(int id, CancellationToken cancellationToken)
         {
             var viewer = this.User.Identity?.IsAuthenticated == true ? this.User.GetConnectedPlayer() : null;
-            return this.Ok(await this.mediator.Send(new GetNuzlolRunQuery { RunId = id, ConnectedPlayer = viewer }));
+            return this.Ok(await this.mediator.Send(new GetNuzlolRunQuery { RunId = id, ConnectedPlayer = viewer }, cancellationToken));
         }
 
         /// <summary>
@@ -128,11 +134,12 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// </summary>
         /// <param name="id">Run ID.</param>
         /// <param name="parents">The UIDs of the parents chosen: one or two.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The preview.</returns>
         [HttpGet("runs/{id:int}/eggs/preview")]
         [SwaggerOperation(Summary = "The champions an egg from these parents could hatch (400 when a parent may not be one, 503 without positions and regions).")]
-        public async Task<ActionResult<NuzlolEggPreviewDto>> GetEggPreview(int id, [FromQuery] List<string> parents)
-            => this.Ok(await this.mediator.Send(new GetNuzlolEggPreviewQuery { RunId = id, Parents = parents }));
+        public async Task<ActionResult<NuzlolEggPreviewDto>> GetEggPreview(int id, [FromQuery] List<string> parents, CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolEggPreviewQuery { RunId = id, Parents = parents }, cancellationToken));
 
         /// <summary>
         /// Starts a new run; the run being played is archived. Rules sent by a player who is not an admin are ignored.
@@ -171,21 +178,23 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <summary>
         /// Lists every run, any status, the latest changed first. Admins only.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The runs.</returns>
         [HttpGet("admin/runs")]
         [Authorize(Roles = "gameon_admin")]
-        public async Task<ActionResult<List<NuzlolAdminRunDto>>> GetAdminRuns()
-            => this.Ok(await this.mediator.Send(new GetNuzlolAdminRunsQuery()));
+        public async Task<ActionResult<List<NuzlolAdminRunDto>>> GetAdminRuns(CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolAdminRunsQuery(), cancellationToken));
 
         /// <summary>
         /// Gets a run with its whole document, to edit it. Admins only.
         /// </summary>
         /// <param name="id">Run ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The run and its document.</returns>
         [HttpGet("admin/runs/{id:int}")]
         [Authorize(Roles = "gameon_admin")]
-        public async Task<ActionResult<NuzlolAdminRunDocumentDto>> GetAdminRun(int id)
-            => this.Ok(await this.mediator.Send(new GetNuzlolAdminRunQuery { RunId = id }));
+        public async Task<ActionResult<NuzlolAdminRunDocumentDto>> GetAdminRun(int id, CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetNuzlolAdminRunQuery { RunId = id }, cancellationToken));
 
         /// <summary>
         /// Replaces a run's document, for the cases the rules did not foresee. Admins only. Refused (409) when the run

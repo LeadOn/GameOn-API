@@ -35,6 +35,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// <summary>
         /// Get all platforms in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Platform list.</returns>
         [HttpGet]
         [Route("")]
@@ -42,15 +43,16 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get all gaming platforms in database.")]
         [SwaggerResponse(200, "Platform in database.", typeof(List<Player>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllPlatformsQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllPlatformsQuery(), cancellationToken));
         }
 
         /// <summary>
         /// Get platform by ID.
         /// </summary>
         /// <param name="platformId">Platform ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("{platformId:int}")]
@@ -59,9 +61,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerResponse(200, "Platform.", typeof(Platform))]
         [SwaggerResponse(404, "Platform not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetById(int platformId)
+        public async Task<IActionResult> GetById(int platformId, CancellationToken cancellationToken)
         {
-            var platformInDb = await this.mediator.Send(new GetPlatformByIdQuery { PlatformId = platformId });
+            var platformInDb = await this.mediator.Send(new GetPlatformByIdQuery { PlatformId = platformId }, cancellationToken);
 
             if (platformInDb is null)
             {

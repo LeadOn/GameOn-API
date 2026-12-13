@@ -47,6 +47,10 @@ Persistence`.
 
 - Les handlers travaillent sur `IApplicationDbContext` (dans `GameOn.Common/Interfaces`), **jamais** sur
   `GameOnContext` directement. Il n'y a pas de repositories.
+- Une route `GET` prend `CancellationToken cancellationToken` (`= default` derrière des paramètres optionnels) et
+  le passe à `Send` : une lecture s'arrête quand le client abandonne. Une écriture ne le prend pas et va au bout
+  (la plupart ne sont pas atomiques) ; une lecture qui écrit ne passe pas le jeton à son écriture (l'import Riot
+  de `GetLastGamesPlayed`, celui de HenrikDev de `GetLastValGamesPlayed`).
 - Une feature = un dossier `<Jeu>/<Domaine>/Commands|Queries/<Nom>/` avec `<Nom>Command|Query.cs` et son
   `Handler`. Les jeux : `FIFA`, `LeagueOfLegends`, `Valorant` ; le socle partagé dans `Common`.
 - Une logique pure et testable (calcul, règle de décision) va dans une classe statique du dossier
