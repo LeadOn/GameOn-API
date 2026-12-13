@@ -54,7 +54,7 @@ namespace GameOn.External
 
             // HenrikDev clients also carry the rate limit handler: every call has to go through it,
             // and its state is shared because the quota belongs to the key.
-            services.AddSingleton<HenrikDevRateLimitState>();
+            services.AddSingleton(_ => new HenrikDevRateLimitState());
             services.AddTransient<HenrikDevRateLimitHandler>();
             services.AddHttpClient<IValorantAccountService, ValorantAccountService>().AddHttpMessageHandler<HenrikDevRateLimitHandler>();
             services.AddHttpClient<IValorantMmrService, ValorantMmrService>().AddHttpMessageHandler<HenrikDevRateLimitHandler>();
