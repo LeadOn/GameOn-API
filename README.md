@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.10.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.11.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -87,9 +87,8 @@ Data Dragon and CommunityDragon. Served to JungleDiff.
   the queue (Normal 1, Flex 1.5, Solo/Duo 2) × the average elo (Iron 1, 0.5 more per tier).
   `GET lol/pokelol/games?matchIds=…&playerId=` tells which runs recorded some crew games, with each
   game's record in the run: JungleDiff's PokeLoL badges in a match history and its match page band.
-  The fronts only show the rules: the meta gives the slots each level opens (`levelSlots`) and the
-  summoner spells allowed (`summonerSpells`), a run gives each living champion's slots and egg wait
-  (`championStatus`), `GET lol/pokelol/runs/{id}/eggs/preview?parents=…` what an egg could hatch.
+  The fronts only show the rules: the meta gives the item slots each level opens (`levelSlots`), a run
+  gives each living champion's slots, egg wait and whether its rest is waived (`championStatus`), `GET lol/pokelol/runs/{id}/eggs/preview?parents=…` what an egg could hatch.
   A refusal answers `{ message, code }`: the French message for the player, a stable code for the
   front (`run_changed`, `queue_taken`, `nothing_to_undo`, `run_not_found`, `not_owner`,
   `unknown_action`, `riot_id_missing`, `wrong_account`, else `refused`, `unauthenticated`,
@@ -136,7 +135,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.10.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.11.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -242,6 +241,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.11.0** (2026-12-13) | PokeLoL rules version 4 (minor). Summoner spells are no longer imposed, on every run: the engine stops recording and judging them, and the meta's `summonerSpells`, `championStatus.extraSpellSlots`, `levelSlots.spells` and the `spell` action are removed. A resting champion plays as usual when no other team champion can be picked (each resting or not owned in League), told by `championStatus.restWaived`. A new champion starts at 0 affinity; an admin's saved defaults are brought up once (`rules.revision`). A new free `order` action puts the team or the PC in the player's order. Double XP and gold objectives come back, rare (`eventChance` 10 %, `doubleXpShare` 30 % of those). Trades between two players' runs of the same queue, gold on either side: `GET runs/{id}/trade-partners`, `POST runs/{id}/trades`, `POST trades/{id}/{accept\|refuse\|cancel}`, one every `tradeEvery` (5) games; the champion given stays in its run as `traded`, and a run never receives a champion it has had; migration `Added_PokelolTrade` (table `PokelolTrade`). |
 | **8.10.0** (2026-12-13) | Code audit. Anonymous refreshes (`PATCH lol/Summoner/{id}`, `ranks`, `PATCH val/player/{id}`, `ranks`) are throttled per resource, 2 min per account and 5 min for the crew, serving stored data meanwhile. `keycloakId` is written for `gameon_admin` only and `fullName` for signed-in users only, wherever a player is embedded. An invalid token on a public route is read as anonymous. A text too long or empty answers 400 with the field (no more 500), a picture over 5 MB answers 413, an unreadable `queues` 400, `PATCH lol/Summoner/{id}` on an unknown player 404 and `GET /Player/me` without a player 401. Game replacements run in a transaction, a failing crew account no longer stops the others, every `GET` stops when the client leaves, the HenrikDev limiter is exact and Riot 429s are retried once. Valorant KAST trades need a teammate of the victim and Riot's ace ceremony wins over the kill count. Every package on its latest .NET 10 release (runtime 10.0.16 fixes CVE-2026-128145), migration `RemoveValGameIsCompletedDefault`, `LLM_PROVIDER` defaults to Groq and refuses an unknown value. |
 | **8.9.0** (2026-12-12) | PokeLoL serves what the fronts used to work out: the meta's `levelSlots` (extra item and spell slots by level) and `summonerSpells` (the spells a run may allow, with their Data Dragon IDs); on each living champion's `championStatus`, `extraItemSlots`, `extraSpellSlots`, `eggWait` and `eggParent`; `GET lol/pokelol/runs/{id}/eggs/preview?parents=…` (what an egg from these parents could hatch, refused like the buy). Every PokeLoL refusal now answers `{ message, code }` (`PokelolErrorCodes`: `run_changed` for a run changed since it was read, `queue_taken`, `nothing_to_undo`…), and a toast says `shiny`. All additive. |
 | **8.8.1** (2026-12-12) | PokeLoL: a run is shown as outdated (`outdated`) only when created before the last major rules version (`PokelolEngine.LatestMajorVersion`, version 2). A minor version, such as version 3 and its retouched values, no longer flags the runs already going. |

@@ -39,11 +39,5 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// Gets or sets the rune pages, one per keystone.
         /// </summary>
         public List<PokelolRunePage> Pages { get; set; } = new List<PokelolRunePage>();
-
-        /// <summary>
-        /// Gets or sets the summoner spell pairs, most played first. Empty in the shipped snapshot: the position's
-        /// usual pair is imposed then (<see cref="PokelolBuildPool.DefaultSpells"/>).
-        /// </summary>
-        public List<List<int>> Spells { get; set; } = new List<List<int>>();
     }
 }

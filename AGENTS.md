@@ -184,11 +184,39 @@ Persistence`.
   les règles d'une run existante). La v3 (2026-12-12) en est faite : `KillDropStep` (+1 % par kill de plus sur
   le même champion), `SupportAssistDrops` (les assists tentent le drop en game support, après les kills),
   `LeaveChances` (10 / 20 / 50 % de départ après la tristesse), affinité max 3, triste à 6. Une valeur par
-  défaut changée dans `PokelolRules` ne touche que les runs neuves.
-- **Événements** : depuis le 2026-12-12, une game est une game de capture ou rien (`NextEvent` null,
-  `Upcoming` à null) — plus de double XP ni d'objectif payé en or, pour toutes les runs (`UpgradeRun` retire
-  celui déjà planifié). `DrawEvent` et les objectifs restent pour les événements à venir, que l'utilisateur
-  conçoit lui-même.
+  défaut changée dans `PokelolRules` ne touche que les runs neuves. La v4 (2026-12-13, mineure) : `AffinityStart` à 0
+  (1 avant) ; les défauts qu'un admin a enregistrés sont remontés une fois par `FillNewRules` (`Revision` <
+  `PokelolRuleBook.RulesRevision`), puis gardés tels qu'il les règle.
+- **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les
+  juge plus, et la méta ne les sert plus (`SummonerSpells`, `ExtraSpellSlots`, l'action `spell` retirés). Un ancien
+  document qui en porte se lit encore : les champs inconnus sont ignorés.
+- **Repos** : un champion à la limite d'affinité se repose (`BlockedByRest`) — sauf si aucun autre champion de
+  l'équipe ne peut être pris, chacun au repos ou non possédé dans League (`HasOtherPlayable`, avec la liste de
+  `ctx.OwnedChampions` quand l'app l'a envoyée) : il joue alors normalement, et la run le dit
+  (`ChampionStatus.RestWaived`). La même règle dit quand un repos commence.
+- **Ordre de l'équipe et du PC** : `order` (`OrderChampions`, gratuit, gardé dans l'annulation) prend la liste
+  entière dans son nouvel ordre ; une liste qui n'a pas exactement les mêmes champions est refusée.
+- **Événements** : une game est une game de capture, un double XP, un objectif payé en or, ou rien. Depuis le
+  2026-12-13 le double XP et les objectifs sont rares, pour toutes les runs : `PokelolRuleBook.DrawEvent` en tire un
+  dans `EventChance` % des games (10), dont `DoubleXpShare` % de double XP (30) ; le tirage est déterministe
+  (`DrawEventFor`, sur l'id de la run et le nombre de games valides), donc `Upcoming` annonce les mêmes que ceux
+  que la game portera. `UpgradeRun` en planifie un sur une run qui n'en a pas. Ces règles ne sont pas nommées
+  `DoubleXpChance` : les anciens documents portent ce nom avec une autre valeur. Un système d'événements plus
+  large, l'utilisateur le conçoit lui-même : n'en construire aucun sans qu'il le demande.
+- **Échanges** : un champion contre un champion entre deux runs en cours (actives ou en pause) de deux personnes
+  différentes, dans la même file, de l'or en plus d'un côté ou de l'autre. Une offre est une ligne de
+  `PokelolTrade` (`pending`, puis `accepted` / `refused` / `cancelled`), pas un morceau du document : rien ne bouge
+  avant l'acceptation. `PokelolTradeService` prend les deux verrous de run dans l'ordre des ids, relit l'offre,
+  revérifie tout (`PokelolEngine.TradeProblem`) et applique `ApplyTrade` aux deux documents, qui perdent leur
+  point d'annulation ; les autres offres en attente sur l'un des deux champions sont annulées. Le champion garde
+  tout (niveau, builds, runes, shiny, surnom) sauf l'affinité (celle d'un nouveau champion, celle d'un shiny pour
+  un shiny), son skin seulement si le receveur le possède, et prend un nouvel uid. Celui qui part **reste dans sa
+  run**, statut `traded` (`TradedOn`, `TradedWith`), hors équipe et PC : un champion ne sort jamais du document
+  (starter, résumé, journal et games le lisent). Un échange toutes les
+  `TradeEvery` games valides par run (5, `LastTradeGame`, `TradeWait`). Refusés : un champion qui n'est plus là,
+  parent d'un œuf en couvaison, un champion que l'autre a déjà eu, vivant, tombé, parti ou échangé (même `Key`,
+  comme les roues, drops et œufs), plus d'or que la run n'en a. La run
+  de son propriétaire porte `Trades` (en attente, puis répondues depuis moins de trois jours) et `TradeWait`.
 - **Classement** : `Summary.Score` = games survécues × file (Normale 1, Flex 1,5, Solo/Duo 2) × elo moyen (Fer 1,
   +0,5 par palier, Challenger 5,5 ; 1 en Normale). Le meilleur run de chacun et le classement se trient dessus.
 - **Games et runs** : une run garde ses games dans son document, il n'y a pas de table de liens.
@@ -216,9 +244,8 @@ Persistence`.
   `UnownedHalfDecay` (runs neuves) fait perdre à un champion non possédé un point d'affinité une game sur deux
   (`HalfDecay`) ; sans liste connue, rien ne change.
 - **Les fronts affichent les règles, ils ne les décident pas** : tout ce qu'un front devrait recalculer est servi.
-  La méta donne `LevelSlots` (objets et sorts en plus par niveau, de `ExtraSlotsAt` / `SpellSlotsAt`) et
-  `SummonerSpells` (`RiftSpells`, avec l'ID Data Dragon de `RiftSpellKeys`, dans l'ordre `RiftSpellOrder`) ; le
-  `ChampionStatus` de chaque champion en vie, `ExtraItemSlots`, `ExtraSpellSlots`, `EggWait` et `EggParent`
+  La méta donne `LevelSlots` (objets en plus par niveau, de `ExtraSlotsAt`) ; le
+  `ChampionStatus` de chaque champion en vie, `RestWaived`, `ExtraItemSlots`, `EggWait` et `EggParent`
   (`PokelolRuleBook.EggWait` / `CanParentEgg`, ceux de l'achat d'œuf) ; `GET runs/{id}/eggs/preview?parents=`
   (`PokelolEngine.EggPreview`) ce qu'un œuf de ces parents pourrait donner, refusé comme l'achat — l'achat et
   l'aperçu partagent `EggParentOrFail` et `EggPool` : ne pas les dédoubler. Une règle qu'un front recopie est un

@@ -83,12 +83,6 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? ExtraKeystone { get; set; }
 
         /// <summary>
-        /// Gets or sets the extra summoner spells allowed, one slot at levels 3, 5 and 8 (0 for a slot not chosen
-        /// yet). Final once chosen.
-        /// </summary>
-        public List<int> ExtraSpells { get; set; } = new List<int>();
-
-        /// <summary>
         /// Gets or sets the one-time perks already spent.
         /// </summary>
         public PokelolPerksUsed PerksUsed { get; set; } = new PokelolPerksUsed();
@@ -109,7 +103,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Level { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets the status: alive, dead (lost a game) or gone (left from neglect).
+        /// Gets or sets the status: alive, dead (lost a game), gone (left from neglect) or traded (given to another
+        /// player's run, see <see cref="TradedWith"/>).
         /// </summary>
         public string Status { get; set; } = "alive";
 
@@ -157,7 +152,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public DateTime ObtainedOn { get; set; }
 
         /// <summary>
-        /// Gets or sets how it joined: starter, wheel, kill or egg.
+        /// Gets or sets how it joined: starter, wheel, kill, egg or trade.
         /// </summary>
         public string ObtainedHow { get; set; } = "starter";
 
@@ -195,6 +190,16 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets how many times it was brought back.
         /// </summary>
         public int Revived { get; set; }
+
+        /// <summary>
+        /// Gets or sets when it was given to another player's run (status traded).
+        /// </summary>
+        public DateTime? TradedOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the name of the player it was given to (status traded).
+        /// </summary>
+        public string? TradedWith { get; set; }
 
         /// <summary>
         /// Gets or sets the champion's stats over the run.

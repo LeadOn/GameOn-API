@@ -125,9 +125,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 status[c.Uid] = new PokelolChampionStatusDto
                 {
                     Resting = PokelolRuleBook.IsResting(c),
+                    RestWaived = PokelolRuleBook.IsResting(c) && run.Team.Contains(c.Uid) && !PokelolRuleBook.HasOtherPlayable(run, c, ctx?.OwnedChampions),
                     Risks = PokelolRuleBook.LeaveRisks(run, c),
                     ExtraItemSlots = PokelolRuleBook.ExtraSlotsAt(c.Level),
-                    ExtraSpellSlots = PokelolRuleBook.SpellSlotsAt(c.Level),
                     EggWait = PokelolRuleBook.EggWait(run, c),
                     EggParent = PokelolRuleBook.CanParentEgg(run, c),
                 };
@@ -148,6 +148,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 OwnedSkins = ctx is null ? new Dictionary<string, List<PokelolSkinDto>>() : OwnedSkins(run, ctx),
                 OwnedChampions = ctx?.OwnedChampions?.OrderBy(k => int.TryParse(k, out var n) ? n : int.MaxValue).ToList(),
                 Upcoming = PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount),
+                TradeWait = PokelolEngine.TradeWait(run),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,
             };

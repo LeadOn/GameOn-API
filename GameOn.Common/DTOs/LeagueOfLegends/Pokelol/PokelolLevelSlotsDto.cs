@@ -16,10 +16,5 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the extra item slots.
         /// </summary>
         public int Items { get; set; }
-
-        /// <summary>
-        /// Gets or sets the extra summoner spell slots.
-        /// </summary>
-        public int Spells { get; set; }
     }
 }

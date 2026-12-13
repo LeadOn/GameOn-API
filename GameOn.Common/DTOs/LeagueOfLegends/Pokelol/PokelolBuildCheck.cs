@@ -34,11 +34,6 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool BadRunes { get; set; }
 
         /// <summary>
-        /// Gets or sets the summoner spells taken outside the ones allowed.
-        /// </summary>
-        public List<int> BadSpells { get; set; } = new List<int>();
-
-        /// <summary>
         /// Gets or sets the items kept more than two minutes outside the build during the game (desktop app), on games
         /// applied before 2026-12-10: the live check only warns since.
         /// </summary>

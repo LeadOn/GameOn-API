@@ -18,6 +18,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Resting { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the champion rests but plays normally all the same: nobody else of the
+        /// team can be played (resting too, or not owned in League). Its rest only runs down on games played without it.
+        /// </summary>
+        public bool RestWaived { get; set; }
+
+        /// <summary>
         /// Gets or sets the risks of leaving, and what to do.
         /// </summary>
         public List<PokelolLeaveRisk> Risks { get; set; } = new List<PokelolLeaveRisk>();
@@ -27,12 +33,6 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// fills none: it plays what it wants.
         /// </summary>
         public int ExtraItemSlots { get; set; }
-
-        /// <summary>
-        /// Gets or sets how many extra summoner spell slots the champion's level opens (one at levels 3, 5 and 8). A shiny
-        /// fills none.
-        /// </summary>
-        public int ExtraSpellSlots { get; set; }
 
         /// <summary>
         /// Gets or sets the valid games the champion still waits before it may parent another egg; 0 when it may.

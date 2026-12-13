@@ -48,7 +48,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         {
             var catalog = ctx.Catalog;
             var changed = PokelolEngine.EnsureKits(run, key => Known(run, key, catalog), catalog);
-            changed |= PokelolEngine.RepairKitSpells(run, key => Known(run, key, catalog));
             changed |= PokelolEngine.RepairRiftItems(run, catalog);
             changed |= PokelolEngine.RepairSupportArchetypes(run, catalog);
 

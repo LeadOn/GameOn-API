@@ -10,8 +10,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
     using Xunit;
 
     /// <summary>
-    /// The rules of version 2: rests instead of whims, sadness counted to a certain leave, the whole rune page and
-    /// the summoner spells imposed, items checked during the game, the defeat when the team falls, the end at
+    /// The rules of version 2: rests instead of whims, sadness counted to a certain leave, the whole rune page
+    /// imposed, items checked during the game, the defeat when the team falls, the end at
     /// Challenger, runs set aside. An older run keeps going without the stricter ones.
     /// </summary>
     public class PokelolRulesV2Tests
@@ -231,57 +231,40 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// The summoner spells are imposed; an extra one from level 3 allows another.
+        /// A resting champion plays normally when every other champion of the team rests too or is not owned in League:
+        /// nobody else could be picked. Unknown owned champions (no desktop app) change nothing.
         /// </summary>
         [Fact]
-        public void SummonerSpellsAreImposed()
+        public void ARestingChampionPlaysWhenTheOthersCannotBePicked()
         {
-            var (run, annie, _) = Run();
-            annie.Kit.Spells = new List<int> { 4, 14 };
+            var (run, annie, garen) = Run();
+            annie.Affinity = run.Rules.ObedienceLimit;
+            annie.RestLeft = 2;
 
-            var bad = Play(run, PokelolTestData.Annie, win: true, spells: new List<int> { 4, 12 }).BuildCheck!;
-            Assert.Equal(new List<int> { 12 }, bad.BadSpells);
+            Assert.False(Play(run, PokelolTestData.Annie, win: true).Valid);
 
-            annie.Level = 3;
-            PokelolEngine.SetExtraSpell(run, annie.Uid, 0, 12, DateTime.UtcNow);
-            Assert.True(Play(run, PokelolTestData.Annie, win: true, spells: new List<int> { 4, 12 }).BuildCheck!.Ok);
-            Assert.Throws<PokelolEngineException>(() => PokelolEngine.SetExtraSpell(run, annie.Uid, 1, 7, DateTime.UtcNow));
+            var ownsAnnieOnly = new HashSet<string> { PokelolTestData.Annie };
+            Assert.False(PokelolRuleBook.BlockedByRest(run, annie, ownsAnnieOnly));
+            var rec = Play(run, PokelolTestData.Annie, win: true, owned: ownsAnnieOnly);
+            Assert.True(rec.Valid);
+            Assert.Equal(2, annie.RestLeft);
+
+            garen.RestLeft = 1;
+            Assert.False(PokelolRuleBook.BlockedByRest(run, annie));
         }
 
         /// <summary>
-        /// Spells not known yet are fixed by the next game.
+        /// A champion reaching the limit does not start resting while nobody else of the team can be picked.
         /// </summary>
         [Fact]
-        public void UnknownSpellsAreRecorded()
+        public void NoRestStartsWithoutAnotherChampionToPick()
         {
             var (run, annie, _) = Run();
+            annie.Affinity = run.Rules.ObedienceLimit - 1;
 
-            Assert.True(Play(run, PokelolTestData.Annie, win: true, spells: new List<int> { 4, 12 }).BuildCheck!.Ok);
-            Assert.Equal(new List<int> { 4, 12 }, annie.Kit.Spells);
-        }
-
-        /// <summary>
-        /// A champion dropped on a kill comes with the summoner spells of the player killed, imposed from its first
-        /// game; a drop stored before they were kept gets them back while it has not played.
-        /// </summary>
-        [Fact]
-        public void KillDropKeepsTheVictimsSpells()
-        {
-            const string ahri = "103";
-            var (run, _, _) = Run();
-            run.Rules.KillDropChance = 100;
-            var game = Game(run, PokelolTestData.Annie, win: true, spells: new List<int> { 4, 14 });
-            game.Enemies.Add(new PokelolNormalizedEnemy { ChampionKey = ahri, KillsByMe = 1, Items = AnnieItems.ToList(), Perks = AnniePage, Spells = new List<int> { 4, 12 } });
-            PokelolEngine.ApplyGame(run, game, Context());
-
-            var dropped = run.Champions.Single(c => c.Key == ahri);
-            Assert.Equal("kill", dropped.Kit.From);
-            Assert.Equal(new List<int> { 4, 12 }, dropped.Kit.Spells);
-
-            dropped.Kit.Spells = new List<int>();
-            Assert.True(PokelolEngine.RepairKitSpells(run, _ => null));
-            Assert.Equal(new List<int> { 4, 12 }, dropped.Kit.Spells);
-            Assert.False(PokelolEngine.RepairKitSpells(run, _ => null));
+            Play(run, PokelolTestData.Annie, win: true, owned: new HashSet<string> { PokelolTestData.Annie });
+            Assert.Equal(run.Rules.ObedienceLimit, annie.Affinity);
+            Assert.Equal(0, annie.RestLeft);
         }
 
         /// <summary>
@@ -388,12 +371,12 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             Assert.Equal("capture", run.NextEvent!.Kind);
 
-            // Past the placements, a double XP or an objective planned before 2026-12-12 is dropped.
+            // Past the placements, a planned double XP stays.
             run.ValidGames = run.Rules.PlacementGames;
             run.Rounds.Pending = 0;
             run.NextEvent = new PokelolGameEvent { Kind = "doubleXp" };
             PokelolEngine.UpgradeRun(run);
-            Assert.Null(run.NextEvent);
+            Assert.Equal("doubleXp", run.NextEvent!.Kind);
         }
 
         /// <summary>
@@ -475,8 +458,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// The games ahead are announced: capture games for the placements and the open rounds, nothing for the others
-        /// (no double XP and no gold objective since 2026-12-12).
+        /// The games ahead are announced: capture games for the placements and the open rounds, for the others a rare
+        /// double XP or objective, the same on every read, or nothing.
         /// </summary>
         [Fact]
         public void TheNextGamesAreAnnounced()
@@ -489,7 +472,11 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var placements = PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount);
             Assert.Equal(PokelolEngine.UpcomingCount, placements.Count);
             Assert.All(placements.Take(2), e => Assert.Equal("capture", e!.Kind));
-            Assert.All(placements.Skip(2), Assert.Null);
+            Assert.All(placements.Skip(2), e => Assert.True(e is null || e.Kind is "doubleXp" or "objective"));
+            Assert.Equal(placements.Select(e => e?.Label), PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount).Select(e => e?.Label));
+
+            run.Rules.EventChance = 0;
+            Assert.All(PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount).Skip(2), Assert.Null);
 
             run.ValidGames = 20;
             run.Rounds.Pending = 1;
@@ -644,9 +631,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             return (run, annie, garen);
         }
 
-        private static PokelolContext Context() => new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow };
+        private static PokelolContext Context(HashSet<string>? owned = null) => new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow, OwnedChampions = owned };
 
-        private static PokelolNormalizedGame Game(PokelolRunState run, string key, bool win, PokelolRunePage? page = null, List<int>? spells = null, PokelolRank? rankAfter = null) => new PokelolNormalizedGame
+        private static PokelolNormalizedGame Game(PokelolRunState run, string key, bool win, PokelolRunePage? page = null, PokelolRank? rankAfter = null) => new PokelolNormalizedGame
         {
             GameId = $"EUW1_{run.Games.Count + 1}",
             MatchId = $"EUW1_{run.Games.Count + 1}",
@@ -660,13 +647,12 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 Win = win,
                 Items = AnnieItems.ToList(),
                 Perks = page ?? AnniePage,
-                Spells = spells ?? new List<int>(),
             },
         };
 
-        private static PokelolGameRecord Play(PokelolRunState run, string key, bool win, PokelolRunePage? page = null, List<int>? spells = null, PokelolRank? rankAfter = null)
+        private static PokelolGameRecord Play(PokelolRunState run, string key, bool win, PokelolRunePage? page = null, PokelolRank? rankAfter = null, HashSet<string>? owned = null)
         {
-            PokelolEngine.ApplyGame(run, Game(run, key, win, page, spells, rankAfter), Context());
+            PokelolEngine.ApplyGame(run, Game(run, key, win, page, rankAfter), Context(owned));
             return run.Games.Last();
         }
     }

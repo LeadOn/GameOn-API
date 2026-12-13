@@ -103,8 +103,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? Skin { get; set; }
 
         /// <summary>
-        /// Gets or sets a summoner spell ID (spell).
+        /// Gets or sets the champions' UIDs in their new order (order, with <see cref="To"/> team or pc).
         /// </summary>
-        public int? SpellId { get; set; }
+        public List<string>? Order { get; set; }
     }
 }

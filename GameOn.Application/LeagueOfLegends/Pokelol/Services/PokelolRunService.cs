@@ -62,6 +62,19 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             this.logger = logger;
         }
 
+        /// <summary>
+        /// Reads a run's document, with its ID and player from the row.
+        /// </summary>
+        /// <param name="entity">The run.</param>
+        /// <returns>Its document.</returns>
+        public static PokelolRunState Read(PokelolRun entity)
+        {
+            var run = PokelolJson.ReadRun(entity.State);
+            run.Id = entity.Id;
+            run.PlayerId = entity.PlayerId;
+            return run;
+        }
+
         /// <inheritdoc/>
         public async Task<PokelolContext> CreateContext(int playerId, string? puuid, CancellationToken cancellationToken)
         {
@@ -122,7 +135,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 PokelolRunViews.WriteColumns(entity, run, ctx.Now);
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                return new PokelolActionResultDto { Run = await this.WithMates(PokelolRunViews.Dto(entity, run, entity.Player, playerId, ctx.Now, ctx), cancellationToken), Toasts = outcome.Toasts };
+                return new PokelolActionResultDto { Run = await this.Complete(PokelolRunViews.Dto(entity, run, entity.Player, playerId, ctx.Now, ctx), entity.Player, cancellationToken), Toasts = outcome.Toasts };
             }
         }
 
@@ -147,7 +160,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 PokelolRunViews.WriteColumns(entity, restored, now);
                 await this.context.SaveChangesAsync(cancellationToken);
 
-                return new PokelolActionResultDto { Run = await this.WithMates(PokelolRunViews.Dto(entity, restored, entity.Player, playerId, now), cancellationToken), Toasts = outcome.Toasts };
+                return new PokelolActionResultDto { Run = await this.Complete(PokelolRunViews.Dto(entity, restored, entity.Player, playerId, now), entity.Player, cancellationToken), Toasts = outcome.Toasts };
             }
         }
 
@@ -155,7 +168,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         public async Task<PokelolActionResultDto> Sync(int runId, int? viewerId, bool refresh, CancellationToken cancellationToken)
         {
             var (entity, run, ctx, toasts, now) = await this.SyncCore(runId, refresh, cancellationToken);
-            return new PokelolActionResultDto { Run = await this.WithMates(PokelolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), cancellationToken), Toasts = toasts };
+            return new PokelolActionResultDto { Run = await this.Complete(PokelolRunViews.Dto(entity, run, entity.Player, viewerId, now, ctx), entity.Player, cancellationToken), Toasts = toasts };
         }
 
         /// <inheritdoc/>
@@ -205,7 +218,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
             var run = Read(entity);
             var ctx = run.Status is "starter" or "active" or "paused" ? await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken) : null;
-            return await this.WithMates(PokelolRunViews.Dto(entity, run, entity.Player, viewerId, DateTime.UtcNow, ctx), cancellationToken);
+            return await this.Complete(PokelolRunViews.Dto(entity, run, entity.Player, viewerId, DateTime.UtcNow, ctx), entity.Player, cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -289,14 +302,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             }
         }
 
-        private static PokelolRunState Read(PokelolRun entity)
-        {
-            var run = PokelolJson.ReadRun(entity.State);
-            run.Id = entity.Id;
-            run.PlayerId = entity.PlayerId;
-            return run;
-        }
-
         private static PokelolRank ToRank(LeagueOfLegendsRankHistory snapshot)
             => new PokelolRank { Tier = snapshot.Tier, Division = snapshot.Rank, Lp = snapshot.LeaguePoints };
 
@@ -364,6 +369,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// Finds the other crew runs that played this run's recent games: a game shared by two Nuzlockers shows both runs.
         /// Computed on read, so a mate whose run syncs later still appears; nothing is stored.
         /// </summary>
+        // What the page needs besides the run: its owner's trade offers, then the crew runs met in its games.
+        private async Task<PokelolRunDto> Complete(PokelolRunDto dto, Player player, CancellationToken cancellationToken)
+        {
+            if (dto.CanEdit)
+            {
+                dto.Trades = await PokelolTradeViews.ForRun(this.context, dto.Run, player, cancellationToken);
+            }
+
+            return await this.WithMates(dto, cancellationToken);
+        }
+
         private async Task<PokelolRunDto> WithMates(PokelolRunDto dto, CancellationToken cancellationToken)
         {
             var run = dto.Run;
