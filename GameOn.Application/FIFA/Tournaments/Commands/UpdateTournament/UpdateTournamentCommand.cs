@@ -5,13 +5,14 @@
 namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournament
 {
     using GameOn.Common.DTOs;
+    using GameOn.Common.DTOs.Common;
     using GameOn.Domain;
     using MediatR;
 
     /// <summary>
     /// UpdateTournamentCommand class.
     /// </summary>
-    public class UpdateTournamentCommand : IRequest<Tournament>
+    public class UpdateTournamentCommand : IRequest<InputResult<Tournament>>
     {
         /// <summary>
         /// Gets or sets Tournament ID.

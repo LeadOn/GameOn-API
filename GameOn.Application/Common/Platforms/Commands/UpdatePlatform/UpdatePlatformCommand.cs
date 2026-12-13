@@ -4,13 +4,14 @@
 
 namespace GameOn.Application.Common.Platforms.Commands.UpdatePlatform
 {
+    using GameOn.Common.DTOs.Common;
     using GameOn.Domain;
     using MediatR;
 
     /// <summary>
     /// UpdatePlatformCommand class.
     /// </summary>
-    public class UpdatePlatformCommand : IRequest<Platform>
+    public class UpdatePlatformCommand : IRequest<InputResult<Platform>>
     {
         /// <summary>
         /// Gets or sets platform ID.

@@ -20,5 +20,10 @@ namespace GameOn.Common.DTOs.Valorant
         /// Gets or sets the refreshed player, when the update succeeded.
         /// </summary>
         public PlayerDto? Player { get; set; }
+
+        /// <summary>
+        /// Gets or sets why a field was refused, when <see cref="Status"/> is <see cref="RiotIdUpdateStatus.InvalidField"/>.
+        /// </summary>
+        public string? Problem { get; set; }
     }
 }

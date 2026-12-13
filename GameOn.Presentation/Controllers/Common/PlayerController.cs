@@ -163,11 +163,14 @@ namespace GameOn.Presentation.Controllers.Common
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Update user profile (Admin only).", Description = "Updates user profile in database, only for admins.")]
         [SwaggerResponse(200, "Updated user profile.", typeof(Player))]
+        [SwaggerResponse(400, "A field is too long, or the nickname is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateUser([FromBody] UpdatePlayerDto update)
         {
-            return this.Ok(await this.mediator.Send(new UpdatePlayerCommand { Player = update }));
+            var result = await this.mediator.Send(new UpdatePlayerCommand { Player = update });
+
+            return result.Problem is null ? this.Ok(result.Value) : this.BadRequest(result.Problem);
         }
 
         /// <summary>

@@ -8,6 +8,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.Common.Players.Commands.UnlinkSmurfAccount;
     using GameOn.Application.Common.Players.Queries.GetConnectedPlayer;
     using GameOn.Application.Common.Players.Queries.GetPlayerById;
+    using GameOn.Application.Common.Services;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.LinkSmurfAccount;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdateAllPlayerRanks;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummoner;
@@ -193,10 +194,22 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Update user League of Legends profile.")]
         [SwaggerResponse(200, "Updated user profile.", typeof(Player))]
+        [SwaggerResponse(400, "Riot ID longer than its columns; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateSummoner(int playerId, string riotGamesNickname, string riotGamesTagLine)
         {
+            // Checked here: the values are written onto the tracked player below, before the handler runs, and stay
+            // there when the Riot lookup fails.
+            var problem = TextBounds.Problem(
+                new TextField("riotGamesNickname", riotGamesNickname, Player.RiotGamesNicknameMaxLength),
+                new TextField("riotGamesTagLine", riotGamesTagLine, Player.RiotGamesTagLineMaxLength));
+
+            if (problem is not null)
+            {
+                return this.BadRequest(problem);
+            }
+
             var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = playerId });
 
             if (playerInDb == null)

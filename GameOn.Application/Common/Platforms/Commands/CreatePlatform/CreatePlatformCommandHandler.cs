@@ -4,6 +4,8 @@
 
 namespace GameOn.Application.Common.Platforms.Commands.CreatePlatform
 {
+    using GameOn.Application.Common.Services;
+    using GameOn.Common.DTOs.Common;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using MediatR;
@@ -11,7 +13,7 @@ namespace GameOn.Application.Common.Platforms.Commands.CreatePlatform
     /// <summary>
     /// CreatePlatformCommandHandler class.
     /// </summary>
-    public class CreatePlatformCommandHandler : IRequestHandler<CreatePlatformCommand, Platform>
+    public class CreatePlatformCommandHandler : IRequestHandler<CreatePlatformCommand, InputResult<Platform>>
     {
         private readonly IApplicationDbContext context;
         private readonly ISender mediator;
@@ -28,8 +30,16 @@ namespace GameOn.Application.Common.Platforms.Commands.CreatePlatform
         }
 
         /// <inheritdoc />
-        public async Task<Platform> Handle(CreatePlatformCommand request, CancellationToken cancellationToken)
+        public async Task<InputResult<Platform>> Handle(CreatePlatformCommand request, CancellationToken cancellationToken)
         {
+            var problem = TextBounds.Problem(
+                new TextField("name", request.Name, Platform.NameMaxLength, Required: true));
+
+            if (problem is not null)
+            {
+                return InputResult<Platform>.Refused(problem);
+            }
+
             var platform = new Platform
             {
                 Name = request.Name,
@@ -37,7 +47,7 @@ namespace GameOn.Application.Common.Platforms.Commands.CreatePlatform
 
             this.context.Platforms.Add(platform);
             await this.context.SaveChangesAsync(cancellationToken);
-            return platform;
+            return InputResult<Platform>.Accepted(platform);
         }
     }
 }
