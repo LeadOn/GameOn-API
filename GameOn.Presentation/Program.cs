@@ -64,17 +64,11 @@ builder.Services.AddAuthentication(options =>
     o.Authority = Environment.GetEnvironmentVariable("JWT_AUTHORITY") ?? throw new MissingEnvironmentVariableException("JWT_AUTHORITY");
     o.Audience = Environment.GetEnvironmentVariable("JWT_AUDIENCE") ?? throw new MissingEnvironmentVariableException("JWT_AUDIENCE");
     o.RequireHttpsMetadata = false;
-    o.Events = new JwtBearerEvents()
-    {
-        OnAuthenticationFailed = c =>
-        {
-            c.NoResult();
 
-            c.Response.StatusCode = 401;
-            c.Response.ContentType = "application/json";
-            return c.Response.WriteAsJsonAsync(new { Error = "Unable to authenticate. Maybe your token is expired?" });
-        },
-    };
+    // No custom response on a failed authentication: an invalid or expired token leaves the request anonymous, a
+    // public route answers as usual and an [Authorize] one gets the standard 401, whose WWW-Authenticate header
+    // tells why. Writing a 401 from OnAuthenticationFailed started the response while the request went on, so the
+    // action (or the challenge) then threw on a response already sent.
 });
 
 var app = builder.Build();
