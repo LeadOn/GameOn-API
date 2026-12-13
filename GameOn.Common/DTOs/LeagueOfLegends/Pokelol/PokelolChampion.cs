@@ -103,7 +103,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Level { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets the status: alive, dead (lost a game) or gone (left from neglect).
+        /// Gets or sets the status: alive, dead (lost a game), gone (left from neglect) or traded (given to another
+        /// player's run, see <see cref="TradedWith"/>).
         /// </summary>
         public string Status { get; set; } = "alive";
 
@@ -189,6 +190,16 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets how many times it was brought back.
         /// </summary>
         public int Revived { get; set; }
+
+        /// <summary>
+        /// Gets or sets when it was given to another player's run (status traded).
+        /// </summary>
+        public DateTime? TradedOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the name of the player it was given to (status traded).
+        /// </summary>
+        public string? TradedWith { get; set; }
 
         /// <summary>
         /// Gets or sets the champion's stats over the run.

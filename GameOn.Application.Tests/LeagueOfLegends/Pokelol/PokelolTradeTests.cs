@@ -34,7 +34,12 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Single(mine.Team);
             var garen = PokelolEngine.GetChamp(mine, mine.Team[0])!;
             Assert.Equal(("86", "trade", 0), (garen.Key, garen.ObtainedHow, garen.Affinity));
-            Assert.DoesNotContain(mine.Champions, c => c.Uid == "c1");
+
+            // The champion given stays in its run, out of the team, so the run's history keeps it.
+            var given = PokelolEngine.GetChamp(mine, "c1")!;
+            Assert.Equal(("traded", "Léa"), (given.Status, given.TradedWith));
+            Assert.DoesNotContain("c1", mine.Team.Concat(mine.Pc));
+            Assert.Equal(2, mine.Champions.Count);
 
             var received = PokelolEngine.GetChamp(theirs, theirs.Team[0])!;
             Assert.Equal(("1", 6, "Flamme", 5), (received.Key, received.Level, received.Nickname, received.SkinNum));
@@ -60,6 +65,36 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             PokelolEngine.ApplyTrade(mine, "Julien", "c1", 0, null, theirs, "Léa", "c2", 0, null, DateTime.UtcNow);
 
             Assert.Equal(0, PokelolEngine.GetChamp(theirs, theirs.Team[0])!.SkinNum);
+        }
+
+        /// <summary>
+        /// A champion once in the run never comes back by a trade, as for the wheels: neither one that fell nor one
+        /// traded away before.
+        /// </summary>
+        [Fact]
+        public void AChampionOnceInTheRunDoesNotComeBack()
+        {
+            var (mine, theirs) = Runs();
+            string? Problem() => PokelolEngine.TradeProblem(mine, "Julien", "c1", 0, theirs, "Léa", "c2", 0);
+
+            var fallen = Champion("c9", "86", "Garen");
+            fallen.Status = "dead";
+            mine.Champions.Add(fallen);
+            Assert.Equal("Julien a déjà eu Garen dans sa run : il ne revient pas.", Problem());
+
+            fallen.Status = "traded";
+            Assert.Equal("Julien a déjà eu Garen dans sa run : il ne revient pas.", Problem());
+
+            // Traded back once the wait is over: Annie went to Léa, she cannot come back to Julien.
+            mine.Champions.Remove(fallen);
+            PokelolEngine.ApplyTrade(mine, "Julien", "c1", 0, null, theirs, "Léa", "c2", 0, null, DateTime.UtcNow);
+            mine.ValidGames += 5;
+            theirs.ValidGames += 5;
+            var annieAtLea = theirs.Team[0];
+            var garenAtJulien = mine.Team[0];
+            Assert.Equal(
+                "Julien a déjà eu Annie dans sa run : il ne revient pas.",
+                PokelolEngine.TradeProblem(mine, "Julien", garenAtJulien, 0, theirs, "Léa", annieAtLea, 0));
         }
 
         /// <summary>

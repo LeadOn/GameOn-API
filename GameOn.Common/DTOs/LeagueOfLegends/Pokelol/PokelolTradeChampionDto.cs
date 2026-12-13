@@ -25,7 +25,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public string? Build { get; set; }
 
         /// <summary>
-        /// Gets or sets where it stands in its run: team or pc.
+        /// Gets or sets where it stands in its run: team or pc, traded once a trade gave it away.
         /// </summary>
         public string Place { get; set; } = "team";
     }
