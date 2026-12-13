@@ -138,3 +138,8 @@ ponctuelles enregistrées sous verrou). Le code ne change pas.
 
 Rien à faire : une image absente reste « introuvable » ; une panne de MinIO répond désormais 500 (logué) au lieu
 de passer pour une image manquante. L'envoi d'une photo ou d'un logo en échec répond toujours 500.
+
+## P2-9 — Fournisseur du coach
+
+Rien à faire côté fronts. Côté prod : vérifier que `LLM_PROVIDER` est défini (sinon l'API passe sur Groq et
+attend `GROQ_API_KEY`) ; une valeur inconnue empêche désormais le démarrage.
