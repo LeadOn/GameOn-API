@@ -286,6 +286,7 @@ namespace GameOn.Presentation.Controllers.Valorant
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Update user Riot ID and refresh Valorant profile (Admin only).")]
         [SwaggerResponse(200, "Updated Valorant profile.", typeof(PlayerDto))]
+        [SwaggerResponse(400, "Riot ID longer than its columns; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(403, "Not enough roles.")]
         [SwaggerResponse(404, "Player not found.")]
@@ -308,6 +309,7 @@ namespace GameOn.Presentation.Controllers.Valorant
             return result.Status switch
             {
                 RiotIdUpdateStatus.Updated => this.Ok(result.Player),
+                RiotIdUpdateStatus.InvalidField => this.BadRequest(result.Problem),
                 _ => this.Conflict("That Riot ID is already used by another player."),
             };
         }

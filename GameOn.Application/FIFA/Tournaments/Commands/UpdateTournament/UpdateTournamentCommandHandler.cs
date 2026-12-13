@@ -4,6 +4,8 @@
 
 namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournament
 {
+    using GameOn.Application.Common.Services;
+    using GameOn.Common.DTOs.Common;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using MediatR;
@@ -12,7 +14,7 @@ namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournament
     /// <summary>
     /// UpdateTournamentCommandHandler class.
     /// </summary>
-    public class UpdateTournamentCommandHandler : IRequestHandler<UpdateTournamentCommand, Tournament>
+    public class UpdateTournamentCommandHandler : IRequestHandler<UpdateTournamentCommand, InputResult<Tournament>>
     {
         private readonly IApplicationDbContext context;
         private readonly ISender mediator;
@@ -29,8 +31,20 @@ namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournament
         }
 
         /// <inheritdoc />
-        public async Task<Tournament> Handle(UpdateTournamentCommand request, CancellationToken cancellationToken)
+        public async Task<InputResult<Tournament>> Handle(UpdateTournamentCommand request, CancellationToken cancellationToken)
         {
+            var problem = TextBounds.Problem(
+                new TextField("name", request.TournamentDto.Name, Tournament.NameMaxLength, Required: true),
+                new TextField("description", request.TournamentDto.Description, Tournament.TextMaxLength),
+                new TextField("logoUrl", request.TournamentDto.LogoUrl, Tournament.UrlMaxLength),
+                new TextField("phase2ChallongeUrl", request.TournamentDto.Phase2ChallongeUrl, Tournament.UrlMaxLength),
+                new TextField("rules", request.TournamentDto.Rules, Tournament.TextMaxLength));
+
+            if (problem is not null)
+            {
+                return InputResult<Tournament>.Refused(problem);
+            }
+
             var tournamentInDb = await this.context.Tournaments.FirstOrDefaultAsync(x => x.Id == request.TournamentId, cancellationToken);
 
             if (tournamentInDb is null)
@@ -55,7 +69,7 @@ namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournament
 
             this.context.Tournaments.Update(tournamentInDb);
             await this.context.SaveChangesAsync(cancellationToken);
-            return tournamentInDb;
+            return InputResult<Tournament>.Accepted(tournamentInDb);
         }
     }
 }

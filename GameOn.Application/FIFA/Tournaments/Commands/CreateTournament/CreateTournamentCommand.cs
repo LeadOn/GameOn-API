@@ -4,13 +4,14 @@
 
 namespace GameOn.Application.FIFA.Tournaments.Commands.CreateTournament
 {
+    using GameOn.Common.DTOs.Common;
     using GameOn.Domain;
     using MediatR;
 
     /// <summary>
     /// CreateTournamentCommand class.
     /// </summary>
-    public class CreateTournamentCommand : IRequest<Tournament>
+    public class CreateTournamentCommand : IRequest<InputResult<Tournament>>
     {
         /// <summary>
         /// Gets or sets Tournament.

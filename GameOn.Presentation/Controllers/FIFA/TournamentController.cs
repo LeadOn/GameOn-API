@@ -132,6 +132,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Create tournament in database.")]
         [SwaggerResponse(201, "Created tournament.", typeof(Tournament))]
+        [SwaggerResponse(400, "A text is too long, or the name is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(403, "Not enough roles.")]
         [SwaggerResponse(500, "Unknown error happened.")]
@@ -147,7 +148,9 @@ namespace GameOn.Presentation.Controllers.FIFA
                 PlannedTo = tournament.PlannedTo,
             };
 
-            return this.StatusCode(201, await this.mediator.Send(new CreateTournamentCommand { Tournament = newTournament }));
+            var result = await this.mediator.Send(new CreateTournamentCommand { Tournament = newTournament });
+
+            return result.Problem is null ? this.StatusCode(201, result.Value) : this.BadRequest(result.Problem);
         }
 
         /// <summary>
@@ -162,12 +165,15 @@ namespace GameOn.Presentation.Controllers.FIFA
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Create tournament in database.")]
         [SwaggerResponse(201, "Created tournament.", typeof(Tournament))]
+        [SwaggerResponse(400, "A text is too long, or the name is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(403, "Not enough roles.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> Update(int id, [FromBody] TournamentDto tournament)
         {
-            return this.Ok(await this.mediator.Send(new UpdateTournamentCommand { TournamentId = id, TournamentDto = tournament }));
+            var result = await this.mediator.Send(new UpdateTournamentCommand { TournamentId = id, TournamentDto = tournament });
+
+            return result.Problem is null ? this.Ok(result.Value) : this.BadRequest(result.Problem);
         }
 
         /// <summary>
