@@ -95,7 +95,8 @@ Persistence`.
   (EF ne le met que dans le `.Designer.cs`, et StyleCop déborde sans lui). Elles ne s'appliquent pas au
   démarrage : c'est l'utilisateur qui les applique.
 - Une colonne `bool` à défaut CLR `false` : ne pas lui mettre de `HasDefaultValue(true)` (EF omet de
-  l'`INSERT` une valeur égale au défaut CLR). Cas réel : `Player.InCrew`, `false` pour tout nouveau compte.
+  l'`INSERT` une valeur égale au défaut CLR, même si la propriété est initialisée à `true`). Cas réels :
+  `Player.InCrew`, `false` pour tout nouveau compte ; `ValGame.IsCompleted`, un match inachevé stocké comme terminé.
 - Les champs Riot non déclarés dans un DTO sont **silencieusement ignorés** à la désérialisation (Newtonsoft
   sans `MissingMemberHandling`) : un champ manquant ne fait pas d'erreur, il vaut 0.
 - **Identité d'un joueur dans les réponses** : `PlayerIdentityJson` (modificateur System.Text.Json branché dans

@@ -2170,9 +2170,10 @@ namespace GameOn.Persistence
                     .HasColumnName("game_end")
                     .HasDefaultValue(new DateTime(1999, 5, 21, 00, 00, 00));
 
+                // No database default: EF leaves out of the INSERT a value equal to the CLR default (false), so a
+                // match HenrikDev reports as unfinished was stored as completed.
                 entity.Property(e => e.IsCompleted)
-                    .HasColumnName("is_completed")
-                    .HasDefaultValue(true);
+                    .HasColumnName("is_completed");
 
                 entity.Property(e => e.IsRemake)
                     .HasColumnName("is_remake")
