@@ -9,6 +9,7 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
     using System.Threading;
     using System.Threading.Tasks;
     using GameOn.Application.Common.Players;
+    using GameOn.Application.Common.Players.Services;
     using GameOn.Application.Valorant.Players.Commands.UpdateValorantPlayer;
     using GameOn.Common.Interfaces;
     using MediatR;
@@ -23,6 +24,7 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
         private readonly IApplicationDbContext context;
         private readonly ISender mediator;
         private readonly ILogger<UpdateAllValorantPlayerRanksCommandHandler> logger;
+        private readonly IRefreshThrottle refreshThrottle;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpdateAllValorantPlayerRanksCommandHandler"/> class.
@@ -30,16 +32,25 @@ namespace GameOn.Application.Valorant.Players.Commands.UpdateAllValorantPlayerRa
         /// <param name="context">DbContext, injected.</param>
         /// <param name="mediator">Mediator interface, injected.</param>
         /// <param name="logger">Logger, injected.</param>
-        public UpdateAllValorantPlayerRanksCommandHandler(IApplicationDbContext context, ISender mediator, ILogger<UpdateAllValorantPlayerRanksCommandHandler> logger)
+        /// <param name="refreshThrottle">Refresh delays of visitors, injected.</param>
+        public UpdateAllValorantPlayerRanksCommandHandler(IApplicationDbContext context, ISender mediator, ILogger<UpdateAllValorantPlayerRanksCommandHandler> logger, IRefreshThrottle refreshThrottle)
         {
             this.context = context;
             this.mediator = mediator;
             this.logger = logger;
+            this.refreshThrottle = refreshThrottle;
         }
 
         /// <inheritdoc />
         public async Task Handle(UpdateAllValorantPlayerRanksCommand request, CancellationToken cancellationToken)
         {
+            // Several HenrikDev calls per crew account, out of the 30 a minute the jobs share: a visitor's click
+            // within the delay leaves the stored ranks.
+            if (request.ApplyCooldown && !this.refreshThrottle.TryClaim(RefreshThrottle.ValorantCrew, RefreshThrottle.CrewCooldown, DateTime.UtcNow))
+            {
+                return;
+            }
+
             var playersToRefresh = await this.context.Players
                 .InCrewOnly()
                 .Where(x => !x.Archived

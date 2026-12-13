@@ -138,14 +138,15 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         }
 
         /// <summary>
-        /// Refresh summoner by ID.
+        /// Refresh summoner by ID. Open to every visitor: within two minutes of the last refresh asked here, the
+        /// stored account is returned without calling Riot (admins are not held back).
         /// </summary>
         /// <param name="id">Player ID.</param>
         /// <returns>IActionResult object.</returns>
         [HttpPatch]
         [Route("{id:int}")]
         [Produces("application/json")]
-        [SwaggerOperation(Summary = "Update user League of Legends summoner.")]
+        [SwaggerOperation(Summary = "Update user League of Legends summoner (at most once every 2 minutes per account for visitors).")]
         [SwaggerResponse(200, "Updated user profile.", typeof(Player))]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Unknown error happened.")]
@@ -154,7 +155,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
             var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = id });
 
 #pragma warning disable CS8601 // Possible null reference assignment.
-            return this.Ok(await this.mediator.Send(new UpdatePlayerSummonerCommand { Player = playerInDb }));
+            return this.Ok(await this.mediator.Send(new UpdatePlayerSummonerCommand { Player = playerInDb, ApplyCooldown = !this.User.IsInRole("gameon_admin") }));
 #pragma warning restore CS8601 // Possible null reference assignment.
         }
 
@@ -212,18 +213,19 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         }
 
         /// <summary>
-        /// Update every summoner rank.
+        /// Update every summoner rank. Open to every visitor: within five minutes of the last refresh asked here,
+        /// nothing is refreshed and the stored ranks stay (admins are not held back).
         /// </summary>
         /// <returns>IActionResult object.</returns>
         [HttpPatch]
         [Route("ranks")]
         [Produces("application/json")]
-        [SwaggerOperation(Summary = "Update every League of Legends ranks.")]
+        [SwaggerOperation(Summary = "Update every League of Legends ranks (at most once every 5 minutes for visitors).")]
         [SwaggerResponse(204, "Updated user profiles.", typeof(Player))]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateAllRanks()
         {
-            await this.mediator.Send(new UpdateAllPlayerRanksCommand());
+            await this.mediator.Send(new UpdateAllPlayerRanksCommand { ApplyCooldown = !this.User.IsInRole("gameon_admin") });
             return this.NoContent();
         }
 

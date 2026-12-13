@@ -5,6 +5,7 @@
 namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdateAllPlayerRanks
 {
     using GameOn.Application.Common.Players;
+    using GameOn.Application.Common.Players.Services;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummoner;
     using GameOn.Common.Interfaces;
     using MediatR;
@@ -17,21 +18,30 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdateAllPlayerR
     {
         private readonly IApplicationDbContext context;
         private readonly ISender mediator;
+        private readonly IRefreshThrottle refreshThrottle;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpdateAllPlayerRanksCommandHandler"/> class.
         /// </summary>
         /// <param name="context">DbContext, injected.</param>
         /// <param name="mediator">Mediator interface, injected.</param>
-        public UpdateAllPlayerRanksCommandHandler(IApplicationDbContext context, ISender mediator)
+        /// <param name="refreshThrottle">Refresh delays of visitors, injected.</param>
+        public UpdateAllPlayerRanksCommandHandler(IApplicationDbContext context, ISender mediator, IRefreshThrottle refreshThrottle)
         {
             this.context = context;
             this.mediator = mediator;
+            this.refreshThrottle = refreshThrottle;
         }
 
         /// <inheritdoc />
         public async Task Handle(UpdateAllPlayerRanksCommand request, CancellationToken cancellationToken)
         {
+            // About two Riot calls per crew account: a visitor's click within the delay leaves the stored ranks.
+            if (request.ApplyCooldown && !this.refreshThrottle.TryClaim(RefreshThrottle.LoLCrew, RefreshThrottle.CrewCooldown, DateTime.UtcNow))
+            {
+                return;
+            }
+
             // Crew accounts only: this is the automatic refresh, and an account outside the crew is one
             // we deliberately stopped tracking. It stays refreshable on demand through
             // PATCH lol/Summoner/{id}, which goes straight to UpdatePlayerSummonerCommand.

@@ -16,5 +16,12 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
         /// Gets or sets Player.
         /// </summary>
         public Player Player { get; set; } = new Player();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether Riot is skipped when a visitor refreshed this account less than
+        /// <see cref="Common.Players.Services.RefreshThrottle.PlayerCooldown"/> ago: the stored account is returned
+        /// instead. Set by the anonymous route for every caller but an admin, never by jobs.
+        /// </summary>
+        public bool ApplyCooldown { get; set; }
     }
 }
