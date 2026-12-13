@@ -13,6 +13,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetGameById;
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetGameTimelineByMatchId;
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed;
+    using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Common.DTOs.LeagueOfLegends;
     using GameOn.Domain;
     using GameOn.Presentation.Classes;
@@ -169,11 +170,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Import a Match by ID (retrieve data from Riot Games).")]
         [SwaggerResponse(204, "Success.")]
+        [SwaggerResponse(400, "Malformed match ID (expected PLATFORM_GAMEID, like EUW1_7412345678).")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(404, "Connected player not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> ImportMatch(string matchId, bool executeUpdate = true)
         {
+            if (!LoLMatchIdFormat.IsValid(matchId))
+            {
+                return this.BadRequest("Malformed match ID.");
+            }
+
             var connectedPlayer = await this.mediator.Send(new GetConnectedPlayerQuery { ConnectedPlayer = this.User.GetConnectedPlayer() });
 
             if (connectedPlayer is null)

@@ -12,6 +12,21 @@ using System.Text.Json.Serialization;
 public class Tournament
 {
     /// <summary>
+    /// Length of the name column.
+    /// </summary>
+    public const int NameMaxLength = 100;
+
+    /// <summary>
+    /// Length of the description and rules columns.
+    /// </summary>
+    public const int TextMaxLength = 5000;
+
+    /// <summary>
+    /// Length of the logo and Challonge URL columns.
+    /// </summary>
+    public const int UrlMaxLength = 3000;
+
+    /// <summary>
     /// Gets or sets Id.
     /// </summary>
     public int Id { get; set; }

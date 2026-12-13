@@ -68,7 +68,10 @@ Persistence`.
   normale (doublon d'insertion entre deux requêtes simultanées) — jamais pour masquer une panne.
 - Le handler valide son entrée lui-même, au début. **Toute chaîne qui finit dans une colonne bornée est
   bornée ou passée par une liste blanche avant `SaveChanges`** : sinon c'est un 500, et l'appli desktop
-  retente en boucle.
+  retente en boucle. La longueur vient de la constante de l'entité (`Player.NicknameMaxLength`…), que lit
+  aussi `GameOnContext`. Ce qu'une personne a tapé est **refusé** (`TextBounds.Problem`, résultat `InputResult<T>` ou
+  statut du handler, 400) ; ce qu'une machine envoie (claims du jeton, charge du client LoL) est **coupé**
+  (`TextBounds.Clip`). Un nom de fichier envoyé ne sert jamais de nom stocké (`PictureFiles.Extension`).
 - Les appels externes en échec lèvent `ExternalApiException` (statut, route expurgée de la clé, corps).
 
 ### Style
