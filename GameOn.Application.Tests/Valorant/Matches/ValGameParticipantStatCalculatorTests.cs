@@ -174,6 +174,49 @@ namespace GameOn.Application.Tests.Valorant.Matches
         }
 
         /// <summary>
+        /// A death is traded only when a teammate of the victim kills the killer, as the trade stats count it:
+        /// the killer dying to their own teammate or to the world does not save the round.
+        /// </summary>
+        [Fact]
+        public void KastTradeNeedsATeammateOfTheVictim()
+        {
+            var a1 = Participant(1, "a1", Blue);
+            var kills = new List<ValGameKill>
+            {
+                // Round 0: the killer dies to their own teammate. Round 1: to the world. Round 2: to a teammate of a1.
+                Kill(0, 1000, "b1", "a1"),
+                Kill(0, 2000, "b2", "b1"),
+                Kill(1, 1000, "b1", "a1"),
+                Kill(1, 2000, null, "b1"),
+                Kill(2, 1000, "b1", "a1"),
+                Kill(2, 2000, "a2", "b1"),
+            };
+
+            var participants = new[] { a1, Participant(2, "a2", Blue), Participant(3, "b1", Red), Participant(4, "b2", Red) };
+            ValGameParticipantStatCalculator.ComputeAll(participants, Rounds(3), kills);
+
+            Assert.Equal(33.3, a1.Stats!.KastPercent, Precision);
+        }
+
+        /// <summary>
+        /// Riot's ace ceremony makes an ace even when the kill timeline of the round lost some kills.
+        /// </summary>
+        [Fact]
+        public void AceCeremonyWinsOverAShortTimeline()
+        {
+            var a1 = Participant(1, "a1", Blue);
+            var rounds = Rounds(1);
+            rounds[0].Ceremony = "CeremonyAce";
+            rounds[0].CeremonyPlayerPuuid = "A1";
+            var kills = new[] { Kill(0, 1000, "a1", "b1"), Kill(0, 2000, "a1", "b2"), Kill(0, 3000, "a1", "b3") };
+
+            ValGameParticipantStatCalculator.ComputeAll(new[] { a1, Participant(2, "b1", Red) }, rounds, kills);
+
+            Assert.Equal(1, a1.Stats!.Aces);
+            Assert.Equal(0, a1.Stats.TripleKills);
+        }
+
+        /// <summary>
         /// A clutch counts when the round's clutch ceremony names the player and their team won it; plants and
         /// defuses are counted per player.
         /// </summary>

@@ -176,3 +176,8 @@ Une image de plus de 5 Mo répond **413** (message « The picture is larger than
 
 Rien à faire côté fronts. Côté prod : reconstruire l'image (runtime `aspnet:10.0.16`, qui corrige le déni de
 service CVE-2026-128145).
+
+## Stats Valorant — KAST et aces
+
+Rien à faire côté fronts. Le KAST de PeekDiff peut baisser légèrement et le nombre d'aces monter, mais seulement pour
+les parties recalculées après le déploiement : les stats déjà stockées ne changent pas.
