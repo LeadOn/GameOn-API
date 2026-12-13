@@ -12,6 +12,21 @@ namespace GameOn.Domain
     public class LoLGame
     {
         /// <summary>
+        /// Length of the match_id column, here and in every table of a game.
+        /// </summary>
+        public const int MatchIdMaxLength = 100;
+
+        /// <summary>
+        /// Length of the end_of_game_result column.
+        /// </summary>
+        public const int EndOfGameResultMaxLength = 100;
+
+        /// <summary>
+        /// Length of the game_version column.
+        /// </summary>
+        public const int GameVersionMaxLength = 100;
+
+        /// <summary>
         /// Gets or sets Match ID.
         /// </summary>
         public long? GameId { get; set; }

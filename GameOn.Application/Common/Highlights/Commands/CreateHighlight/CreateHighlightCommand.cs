@@ -4,13 +4,14 @@
 
 namespace GameOn.Application.Common.Highlights.Commands.CreateHighlight
 {
+    using GameOn.Common.DTOs.Common;
     using GameOn.Domain;
     using MediatR;
 
     /// <summary>
     /// CreateHighlightCommand class.
     /// </summary>
-    public class CreateHighlightCommand : IRequest<Highlight>
+    public class CreateHighlightCommand : IRequest<InputResult<Highlight>>
     {
         /// <summary>
         /// Gets or sets Highlight.

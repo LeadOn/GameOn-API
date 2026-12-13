@@ -12,6 +12,11 @@ namespace GameOn.Domain
     public class Platform
     {
         /// <summary>
+        /// Length of the name column.
+        /// </summary>
+        public const int NameMaxLength = 50;
+
+        /// <summary>
         /// Gets or sets platform ID.
         /// </summary>
         public int Id { get; set; }

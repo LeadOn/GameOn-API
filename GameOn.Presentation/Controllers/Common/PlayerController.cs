@@ -132,6 +132,7 @@ namespace GameOn.Presentation.Controllers.Common
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Update current user profile.", Description = "Updates current user profile in database.")]
         [SwaggerResponse(200, "Updated user profile.", typeof(Player))]
+        [SwaggerResponse(400, "A field is too long, or the nickname is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(409, "Riot ID already used by another player, nothing was saved.")]
         [SwaggerResponse(500, "Unknown error happened.")]
@@ -146,6 +147,7 @@ namespace GameOn.Presentation.Controllers.Common
             return result.Status switch
             {
                 RiotIdUpdateStatus.Updated => this.Ok(result.Player),
+                RiotIdUpdateStatus.InvalidField => this.BadRequest(result.Problem),
                 _ => this.Conflict("That Riot ID is already used by another player."),
             };
         }

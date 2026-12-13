@@ -5,6 +5,7 @@
 namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames
 {
     using GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame;
+    using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using GameOn.External.RiotGames.Interfaces;
@@ -35,6 +36,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames
         {
             foreach (var matchId in request.MatchIDs)
             {
+                // A match ID is stored as it is, before Riot is asked: free text would overflow its column.
+                if (!LoLMatchIdFormat.IsValid(matchId))
+                {
+                    continue;
+                }
+
                 // Only executing if match isn't already in database
                 var matchInDb = await this.context.LeagueOfLegendsGames.FirstOrDefaultAsync(x => x.MatchId == matchId);
 

@@ -20,5 +20,10 @@ namespace GameOn.Common.DTOs.Common
         /// Gets or sets the updated player, when the update succeeded.
         /// </summary>
         public Player? Player { get; set; }
+
+        /// <summary>
+        /// Gets or sets why a field was refused, when <see cref="Status"/> is <see cref="RiotIdUpdateStatus.InvalidField"/>.
+        /// </summary>
+        public string? Problem { get; set; }
     }
 }

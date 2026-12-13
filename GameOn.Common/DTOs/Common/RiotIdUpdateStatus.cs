@@ -19,5 +19,11 @@ namespace GameOn.Common.DTOs.Common
         /// The requested Riot ID already belongs to another player. Nothing was saved.
         /// </summary>
         RiotIdTaken,
+
+        /// <summary>
+        /// A field cannot be stored as typed (too long, or a required one left empty), named in the result. Nothing
+        /// was saved.
+        /// </summary>
+        InvalidField,
     }
 }

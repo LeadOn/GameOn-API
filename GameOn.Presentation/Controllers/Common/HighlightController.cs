@@ -59,6 +59,7 @@ namespace GameOn.Presentation.Controllers.Common
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Creates Highlight in database.", Description = "Creates a highlight in database that is linked to a FIFA Game Played.")]
         [SwaggerResponse(201, "Highlight created.", typeof(Highlight))]
+        [SwaggerResponse(400, "A text is too long, or the name is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Something wrong happened.")]
         public async Task<IActionResult> Create([FromBody] CreateHighlightDto highlight)
@@ -82,7 +83,7 @@ namespace GameOn.Presentation.Controllers.Common
                 return this.NotFound();
             }
 
-            return this.Ok(await this.mediator.Send(new CreateHighlightCommand
+            var result = await this.mediator.Send(new CreateHighlightCommand
             {
                 Highlight = new Highlight
                 {
@@ -92,7 +93,9 @@ namespace GameOn.Presentation.Controllers.Common
                     FifaGameId = highlight.FifaGameId,
                     CreatedById = playerInDb.Id,
                 },
-            }));
+            });
+
+            return result.Problem is null ? this.Ok(result.Value) : this.BadRequest(result.Problem);
         }
     }
 }
