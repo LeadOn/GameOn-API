@@ -150,14 +150,18 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerOperation(Summary = "Update user League of Legends summoner (at most once every 2 minutes per account for visitors).")]
         [SwaggerResponse(200, "Updated user profile.", typeof(Player))]
         [SwaggerResponse(401, "Unauthorized.")]
+        [SwaggerResponse(404, "Player not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> RefreshById(int id)
         {
             var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = id });
 
-#pragma warning disable CS8601 // Possible null reference assignment.
+            if (playerInDb is null)
+            {
+                return this.NotFound();
+            }
+
             return this.Ok(await this.mediator.Send(new UpdatePlayerSummonerCommand { Player = playerInDb, ApplyCooldown = !this.User.IsInRole("gameon_admin") }));
-#pragma warning restore CS8601 // Possible null reference assignment.
         }
 
         /// <summary>

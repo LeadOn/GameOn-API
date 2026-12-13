@@ -105,3 +105,12 @@ Longueurs : pseudo 50, nom complet 100, Riot ID 150 + tag **10**, highlight nom 
 
 Rien à faire : un compte en échec ne bloque plus les suivants (LoL et Valorant). Le bouton « rafraîchir le crew »
 (`PATCH lol/Summoner/ranks`) ne répond plus 500 pour un seul compte cassé.
+
+## P2-2 — Réponses « introuvable »
+
+- Rien à faire : `GET lol/Match/{id}` et `GET fifa/Tournament/{id}` gardent leur 204 pour « inconnu »
+  (`DesktopClientPanels.vue` et la page tournoi de GameOn-Front en dépendent) ; Swagger le dit désormais.
+- `PATCH lol/Summoner/{id}` sur un joueur inconnu répond 404 au lieu de 500.
+- `GET /Player/me` répond 401 quand le jeton n'identifie aucun joueur (au lieu d'un 204 vide).
+- Plus tard, si on veut des 404 : adapter d'abord `DesktopClientPanels.vue` (404 ⇒ « missing ») et
+  `tournaments-details.component.ts`, puis l'API.

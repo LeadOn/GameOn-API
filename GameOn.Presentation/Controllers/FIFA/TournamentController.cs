@@ -89,10 +89,12 @@ namespace GameOn.Presentation.Controllers.FIFA
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get tournament by ID in database.")]
         [SwaggerResponse(200, "Tournament.", typeof(TournamentDto))]
-        [SwaggerResponse(404, "Tournament not found.")]
+        [SwaggerResponse(204, "Tournament not found: no body (the fronts read it as \"missing\").")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> GetById(int id)
         {
+            // Ok(null) answers 204, kept on purpose: GameOn-Front reads it as "missing", a 404 would land in its error
+            // path. Switch to 404 only once the front accepts it.
             return this.Ok(await this.mediator.Send(new GetTournamentByIdQuery { TournamentId = id }));
         }
 
