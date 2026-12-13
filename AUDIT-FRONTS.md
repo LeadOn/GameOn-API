@@ -143,3 +143,7 @@ de passer pour une image manquante. L'envoi d'une photo ou d'un logo en échec r
 
 Rien à faire côté fronts. Côté prod : vérifier que `LLM_PROVIDER` est défini (sinon l'API passe sur Groq et
 attend `GROQ_API_KEY`) ; une valeur inconnue empêche désormais le démarrage.
+
+## P3-1 — Clients HTTP
+
+Rien à faire : changement interne (connexions réutilisées vers Riot, Data Dragon, OP.GG…).

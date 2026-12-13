@@ -38,21 +38,22 @@ namespace GameOn.External
         /// <returns>IServiceCollection.</returns>
         public static IServiceCollection AddExternal(this IServiceCollection services)
         {
-            services.AddScoped<HttpClient>();
-            services.AddScoped<IAccountService, AccountV1Service>();
-            services.AddScoped<ISummonerService, SummonerV4Service>();
-            services.AddScoped<ILeagueService, LeagueV4Service>();
-            services.AddScoped<IMatchService, MatchV5Service>();
-            services.AddScoped<IQueueService, QueueService>();
-            services.AddScoped<ISpectatorService, SpectatorV5Service>();
-            services.AddScoped<ICommunityDragonQueueService, CommunityDragonQueueService>();
-            services.AddScoped<ICommunityDragonChampionService, CommunityDragonChampionService>();
-            services.AddScoped<IDataDragonService, DataDragonService>();
-            services.AddScoped<IOpggBuildService, OpggBuildService>();
-            services.AddScoped<IRiotUniverseService, RiotUniverseService>();
+            // Typed clients: the factory pools the connections and renews them, where a scoped HttpClient opened
+            // fresh TCP and TLS connections for every request and job scope.
+            services.AddHttpClient<IAccountService, AccountV1Service>();
+            services.AddHttpClient<ISummonerService, SummonerV4Service>();
+            services.AddHttpClient<ILeagueService, LeagueV4Service>();
+            services.AddHttpClient<IMatchService, MatchV5Service>();
+            services.AddHttpClient<IQueueService, QueueService>();
+            services.AddHttpClient<ISpectatorService, SpectatorV5Service>();
+            services.AddHttpClient<ICommunityDragonQueueService, CommunityDragonQueueService>();
+            services.AddHttpClient<ICommunityDragonChampionService, CommunityDragonChampionService>();
+            services.AddHttpClient<IDataDragonService, DataDragonService>();
+            services.AddHttpClient<IOpggBuildService, OpggBuildService>();
+            services.AddHttpClient<IRiotUniverseService, RiotUniverseService>();
 
-            // Typed clients rather than the ambient HttpClient: every HenrikDev call has to go through the
-            // rate limit handler, whose state is shared because the quota belongs to the key.
+            // HenrikDev clients also carry the rate limit handler: every call has to go through it,
+            // and its state is shared because the quota belongs to the key.
             services.AddSingleton<HenrikDevRateLimitState>();
             services.AddTransient<HenrikDevRateLimitHandler>();
             services.AddHttpClient<IValorantAccountService, ValorantAccountService>().AddHttpMessageHandler<HenrikDevRateLimitHandler>();
@@ -69,8 +70,8 @@ namespace GameOn.External
             var setting = Environment.GetEnvironmentVariable("LLM_PROVIDER");
             var provider = string.IsNullOrWhiteSpace(setting) ? "groq" : setting.Trim().ToLowerInvariant();
 
-            // Dedicated client: a generation runs far longer than the 100 second default carried by the ambient
-            // HttpClient above, which would abort every request well before the model is done. A model running
+            // Dedicated client: a generation runs far longer than the 100 second default of the typed
+            // clients above, which would abort every request well before the model is done. A model running
             // on CPU needs far more room still, and its first call also pays to load the weights off disk.
             var defaultTimeout = provider == "ollama" ? 900 : 180;
             var llmTimeout = TimeSpan.FromSeconds(
