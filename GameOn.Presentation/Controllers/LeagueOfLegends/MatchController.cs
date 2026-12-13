@@ -115,10 +115,12 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get Match by ID.")]
         [SwaggerResponse(200, "Match.", typeof(LoLGame))]
-        [SwaggerResponse(404, "Match not found")]
+        [SwaggerResponse(204, "Match not stored: no body (the fronts read it as \"missing\").")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> GetById(string matchId)
         {
+            // Ok(null) answers 204, kept on purpose: JungleDiff (desktop panel included) reads it as "not stored", and
+            // a 404 would land in its error path. Switch to 404 only once the fronts accept it.
             return this.Ok(await this.mediator.Send(new GetGameByIdQuery { MatchId = matchId }));
         }
 

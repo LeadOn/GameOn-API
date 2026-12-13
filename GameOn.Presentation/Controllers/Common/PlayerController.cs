@@ -58,7 +58,10 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> GetConnected()
         {
-            return this.Ok(await this.mediator.Send(new GetConnectedPlayerQuery { ConnectedPlayer = this.User.GetConnectedPlayer() }));
+            var player = await this.mediator.Send(new GetConnectedPlayerQuery { ConnectedPlayer = this.User.GetConnectedPlayer() });
+
+            // No player for a valid token: its subject cannot be stored (see GetConnectedPlayerQueryHandler).
+            return player is null ? this.Unauthorized() : this.Ok(player);
         }
 
         /// <summary>
