@@ -9,6 +9,7 @@ namespace GameOn.Persistence
     using GameOn.Domain;
     using Microsoft.EntityFrameworkCore;
     using Microsoft.EntityFrameworkCore.Infrastructure;
+    using Microsoft.EntityFrameworkCore.Storage;
     using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
     /// <summary>
@@ -232,6 +233,10 @@ namespace GameOn.Persistence
         {
             return this.Database;
         }
+
+        /// <inheritdoc />
+        public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken)
+            => this.Database.BeginTransactionAsync(cancellationToken);
 
         /// <inheritdoc />
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)

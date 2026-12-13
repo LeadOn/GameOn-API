@@ -103,6 +103,11 @@ Persistence`.
   `Player` et `PlayerDto`, où qu'ils soient embarqués. Ne pas les masquer route par route, ni par `[JsonIgnore]` :
   les pages admin les lisent et `PATCH /Player` réécrit `keycloakId` avec ce qu'il reçoit. Un nouveau champ
   privé d'un joueur s'ajoute à `PlayerIdentityJson.CanSee`.
+- **Remplacer une game** (`UpdateLoLGame`, `ImportCustomLoLGame`, `UpsertValorantMatches`) passe par plusieurs
+  `SaveChanges`, dans l'ordre qu'imposent les FK `Restrict` : on ne les fusionne pas, on les enveloppe dans
+  `IApplicationDbContext.BeginTransactionAsync` (une transaction par game, ouverte **après** les appels HTTP,
+  commitée avant les recalculs idempotents comme les LP). Un rollback ne nettoie pas le change tracker : qui
+  attrape l'échec ne réenregistre pas avec le même contexte (un scope par élément).
 
 ## Pièges du domaine
 

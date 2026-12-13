@@ -56,3 +56,8 @@ renvoie les données publiques. Une route `[Authorize]` répond toujours 401, ma
   `lol-admin.ts` et `val-admin.ts`).
 - À vérifier — **appli desktop JungleDiff** : si elle détecte une session expirée par un 401 sur une route
   publique, elle ne le recevra plus ; elle doit se fier aux routes `[Authorize]` qu'elle appelle.
+
+## P0-5 — Remplacement atomique des games
+
+Rien à faire côté fronts : une resynchro ou un import de custom qui échoue laisse désormais la copie stockée
+intacte au lieu d'une game vide (l'appli desktop JungleDiff qui retente une custom ne l'efface plus à chaque essai).
