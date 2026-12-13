@@ -73,3 +73,30 @@ route sans `granularity` (JungleDiff envoie toujours `Day` ou `Month`, chemin no
 Un match Valorant que HenrikDev déclare inachevé est désormais stocké `isCompleted: false` (il l'était à `true`).
 Rien à faire : PeekDiff déclare le champ (`types/match.ts`) sans le lire. Les matchs déjà en base gardent leur
 valeur ; une réimportation admin les corrige.
+
+## P1-6 — Textes trop longs : 400 au lieu de 500 (`29f974b`, `93fa991`)
+
+Une saisie trop longue (ou un pseudo / nom vide) répond maintenant **400** avec le champ en cause
+(`"nickname is longer than 50 characters."`), rien n'est enregistré. Rien ne casse : ces cas répondaient 500.
+Les claims Keycloak à la première connexion et la charge de l'appli desktop (customs) sont coupés, sans erreur.
+
+Longueurs : pseudo 50, nom complet 100, Riot ID 150 + tag **10**, highlight nom 50 / description 500 / lien
+3000, plateforme 50, tournoi nom 100 / description et règles 5000 / URLs 3000.
+
+- **GameOn-Front**
+  - Profil (`routes/profile`) : `PATCH /player/me`. À faire : `maxlength` 50 / 100 sur pseudo et nom complet,
+    afficher le message d'un 400.
+  - Highlight (`fifa-game-details`, `createHighlight`) : `POST /highlight`. À faire : `maxlength` 50 / 500 / 3000,
+    afficher le message d'un 400.
+  - Admin joueur (`admin-player-edit`) : `PATCH /player`, même chose que le profil.
+  - Admin plateformes (`gameon-admin.service.ts`) : `maxlength` 50 sur le nom.
+  - Tournois : déjà bornés côté formulaire (100 / 5000) ; ajouter `maxlength` 3000 aux URLs si elles sont
+    saisies à la main.
+- **JungleDiff**
+  - `PATCH /player/me` et `PATCH /player` (`GameOnClient.ts`) : afficher le message d'un 400.
+  - `AdminAccountModal.vue` (`PATCH lol/Summoner/{id}/admin`) : tag limité à 10 caractères, 400 sinon.
+  - `POST lol/match/{matchId}/import` : un ID mal formé (autre chose que `EUW1_123…`) répond 400 au lieu
+    d'être enregistré.
+- **PeekDiff**
+  - `PATCH /player/me` : afficher le message d'un 400.
+  - `PATCH val/player/{id}/admin` : tag limité à 10 caractères, 400 sinon.
