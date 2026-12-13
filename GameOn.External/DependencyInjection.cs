@@ -19,6 +19,7 @@ namespace GameOn.External
     using GameOn.External.OpGg.Interfaces;
     using GameOn.External.RiotGames.Implementations;
     using GameOn.External.RiotGames.Interfaces;
+    using GameOn.External.RiotGames.RateLimiting;
     using GameOn.External.RiotUniverse.Implementations;
     using GameOn.External.RiotUniverse.Interfaces;
     using GameOn.External.ValorantApi.Implementations;
@@ -40,12 +41,15 @@ namespace GameOn.External
         {
             // Typed clients: the factory pools the connections and renews them, where a scoped HttpClient opened
             // fresh TCP and TLS connections for every request and job scope.
-            services.AddHttpClient<IAccountService, AccountV1Service>();
-            services.AddHttpClient<ISummonerService, SummonerV4Service>();
-            services.AddHttpClient<ILeagueService, LeagueV4Service>();
-            services.AddHttpClient<IMatchService, MatchV5Service>();
-            services.AddHttpClient<IQueueService, QueueService>();
-            services.AddHttpClient<ISpectatorService, SpectatorV5Service>();
+            // The Riot ones honour its 429 (see RiotRateLimitHandler), with a state shared like the key.
+            services.AddSingleton(_ => new RiotRateLimitState());
+            services.AddTransient<RiotRateLimitHandler>();
+            services.AddHttpClient<IAccountService, AccountV1Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<ISummonerService, SummonerV4Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<ILeagueService, LeagueV4Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<IMatchService, MatchV5Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<IQueueService, QueueService>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<ISpectatorService, SpectatorV5Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
             services.AddHttpClient<ICommunityDragonQueueService, CommunityDragonQueueService>();
             services.AddHttpClient<ICommunityDragonChampionService, CommunityDragonChampionService>();
             services.AddHttpClient<IDataDragonService, DataDragonService>();
