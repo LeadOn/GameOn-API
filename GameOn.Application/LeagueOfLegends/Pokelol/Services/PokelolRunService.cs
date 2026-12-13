@@ -480,7 +480,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 var mediator = scope.ServiceProvider.GetRequiredService<ISender>();
                 await mediator.Send(new UpdatePlayerSummonerCommand { Player = new Player { Id = playerId } }, cancellationToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 // Riot being down must not stop the games already imported from counting.
                 this.logger.LogWarning(ex, "PokeLoL: refreshing player {PlayerId} from Riot failed, syncing from what is stored.", playerId);

@@ -54,13 +54,13 @@ namespace GameOn.External.HenrikDev.RateLimiting
         /// <inheritdoc/>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            // Looped because another caller may have pushed the block further while this one was waiting.
+            // Looped because the place is only taken when the request is about to leave: another caller may have
+            // taken it, or pushed the block further, while this one was waiting.
             var lowPriority = request.Options.TryGetValue(LowPriority, out var flag) && flag;
-            var wait = this.GetWait(lowPriority);
-            while (wait > TimeSpan.Zero)
+            var reserve = lowPriority ? LowPriorityReserve : 0;
+            for (var wait = this.state.TryAcquire(reserve); wait > TimeSpan.Zero; wait = this.state.TryAcquire(reserve))
             {
                 await Task.Delay(wait, cancellationToken);
-                wait = this.GetWait(lowPriority);
             }
 
             var response = await base.SendAsync(request, cancellationToken);
@@ -99,9 +99,5 @@ namespace GameOn.External.HenrikDev.RateLimiting
 
             return null;
         }
-
-        private TimeSpan GetWait(bool lowPriority) => lowPriority
-            ? this.state.GetLowPriorityWait(LowPriorityReserve)
-            : this.state.GetWait();
     }
 }

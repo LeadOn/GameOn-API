@@ -12,6 +12,31 @@ namespace GameOn.Domain
     public class Player
     {
         /// <summary>
+        /// Length of the keycloak_id column.
+        /// </summary>
+        public const int KeycloakIdMaxLength = 200;
+
+        /// <summary>
+        /// Length of the full_name column.
+        /// </summary>
+        public const int FullNameMaxLength = 100;
+
+        /// <summary>
+        /// Length of the nickname column.
+        /// </summary>
+        public const int NicknameMaxLength = 50;
+
+        /// <summary>
+        /// Length of the riot_games_nickname column.
+        /// </summary>
+        public const int RiotGamesNicknameMaxLength = 150;
+
+        /// <summary>
+        /// Length of the riot_games_tagline column.
+        /// </summary>
+        public const int RiotGamesTagLineMaxLength = 10;
+
+        /// <summary>
         /// Gets or sets player's ID.
         /// </summary>
         public int Id { get; set; }

@@ -32,6 +32,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// <summary>
         /// Get all seasons.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("")]
@@ -39,14 +40,15 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get all seasons.")]
         [SwaggerResponse(200, "List of Season.", typeof(List<Season>))]
         [SwaggerResponse(500, "Something wrong happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllSeasonsQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllSeasonsQuery(), cancellationToken));
         }
 
         /// <summary>
         /// Get current season.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("current")]
@@ -55,9 +57,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerResponse(200, "Current Season.", typeof(Season))]
         [SwaggerResponse(404, "Current Season not found.")]
         [SwaggerResponse(500, "Something wrong happened.")]
-        public async Task<IActionResult> GetCurrentSeason()
+        public async Task<IActionResult> GetCurrentSeason(CancellationToken cancellationToken)
         {
-            var season = await this.mediator.Send(new GetCurrentSeasonQuery());
+            var season = await this.mediator.Send(new GetCurrentSeasonQuery(), cancellationToken);
 
             if (season is null)
             {

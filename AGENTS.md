@@ -47,6 +47,10 @@ Persistence`.
 
 - Les handlers travaillent sur `IApplicationDbContext` (dans `GameOn.Common/Interfaces`), **jamais** sur
   `GameOnContext` directement. Il n'y a pas de repositories.
+- Une route `GET` prend `CancellationToken cancellationToken` (`= default` derrière des paramètres optionnels) et
+  le passe à `Send` : une lecture s'arrête quand le client abandonne. Une écriture ne le prend pas et va au bout
+  (la plupart ne sont pas atomiques) ; une lecture qui écrit ne passe pas le jeton à son écriture (l'import Riot
+  de `GetLastGamesPlayed`, celui de HenrikDev de `GetLastValGamesPlayed`).
 - Une feature = un dossier `<Jeu>/<Domaine>/Commands|Queries/<Nom>/` avec `<Nom>Command|Query.cs` et son
   `Handler`. Les jeux : `FIFA`, `LeagueOfLegends`, `Valorant` ; le socle partagé dans `Common`.
 - Une logique pure et testable (calcul, règle de décision) va dans une classe statique du dossier
@@ -68,7 +72,10 @@ Persistence`.
   normale (doublon d'insertion entre deux requêtes simultanées) — jamais pour masquer une panne.
 - Le handler valide son entrée lui-même, au début. **Toute chaîne qui finit dans une colonne bornée est
   bornée ou passée par une liste blanche avant `SaveChanges`** : sinon c'est un 500, et l'appli desktop
-  retente en boucle.
+  retente en boucle. La longueur vient de la constante de l'entité (`Player.NicknameMaxLength`…), que lit
+  aussi `GameOnContext`. Ce qu'une personne a tapé est **refusé** (`TextBounds.Problem`, résultat `InputResult<T>` ou
+  statut du handler, 400) ; ce qu'une machine envoie (claims du jeton, charge du client LoL) est **coupé**
+  (`TextBounds.Clip`). Un nom de fichier envoyé ne sert jamais de nom stocké (`PictureFiles.Extension`).
 - Les appels externes en échec lèvent `ExternalApiException` (statut, route expurgée de la clé, corps).
 
 ### Style
@@ -95,9 +102,20 @@ Persistence`.
   (EF ne le met que dans le `.Designer.cs`, et StyleCop déborde sans lui). Elles ne s'appliquent pas au
   démarrage : c'est l'utilisateur qui les applique.
 - Une colonne `bool` à défaut CLR `false` : ne pas lui mettre de `HasDefaultValue(true)` (EF omet de
-  l'`INSERT` une valeur égale au défaut CLR). Cas réel : `Player.InCrew`, `false` pour tout nouveau compte.
+  l'`INSERT` une valeur égale au défaut CLR, même si la propriété est initialisée à `true`). Cas réels :
+  `Player.InCrew`, `false` pour tout nouveau compte ; `ValGame.IsCompleted`, un match inachevé stocké comme terminé.
 - Les champs Riot non déclarés dans un DTO sont **silencieusement ignorés** à la désérialisation (Newtonsoft
   sans `MissingMemberHandling`) : un champ manquant ne fait pas d'erreur, il vaut 0.
+- **Identité d'un joueur dans les réponses** : `PlayerIdentityJson` (modificateur System.Text.Json branché dans
+  `Program.cs`) n'écrit `KeycloakId` qu'aux `gameon_admin` et `FullName` qu'aux utilisateurs connectés, sur
+  `Player` et `PlayerDto`, où qu'ils soient embarqués. Ne pas les masquer route par route, ni par `[JsonIgnore]` :
+  les pages admin les lisent et `PATCH /Player` réécrit `keycloakId` avec ce qu'il reçoit. Un nouveau champ
+  privé d'un joueur s'ajoute à `PlayerIdentityJson.CanSee`.
+- **Remplacer une game** (`UpdateLoLGame`, `ImportCustomLoLGame`, `UpsertValorantMatches`) passe par plusieurs
+  `SaveChanges`, dans l'ordre qu'imposent les FK `Restrict` : on ne les fusionne pas, on les enveloppe dans
+  `IApplicationDbContext.BeginTransactionAsync` (une transaction par game, ouverte **après** les appels HTTP,
+  commitée avant les recalculs idempotents comme les LP). Un rollback ne nettoie pas le change tracker : qui
+  attrape l'échec ne réenregistre pas avec le même contexte (un scope par élément).
 
 ## Pièges du domaine
 
@@ -123,6 +141,14 @@ Persistence`.
   Gemini (20 requêtes/jour) est inutilisable : Groq est le provider retenu.
 - `GET lol/live` : spectator-v5 derrière `LoLLiveGameCache` (un appel par compte et par minute au plus) — il
   n'existe aucun autre limiteur de débit devant Riot.
+- **Rafraîchissements anonymes** (`PATCH lol/Summoner/{id}` et `ranks`, `PATCH val/player/{id}` et `ranks`) :
+  ouverts à tous les visiteurs, voulu par les fronts. `RefreshThrottle` (en mémoire) leur impose un délai **par
+  ressource** — 2 min par compte, 5 min pour le crew — pendant lequel les données stockées sont servies sans
+  appeler Riot ni HenrikDev. Par ressource et pas par IP : les fronts appellent l'API depuis leur serveur, tous
+  les visiteurs partagent une IP. Le contrôleur pose `ApplyCooldown` sauf pour `gameon_admin` ; jobs et autres
+  handlers ne le posent jamais. `GET lol/match/player/{id}` importe les dernières games de Riot avant de lire, au
+  plus une fois par 2 min et par compte, sous sa propre clé (`LoLGames`) : ouvrir un profil ne doit pas bloquer
+  son bouton de rafraîchissement.
 
 ### Valorant (HenrikDev)
 
@@ -138,8 +164,14 @@ Persistence`.
 
 - Moteur pur et statique dans `LeagueOfLegends/Pokelol/Engine/`. Une run est un document JSON (`state`) ;
   `undo_state` garde l'état d'avant la dernière game.
-- **Hasard déterministe** (`PokelolRandom.Hash01`, graines textuelles) : la même run donne les mêmes tirages
-  dans tous les onglets et pendant/après la game. Ne jamais utiliser `Random`.
+- **Hasard** : deux sources, selon ce que le tirage suit.
+  - **Ce qui découle d'une game** (capture, drop, shiny d'un kill, départ après la tristesse) ou peut être
+    recalculé : `PokelolRandom.Hash01` et une graine textuelle (`shiny:{gameId}:{clé}`). La même game donne le même
+    tirage dans tous les onglets et pendant/après la partie.
+  - **Une action ponctuelle du joueur dont le résultat est enregistré aussitôt, sous le verrou de la run**
+    (starters, tour ou relance de roue, objectifs et éclosion d'un œuf, skins en attente) : `ctx.Rng`
+    (`PokelolContext`), jamais un `new Random()` dans le moteur (un test peut y mettre une graine fixe). Pas de
+    `Hash01` ici : une graine connue (ID de roue, numéro de game) rendrait le tirage prévisible depuis un front.
 - **Règles versionnées** : une règle de la v2 se teste contre la constante `PokelolEngine.RulesV2`, **jamais**
   contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run n'est marquée « ancienne version »
   (`Outdated`, `PokelolEngine.IsOutdated`) que sous `LatestMajorVersion` : une version **mineure** (v3 : des valeurs
@@ -210,7 +242,11 @@ Persistence`.
 - `BACKGROUND_JOBS_DISABLED=true` coupe tous les jobs de fond. **Obligatoire** pour toute instance lancée à
   côté de la prod sur la même base — un `launchSettings.json` local peut pointer sur la base de prod.
 - Un job de fond attrape et logue l'erreur de chaque tick : une exception qui sort d'un `ExecuteAsync` arrête
-  tout l'hôte.
+  le job pour de bon (`BackgroundServiceExceptionBehavior.Ignore` dans `Program.cs`, filet qui évite d'arrêter
+  tout l'hôte). Le filtre teste le jeton, **jamais le type** : `catch (Exception ex) when
+  (!stoppingToken.IsCancellationRequested)`. Un timeout `HttpClient` est aussi une `OperationCanceledException` ;
+  `when (ex is not OperationCanceledException)` le laisse filer. Même règle pour les `catch` par élément des
+  handlers appelés par un job.
 
 ## Commandes
 
@@ -226,6 +262,10 @@ Pas de CI : compiler et tester avant de livrer. La suite doit rester entièremen
 
 - **Une version bouge à cinq endroits à la fois** : les six `.csproj` (`<Version>`), `OpenApiInfo.Version`
   dans `GameOn.Presentation/Program.cs`, le badge et le tableau « Versions » du README.
+- **Paquets Microsoft, SDK et images Docker restent sur .NET 10** (pas de 11.x) et avancent ensemble : les
+  références `10.0.x` des `.csproj`, `aspnet:10.0.x` et `sdk:10.0.x` du `Dockerfile` (épinglées au patch) ;
+  `global.json` prend le SDK 10.0 le plus récent installé. `Microsoft.Bcl.Cryptography` est épinglé dans
+  `GameOn.Presentation` tant qu'IdentityModel tire une version vulnérable.
 - Messages de commit au format `type(scope): Phrase` (`feat(pokelol): …`, `fix(storage): …`, `chore: …`).
 - **Toujours commiter au nom de l'utilisateur et ne jamais indiquer qu'une IA a participé** : aucun
   `Co-authored-by`, aucun trailer, aucune mention d'agent ou d'IA, ni dans un commit ni dans une PR.

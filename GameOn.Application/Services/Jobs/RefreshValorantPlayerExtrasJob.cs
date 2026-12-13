@@ -60,7 +60,7 @@ namespace GameOn.Application.Services.Jobs
 
                     logger.LogInformation("RefreshValorantPlayerExtrasJob queued {Count} accounts.", playerIds.Count);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
                     logger.LogError(ex, "RefreshValorantPlayerExtrasJob tick failed, retrying on the next one.");
                 }

@@ -100,7 +100,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 cachedOn = complete ? now : now - CacheDuration + FailureBackoff;
                 return traits;
             }
-            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
             {
                 this.logger.LogWarning(error, "PokeLoL: champion positions and regions unavailable");
                 failedUntil = now + FailureBackoff;

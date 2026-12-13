@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournamentPicture
 {
+    using GameOn.Application.Common.Services;
     using GameOn.Common.Exceptions;
     using GameOn.Common.Interfaces;
     using GameOn.External.NetworkStorage.Interfaces;
@@ -37,26 +38,29 @@ namespace GameOn.Application.FIFA.Tournaments.Commands.UpdateTournamentPicture
         /// <inheritdoc />
         public async Task<bool> Handle(UpdateTournamentPictureCommand request, CancellationToken cancellationToken)
         {
-            try
-            {
-                await this.nsService.UploadFile(this.bucketName, this.tpBasePath + "/" + request.TournamentId + Path.GetExtension(request.File.FileName), request.File);
+            // Named after the checked content type, never after the uploaded file name (free text).
+            var extension = PictureFiles.Extension(request.File.ContentType);
 
-                // now that file is uploaded, updating user
-                var tournamentInDb = await this.context.Tournaments.FirstOrDefaultAsync(x => x.Id == request.TournamentId, cancellationToken);
-
-                if (tournamentInDb is not null)
-                {
-                    tournamentInDb.LogoUrl = request.TournamentId + Path.GetExtension(request.File.FileName);
-                    this.context.Tournaments.Update(tournamentInDb);
-                    await this.context.SaveChangesAsync(cancellationToken);
-                }
-
-                return true;
-            }
-            catch
+            if (extension is null || request.File.Length > PictureFiles.MaxBytes)
             {
                 return false;
             }
+
+            var fileName = request.TournamentId + extension;
+
+            await this.nsService.UploadFile(this.bucketName, this.tpBasePath + "/" + fileName, request.File);
+
+            // now that file is uploaded, updating user
+            var tournamentInDb = await this.context.Tournaments.FirstOrDefaultAsync(x => x.Id == request.TournamentId, cancellationToken);
+
+            if (tournamentInDb is not null)
+            {
+                tournamentInDb.LogoUrl = fileName;
+                this.context.Tournaments.Update(tournamentInDb);
+                await this.context.SaveChangesAsync(cancellationToken);
+            }
+
+            return true;
         }
     }
 }

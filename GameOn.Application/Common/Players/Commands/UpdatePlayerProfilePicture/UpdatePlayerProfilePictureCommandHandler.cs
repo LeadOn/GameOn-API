@@ -5,6 +5,7 @@
 namespace GameOn.Application.Common.Players.Commands.UpdatePlayerProfilePicture
 {
     using GameOn.Application.Common.Players.Queries.GetPlayerById;
+    using GameOn.Application.Common.Services;
     using GameOn.Common.Exceptions;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
@@ -39,26 +40,30 @@ namespace GameOn.Application.Common.Players.Commands.UpdatePlayerProfilePicture
         /// <inheritdoc />
         public async Task<bool> Handle(UpdatePlayerProfilePictureCommand request, CancellationToken cancellationToken)
         {
-            try
-            {
-                await this.nsService.UploadFile(this.bucketName, this.ppBasePath + "/" + request.PlayerId + Path.GetExtension(request.File.FileName), request.File);
+            // Named after the checked content type: the client's file name is free text, and the stored name ends up
+            // in the storage key and a bounded column.
+            var extension = PictureFiles.Extension(request.File.ContentType);
 
-                // now that file is uploaded, updating user
-                var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = request.PlayerId }, cancellationToken);
-
-                if (playerInDb is not null)
-                {
-                    playerInDb.ProfilePictureUrl = request.PlayerId + Path.GetExtension(request.File.FileName);
-                    this.context.Players.Update(playerInDb);
-                    await this.context.SaveChangesAsync(cancellationToken);
-                }
-
-                return true;
-            }
-            catch
+            if (extension is null || request.File.Length > PictureFiles.MaxBytes)
             {
                 return false;
             }
+
+            var fileName = request.PlayerId + extension;
+
+            await this.nsService.UploadFile(this.bucketName, this.ppBasePath + "/" + fileName, request.File);
+
+            // now that file is uploaded, updating user
+            var playerInDb = await this.mediator.Send(new GetPlayerByIdQuery { PlayerId = request.PlayerId }, cancellationToken);
+
+            if (playerInDb is not null)
+            {
+                playerInDb.ProfilePictureUrl = fileName;
+                this.context.Players.Update(playerInDb);
+                await this.context.SaveChangesAsync(cancellationToken);
+            }
+
+            return true;
         }
     }
 }

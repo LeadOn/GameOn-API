@@ -5,6 +5,7 @@
 namespace GameOn.Presentation.Controllers.FIFA
 {
     using GameOn.Application.Common.Players.Queries.GetConnectedPlayer;
+    using GameOn.Application.Common.Services;
     using GameOn.Application.FIFA.TournamentPlayers.Commands.RemoveTournamentSubscription;
     using GameOn.Application.FIFA.TournamentPlayers.Commands.UpdateTournamentSubscription;
     using GameOn.Application.FIFA.Tournaments.Commands.CreateTournament;
@@ -52,6 +53,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// <summary>
         /// Get all tournaments in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("")]
@@ -59,14 +61,15 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get all tournaments in database.")]
         [SwaggerResponse(200, "Tournaments.", typeof(List<Tournament>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllTournamentsQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllTournamentsQuery(), cancellationToken));
         }
 
         /// <summary>
         /// Get all featured tournaments in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("featured")]
@@ -74,32 +77,36 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get all featured tournaments in database.")]
         [SwaggerResponse(200, "Featured Tournaments.", typeof(List<TournamentDto>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetFeatured()
+        public async Task<IActionResult> GetFeatured(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetFeaturedTournamentsQuery()));
+            return this.Ok(await this.mediator.Send(new GetFeaturedTournamentsQuery(), cancellationToken));
         }
 
         /// <summary>
         /// Get tournament by ID in database.
         /// </summary>
         /// <param name="id">Tournament ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Route("{id:int}")]
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get tournament by ID in database.")]
         [SwaggerResponse(200, "Tournament.", typeof(TournamentDto))]
-        [SwaggerResponse(404, "Tournament not found.")]
+        [SwaggerResponse(204, "Tournament not found: no body (the fronts read it as \"missing\").")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetById(int id)
+        public async Task<IActionResult> GetById(int id, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetTournamentByIdQuery { TournamentId = id }));
+            // Ok(null) answers 204, kept on purpose: GameOn-Front reads it as "missing", a 404 would land in its error
+            // path. Switch to 404 only once the front accepts it.
+            return this.Ok(await this.mediator.Send(new GetTournamentByIdQuery { TournamentId = id }, cancellationToken));
         }
 
         /// <summary>
         /// Check player subscription to a tournament in database.
         /// </summary>
         /// <param name="id">Tournament ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
         [Authorize]
@@ -109,9 +116,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerResponse(200, "Player is subscribed.", typeof(TournamentPlayer))]
         [SwaggerResponse(404, "Player not subscribed / tournament not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> CheckSubscription(int id)
+        public async Task<IActionResult> CheckSubscription(int id, CancellationToken cancellationToken)
         {
-            var playerSubscription = await this.mediator.Send(new CheckTournamentSubscriptionQuery { TournamentId = id, ConnectedPlayer = this.User.GetConnectedPlayer() });
+            var playerSubscription = await this.mediator.Send(new CheckTournamentSubscriptionQuery { TournamentId = id, ConnectedPlayer = this.User.GetConnectedPlayer() }, cancellationToken);
 
             if (playerSubscription is not null)
             {
@@ -132,6 +139,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Create tournament in database.")]
         [SwaggerResponse(201, "Created tournament.", typeof(Tournament))]
+        [SwaggerResponse(400, "A text is too long, or the name is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(403, "Not enough roles.")]
         [SwaggerResponse(500, "Unknown error happened.")]
@@ -147,7 +155,9 @@ namespace GameOn.Presentation.Controllers.FIFA
                 PlannedTo = tournament.PlannedTo,
             };
 
-            return this.StatusCode(201, await this.mediator.Send(new CreateTournamentCommand { Tournament = newTournament }));
+            var result = await this.mediator.Send(new CreateTournamentCommand { Tournament = newTournament });
+
+            return result.Problem is null ? this.StatusCode(201, result.Value) : this.BadRequest(result.Problem);
         }
 
         /// <summary>
@@ -162,12 +172,15 @@ namespace GameOn.Presentation.Controllers.FIFA
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Create tournament in database.")]
         [SwaggerResponse(201, "Created tournament.", typeof(Tournament))]
+        [SwaggerResponse(400, "A text is too long, or the name is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(403, "Not enough roles.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> Update(int id, [FromBody] TournamentDto tournament)
         {
-            return this.Ok(await this.mediator.Send(new UpdateTournamentCommand { TournamentId = id, TournamentDto = tournament }));
+            var result = await this.mediator.Send(new UpdateTournamentCommand { TournamentId = id, TournamentDto = tournament });
+
+            return result.Problem is null ? this.Ok(result.Value) : this.BadRequest(result.Problem);
         }
 
         /// <summary>
@@ -345,16 +358,23 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// <param name="tournamentPicture">Tournament picture file.</param>
         /// <returns>IActionResult.</returns>
         [HttpPost]
+        [RequestSizeLimit(PictureFiles.MaxRequestBytes)]
         [Authorize(Roles = "gameon_admin")]
         [Route("{tournamentId}/logo")]
         [SwaggerOperation(Summary = "Updates tournament picture.")]
         [SwaggerResponse(201, "Tournament's picture created on the server.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(406, "Wrong file format.")]
+        [SwaggerResponse(413, "Picture larger than 5 MB.")]
         [SwaggerResponse(404, "No profile picture found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateTournamentPicture(int tournamentId, IFormFile tournamentPicture)
         {
+            if (tournamentPicture.Length > PictureFiles.MaxBytes)
+            {
+                return this.StatusCode(StatusCodes.Status413PayloadTooLarge, "The picture is larger than 5 MB.");
+            }
+
             if (!CheckIfPictureFormatIsAuthorized(tournamentPicture.ContentType))
             {
                 return this.StatusCode(406);
@@ -369,6 +389,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// Gets tournament logo from network attached storage.
         /// </summary>
         /// <param name="tournamentId">Tournament ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>File.</returns>
         [HttpGet]
         [Route("{tournamentId}/logo")]
@@ -376,9 +397,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerResponse(200, "Tournament logo from server.", typeof(FileStreamResult))]
         [SwaggerResponse(404, "No tournament logo found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetTournamentLogo(int tournamentId)
+        public async Task<IActionResult> GetTournamentLogo(int tournamentId, CancellationToken cancellationToken)
         {
-            var tpDto = await this.mediator.Send(new GetTournamentLogoQuery { TournamentId = tournamentId });
+            var tpDto = await this.mediator.Send(new GetTournamentLogoQuery { TournamentId = tournamentId }, cancellationToken);
 
             if (tpDto.FileStream is null)
             {

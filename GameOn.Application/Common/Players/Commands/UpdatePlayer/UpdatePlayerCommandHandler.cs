@@ -4,6 +4,8 @@
 
 namespace GameOn.Application.Common.Players.Commands.UpdatePlayer
 {
+    using GameOn.Application.Common.Services;
+    using GameOn.Common.DTOs.Common;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using MediatR;
@@ -12,7 +14,7 @@ namespace GameOn.Application.Common.Players.Commands.UpdatePlayer
     /// <summary>
     /// UpdatePlayerCommandHandler class.
     /// </summary>
-    public class UpdatePlayerCommandHandler : IRequestHandler<UpdatePlayerCommand, Player>
+    public class UpdatePlayerCommandHandler : IRequestHandler<UpdatePlayerCommand, InputResult<Player>>
     {
         private readonly IApplicationDbContext context;
 
@@ -26,8 +28,18 @@ namespace GameOn.Application.Common.Players.Commands.UpdatePlayer
         }
 
         /// <inheritdoc />
-        public async Task<Player> Handle(UpdatePlayerCommand request, CancellationToken cancellationToken)
+        public async Task<InputResult<Player>> Handle(UpdatePlayerCommand request, CancellationToken cancellationToken)
         {
+            var problem = TextBounds.Problem(
+                new TextField("fullName", request.Player.FullName, Player.FullNameMaxLength),
+                new TextField("nickname", request.Player.Nickname, Player.NicknameMaxLength, Required: true),
+                new TextField("keycloakId", request.Player.KeycloakId, Player.KeycloakIdMaxLength));
+
+            if (problem is not null)
+            {
+                return InputResult<Player>.Refused(problem);
+            }
+
             var playerInDb = await this.context.Players.FirstOrDefaultAsync(x => x.Id == request.Player.Id, cancellationToken);
 
             if (playerInDb == null)
@@ -42,7 +54,7 @@ namespace GameOn.Application.Common.Players.Commands.UpdatePlayer
 
             this.context.Players.Update(playerInDb);
             await this.context.SaveChangesAsync(cancellationToken);
-            return playerInDb;
+            return InputResult<Player>.Accepted(playerInDb);
         }
     }
 }

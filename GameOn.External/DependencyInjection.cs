@@ -19,6 +19,7 @@ namespace GameOn.External
     using GameOn.External.OpGg.Interfaces;
     using GameOn.External.RiotGames.Implementations;
     using GameOn.External.RiotGames.Interfaces;
+    using GameOn.External.RiotGames.RateLimiting;
     using GameOn.External.RiotUniverse.Implementations;
     using GameOn.External.RiotUniverse.Interfaces;
     using GameOn.External.ValorantApi.Implementations;
@@ -38,22 +39,26 @@ namespace GameOn.External
         /// <returns>IServiceCollection.</returns>
         public static IServiceCollection AddExternal(this IServiceCollection services)
         {
-            services.AddScoped<HttpClient>();
-            services.AddScoped<IAccountService, AccountV1Service>();
-            services.AddScoped<ISummonerService, SummonerV4Service>();
-            services.AddScoped<ILeagueService, LeagueV4Service>();
-            services.AddScoped<IMatchService, MatchV5Service>();
-            services.AddScoped<IQueueService, QueueService>();
-            services.AddScoped<ISpectatorService, SpectatorV5Service>();
-            services.AddScoped<ICommunityDragonQueueService, CommunityDragonQueueService>();
-            services.AddScoped<ICommunityDragonChampionService, CommunityDragonChampionService>();
-            services.AddScoped<IDataDragonService, DataDragonService>();
-            services.AddScoped<IOpggBuildService, OpggBuildService>();
-            services.AddScoped<IRiotUniverseService, RiotUniverseService>();
+            // Typed clients: the factory pools the connections and renews them, where a scoped HttpClient opened
+            // fresh TCP and TLS connections for every request and job scope.
+            // The Riot ones honour its 429 (see RiotRateLimitHandler), with a state shared like the key.
+            services.AddSingleton(_ => new RiotRateLimitState());
+            services.AddTransient<RiotRateLimitHandler>();
+            services.AddHttpClient<IAccountService, AccountV1Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<ISummonerService, SummonerV4Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<ILeagueService, LeagueV4Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<IMatchService, MatchV5Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<IQueueService, QueueService>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<ISpectatorService, SpectatorV5Service>().AddHttpMessageHandler<RiotRateLimitHandler>();
+            services.AddHttpClient<ICommunityDragonQueueService, CommunityDragonQueueService>();
+            services.AddHttpClient<ICommunityDragonChampionService, CommunityDragonChampionService>();
+            services.AddHttpClient<IDataDragonService, DataDragonService>();
+            services.AddHttpClient<IOpggBuildService, OpggBuildService>();
+            services.AddHttpClient<IRiotUniverseService, RiotUniverseService>();
 
-            // Typed clients rather than the ambient HttpClient: every HenrikDev call has to go through the
-            // rate limit handler, whose state is shared because the quota belongs to the key.
-            services.AddSingleton<HenrikDevRateLimitState>();
+            // HenrikDev clients also carry the rate limit handler: every call has to go through it,
+            // and its state is shared because the quota belongs to the key.
+            services.AddSingleton(_ => new HenrikDevRateLimitState());
             services.AddTransient<HenrikDevRateLimitHandler>();
             services.AddHttpClient<IValorantAccountService, ValorantAccountService>().AddHttpMessageHandler<HenrikDevRateLimitHandler>();
             services.AddHttpClient<IValorantMmrService, ValorantMmrService>().AddHttpMessageHandler<HenrikDevRateLimitHandler>();
@@ -64,10 +69,13 @@ namespace GameOn.External
 
             // The provider is picked at startup rather than at compile time: switching to the self-hosted box,
             // or falling back off it, is an environment variable and a restart rather than a deployment.
-            var provider = (Environment.GetEnvironmentVariable("LLM_PROVIDER") ?? "gemini").Trim().ToLowerInvariant();
+            // Groq by default: the Gemini free tier (20 requests a day) cannot carry the coach. An unknown value stops
+            // the start rather than falling back silently on another provider.
+            var setting = Environment.GetEnvironmentVariable("LLM_PROVIDER");
+            var provider = string.IsNullOrWhiteSpace(setting) ? "groq" : setting.Trim().ToLowerInvariant();
 
-            // Dedicated client: a generation runs far longer than the 100 second default carried by the ambient
-            // HttpClient above, which would abort every request well before the model is done. A model running
+            // Dedicated client: a generation runs far longer than the 100 second default of the typed
+            // clients above, which would abort every request well before the model is done. A model running
             // on CPU needs far more room still, and its first call also pays to load the weights off disk.
             var defaultTimeout = provider == "ollama" ? 900 : 180;
             var llmTimeout = TimeSpan.FromSeconds(
@@ -85,10 +93,13 @@ namespace GameOn.External
                     services.AddScoped<ILlmService, GroqLlmService>();
                     break;
 
-                default:
+                case "gemini":
                     services.AddHttpClient(GeminiLlmService.HttpClientName, client => client.Timeout = llmTimeout);
                     services.AddScoped<ILlmService, GeminiLlmService>();
                     break;
+
+                default:
+                    throw new InvalidOperationException($"LLM_PROVIDER \"{setting}\" is not one of gemini, groq, ollama.");
             }
 
             // Adding connection to the S3-compatible storage (Garage, formerly MinIO), through the MinIO client.

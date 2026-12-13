@@ -134,7 +134,7 @@ namespace GameOn.Application.Valorant.Background.Commands.BackfillValorantPlayer
                     await sender.Send(new UpsertValorantMatchesCommand { Matches = new List<ValorantMatchDto> { match } }, cancellationToken);
                     imported++;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     failed++;
                     this.logger.LogWarning(ex, "Valorant backfill: match {MatchId} of player {PlayerId} could not be imported.", matchId, player.Id);

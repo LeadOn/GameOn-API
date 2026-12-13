@@ -12,6 +12,16 @@ namespace GameOn.Domain
     public class LoLGameTimelineEvent
     {
         /// <summary>
+        /// Length of the type columns (event, building, tower, lane, monster…).
+        /// </summary>
+        public const int TypeMaxLength = 100;
+
+        /// <summary>
+        /// Length of the PUUID columns, assists included.
+        /// </summary>
+        public const int PuuidMaxLength = 150;
+
+        /// <summary>
         /// Gets or sets ID.
         /// </summary>
         public int Id { get; set; }

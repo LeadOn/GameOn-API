@@ -13,6 +13,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetGameById;
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetGameTimelineByMatchId;
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed;
+    using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Common.DTOs.LeagueOfLegends;
     using GameOn.Domain;
     using GameOn.Presentation.Classes;
@@ -50,17 +51,24 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="startDate">Only get games starting on or after this date (inclusive).</param>
         /// <param name="endDate">Only get games starting on or before this date (inclusive).</param>
         /// <param name="teamPosition">Only get games where the player played this position (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY).</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Player's game list.</returns>
         [HttpGet]
         [Route("player/{playerId:int}")]
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get last games played by summoner.")]
         [SwaggerResponse(200, "Games played.", typeof(List<LoLGame>))]
+        [SwaggerResponse(400, "Unreadable queues filter.")]
         [SwaggerResponse(404, "Player not found / no Riot Games PUUID found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetLastGamesForUser(int playerId, int? page, int? size, bool rankedOnly = false, string? queues = null, DateTime? startDate = null, DateTime? endDate = null, string? teamPosition = null)
+        public async Task<IActionResult> GetLastGamesForUser(int playerId, int? page, int? size, bool rankedOnly = false, string? queues = null, DateTime? startDate = null, DateTime? endDate = null, string? teamPosition = null, CancellationToken cancellationToken = default)
         {
-            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { PlayerId = playerId, Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = ParseQueueIds(queues), StartDate = startDate, EndDate = endDate, TeamPosition = teamPosition });
+            if (!LoLQueueIds.TryParse(queues, out var queueIds))
+            {
+                return this.BadRequest(LoLQueueIds.Problem);
+            }
+
+            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { PlayerId = playerId, Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = queueIds, StartDate = startDate, EndDate = endDate, TeamPosition = teamPosition }, cancellationToken);
 
             if (lastGames is not null)
             {
@@ -83,16 +91,23 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="endDate">Only get games starting on or before this date (inclusive).</param>
         /// <param name="includeSmurfs">If false, a game played on a smurf account alone is left out of the shared history. Defaults to true. Decides whether a game is listed, not which participants it shows.</param>
         /// <param name="includeOutOfCrew">If true, a game played by tracked accounts outside the crew alone is listed too. Defaults to false: this list is the crew's history.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with game list.</returns>
         [HttpGet]
         [Route("last")]
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get last games played.")]
         [SwaggerResponse(200, "Games played.", typeof(List<LoLGame>))]
+        [SwaggerResponse(400, "Unreadable queues filter.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetLastGamesPlayed(int? page, int? size, bool rankedOnly = false, string? queues = null, DateTime? startDate = null, DateTime? endDate = null, bool includeSmurfs = true, bool includeOutOfCrew = false)
+        public async Task<IActionResult> GetLastGamesPlayed(int? page, int? size, bool rankedOnly = false, string? queues = null, DateTime? startDate = null, DateTime? endDate = null, bool includeSmurfs = true, bool includeOutOfCrew = false, CancellationToken cancellationToken = default)
         {
-            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = ParseQueueIds(queues), StartDate = startDate, EndDate = endDate, IncludeSmurfs = includeSmurfs, IncludeOutOfCrew = includeOutOfCrew });
+            if (!LoLQueueIds.TryParse(queues, out var queueIds))
+            {
+                return this.BadRequest(LoLQueueIds.Problem);
+            }
+
+            var lastGames = await this.mediator.Send(new GetLastGamesPlayedQuery { Page = page ?? 1, NumberOfResults = size ?? 10, RankedGamesOnly = rankedOnly, QueueIds = queueIds, StartDate = startDate, EndDate = endDate, IncludeSmurfs = includeSmurfs, IncludeOutOfCrew = includeOutOfCrew }, cancellationToken);
 
             if (lastGames is not null)
             {
@@ -108,23 +123,27 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// Get match by ID.
         /// </summary>
         /// <param name="matchId">Match ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Match.</returns>
         [HttpGet]
         [Route("{matchId}")]
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Get Match by ID.")]
         [SwaggerResponse(200, "Match.", typeof(LoLGame))]
-        [SwaggerResponse(404, "Match not found")]
+        [SwaggerResponse(204, "Match not stored: no body (the fronts read it as \"missing\").")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetById(string matchId)
+        public async Task<IActionResult> GetById(string matchId, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetGameByIdQuery { MatchId = matchId }));
+            // Ok(null) answers 204, kept on purpose: JungleDiff (desktop panel included) reads it as "not stored", and
+            // a 404 would land in its error path. Switch to 404 only once the fronts accept it.
+            return this.Ok(await this.mediator.Send(new GetGameByIdQuery { MatchId = matchId }, cancellationToken));
         }
 
         /// <summary>
         /// Get match timeline by ID.
         /// </summary>
         /// <param name="matchId">Match ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Match timeline.</returns>
         [HttpGet]
         [Route("{matchId}/timeline")]
@@ -133,9 +152,9 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerResponse(200, "Match Timeline.", typeof(List<LoLGameTimelineFrame>))]
         [SwaggerResponse(404, "Match not found")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetGameTimeline(string matchId)
+        public async Task<IActionResult> GetGameTimeline(string matchId, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetGameTimelineByMatchIdQuery { MatchId = matchId }));
+            return this.Ok(await this.mediator.Send(new GetGameTimelineByMatchIdQuery { MatchId = matchId }, cancellationToken));
         }
 
         /// <summary>
@@ -169,11 +188,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Import a Match by ID (retrieve data from Riot Games).")]
         [SwaggerResponse(204, "Success.")]
+        [SwaggerResponse(400, "Malformed match ID (expected PLATFORM_GAMEID, like EUW1_7412345678).")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(404, "Connected player not found.")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> ImportMatch(string matchId, bool executeUpdate = true)
         {
+            if (!LoLMatchIdFormat.IsValid(matchId))
+            {
+                return this.BadRequest("Malformed match ID.");
+            }
+
             var connectedPlayer = await this.mediator.Send(new GetConnectedPlayerQuery { ConnectedPlayer = this.User.GetConnectedPlayer() });
 
             if (connectedPlayer is null)
@@ -302,24 +327,6 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         public async Task<IActionResult> RecomputeRankChanges(int? playerId = null)
         {
             return this.Ok(await this.mediator.Send(new RecomputeLoLGameRankChangesCommand { PlayerId = playerId }));
-        }
-
-        /// <summary>
-        /// Parses a comma-separated list of queue IDs (e.g. "420,440") into a list of ints.
-        /// </summary>
-        /// <param name="queues">Comma-separated queue IDs.</param>
-        /// <returns>Parsed list, or null if the input is empty.</returns>
-        private static List<int>? ParseQueueIds(string? queues)
-        {
-            if (string.IsNullOrWhiteSpace(queues))
-            {
-                return null;
-            }
-
-            return queues
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(int.Parse)
-                .ToList();
         }
 
         private IActionResult CustomImportResult(ImportCustomLoLGameOutcome outcome)

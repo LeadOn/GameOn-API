@@ -8,7 +8,7 @@ namespace GameOn.Persistence
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using Microsoft.EntityFrameworkCore;
-    using Microsoft.EntityFrameworkCore.Infrastructure;
+    using Microsoft.EntityFrameworkCore.Storage;
     using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
     /// <summary>
@@ -224,14 +224,9 @@ namespace GameOn.Persistence
         /// </summary>
         public DbSet<ValorantPremierTeam> ValorantPremierTeams { get; set; } = null!;
 
-        /// <summary>
-        /// Returns Database object from DbContext.
-        /// </summary>
-        /// <returns><see cref="DatabaseFacade"/>.</returns>
-        public DatabaseFacade GetDatabase()
-        {
-            return this.Database;
-        }
+        /// <inheritdoc />
+        public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken)
+            => this.Database.BeginTransactionAsync(cancellationToken);
 
         /// <inheritdoc />
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -252,17 +247,17 @@ namespace GameOn.Persistence
                 entity.HasKey(e => e.Id);
 
                 entity.Property(e => e.KeycloakId)
-                    .HasMaxLength(200)
+                    .HasMaxLength(Player.KeycloakIdMaxLength)
                     .HasColumnName("keycloak_id");
 
                 entity.Property(e => e.FullName)
                     .HasColumnName("full_name")
-                    .HasMaxLength(100);
+                    .HasMaxLength(Player.FullNameMaxLength);
 
                 entity.Property(e => e.Nickname)
                     .HasColumnName("nickname")
                     .IsRequired()
-                    .HasMaxLength(50);
+                    .HasMaxLength(Player.NicknameMaxLength);
 
                 entity.Property(e => e.ProfilePictureUrl)
                     .HasColumnName("profile_picture_url")
@@ -284,11 +279,11 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.RiotGamesNickname)
                     .HasColumnName("riot_games_nickname")
-                    .HasMaxLength(150);
+                    .HasMaxLength(Player.RiotGamesNicknameMaxLength);
 
                 entity.Property(e => e.RiotGamesTagLine)
                     .HasColumnName("riot_games_tag_line")
-                    .HasMaxLength(10);
+                    .HasMaxLength(Player.RiotGamesTagLineMaxLength);
 
                 entity.Property(e => e.RiotGamesPUUID)
                     .HasColumnName("riot_games_puuid")
@@ -412,12 +407,12 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.Name)
                     .HasColumnName("name")
-                    .HasMaxLength(100)
+                    .HasMaxLength(Tournament.NameMaxLength)
                     .IsRequired();
 
                 entity.Property(e => e.Description)
                     .HasColumnName("description")
-                    .HasMaxLength(5000)
+                    .HasMaxLength(Tournament.TextMaxLength)
                     .IsRequired();
 
                 entity.Property(e => e.State)
@@ -427,11 +422,11 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.LogoUrl)
                     .HasColumnName("logo_url")
-                    .HasMaxLength(3000);
+                    .HasMaxLength(Tournament.UrlMaxLength);
 
                 entity.Property(e => e.Phase2ChallongeUrl)
                     .HasColumnName("phase2_challonge_url")
-                    .HasMaxLength(3000);
+                    .HasMaxLength(Tournament.UrlMaxLength);
 
                 entity.Property(e => e.PlannedFrom)
                     .HasColumnName("planned_from")
@@ -448,7 +443,7 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.Rules)
                     .HasColumnName("rules")
-                    .HasMaxLength(5000);
+                    .HasMaxLength(Tournament.TextMaxLength);
 
                 entity.Property(e => e.WinPoints)
                     .HasColumnName("win_points")
@@ -558,7 +553,7 @@ namespace GameOn.Persistence
                 entity.Property(e => e.Name)
                     .HasColumnName("name")
                     .IsRequired()
-                    .HasMaxLength(50);
+                    .HasMaxLength(Platform.NameMaxLength);
             });
 
             modelBuilder.Entity<FifaTeam>(entity =>
@@ -687,11 +682,11 @@ namespace GameOn.Persistence
                 entity.Property(e => e.Name)
                     .HasColumnName("name")
                     .IsRequired()
-                    .HasMaxLength(50);
+                    .HasMaxLength(Highlight.NameMaxLength);
 
                 entity.Property(e => e.Description)
                     .HasColumnName("description")
-                    .HasMaxLength(500);
+                    .HasMaxLength(Highlight.DescriptionMaxLength);
 
                 entity.Property(e => e.CreatedById)
                     .IsRequired()
@@ -703,7 +698,7 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.ExternalUrl)
                     .HasColumnName("external_url")
-                    .HasMaxLength(3000);
+                    .HasMaxLength(Highlight.ExternalUrlMaxLength);
 
                 entity.HasOne(e => e.CreatedBy)
                     .WithMany(f => f.Highlights)
@@ -932,17 +927,17 @@ namespace GameOn.Persistence
                 entity.Property(e => e.MatchId)
                     .HasColumnName("match_id")
                     .IsRequired()
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGame.MatchIdMaxLength);
 
                 entity.HasKey(e => e.MatchId);
 
                 entity.Property(e => e.EndOfGameResult)
                     .HasColumnName("end_of_game_result")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGame.EndOfGameResultMaxLength);
 
                 entity.Property(e => e.GameVersion)
                     .HasColumnName("game_version")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGame.GameVersionMaxLength);
 
                 entity.Property(e => e.RetrievedOn)
                     .HasColumnName("retrieved_on")
@@ -1121,15 +1116,15 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.Puuid)
                     .HasColumnName("puuid")
-                    .HasMaxLength(150);
+                    .HasMaxLength(LoLGameParticipant.PuuidMaxLength);
 
                 entity.Property(e => e.RiotIdTagLine)
                     .HasColumnName("riot_id_tagline")
-                    .HasMaxLength(10);
+                    .HasMaxLength(LoLGameParticipant.RiotIdTagLineMaxLength);
 
                 entity.Property(e => e.RiotIdGameName)
                     .HasColumnName("riot_id_game_name")
-                    .HasMaxLength(150);
+                    .HasMaxLength(LoLGameParticipant.RiotIdGameNameMaxLength);
 
                 entity.Property(e => e.ChampionId)
                     .HasColumnName("champion_id");
@@ -1894,7 +1889,7 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.MatchId)
                     .HasColumnName("match_id")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGame.MatchIdMaxLength);
 
                 entity.Property(e => e.Timestamp)
                     .HasColumnName("timestamp");
@@ -1904,28 +1899,28 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.EventType)
                     .HasColumnName("event_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.ParticipantId)
                     .HasColumnName("participant_id");
 
                 entity.Property(e => e.ParticipantPUUID)
                     .HasColumnName("participant_puuid")
-                    .HasMaxLength(150);
+                    .HasMaxLength(LoLGameTimelineEvent.PuuidMaxLength);
 
                 entity.Property(e => e.KillerId)
                     .HasColumnName("killer_id");
 
                 entity.Property(e => e.KillerPUUID)
                     .HasColumnName("killer_puuid")
-                    .HasMaxLength(150);
+                    .HasMaxLength(LoLGameTimelineEvent.PuuidMaxLength);
 
                 entity.Property(e => e.VictimId)
                     .HasColumnName("victim_id");
 
                 entity.Property(e => e.VictimPUUID)
                     .HasColumnName("victim_puuid")
-                    .HasMaxLength(150);
+                    .HasMaxLength(LoLGameTimelineEvent.PuuidMaxLength);
 
                 entity.Property(e => e.KillerTeamId)
                     .HasColumnName("killer_team_id");
@@ -1947,7 +1942,7 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.KillType)
                     .HasColumnName("kill_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.ItemId)
                     .HasColumnName("item_id");
@@ -1966,49 +1961,49 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.LevelUpType)
                     .HasColumnName("level_up_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.Level)
                     .HasColumnName("level");
 
                 entity.Property(e => e.WardType)
                     .HasColumnName("ward_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.CreatorId)
                     .HasColumnName("creator_id");
 
                 entity.Property(e => e.CreatorPUUID)
                     .HasColumnName("creator_puuid")
-                    .HasMaxLength(150);
+                    .HasMaxLength(LoLGameTimelineEvent.PuuidMaxLength);
 
                 entity.Property(e => e.BuildingType)
                     .HasColumnName("building_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.TowerType)
                     .HasColumnName("tower_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.LaneType)
                     .HasColumnName("lane_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.MonsterType)
                     .HasColumnName("monster_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.MonsterSubType)
                     .HasColumnName("monster_sub_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.TransformType)
                     .HasColumnName("transform_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.DragonSoulType)
                     .HasColumnName("dragon_soul_type")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGameTimelineEvent.TypeMaxLength);
 
                 entity.Property(e => e.PositionX)
                     .HasColumnName("position_x");
@@ -2071,14 +2066,14 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.MatchId)
                     .HasColumnName("match_id")
-                    .HasMaxLength(100);
+                    .HasMaxLength(LoLGame.MatchIdMaxLength);
 
                 entity.Property(e => e.ParticipantId)
                     .HasColumnName("participant_id");
 
                 entity.Property(e => e.ParticipantPUUID)
                     .HasColumnName("participant_puuid")
-                    .HasMaxLength(150);
+                    .HasMaxLength(LoLGameTimelineEvent.PuuidMaxLength);
 
                 entity.HasOne(e => e.Event)
                     .WithMany(f => f.LoLGameTimelineEventAssists)
@@ -2165,9 +2160,10 @@ namespace GameOn.Persistence
                     .HasColumnName("game_end")
                     .HasDefaultValue(new DateTime(1999, 5, 21, 00, 00, 00));
 
+                // No database default: EF leaves out of the INSERT a value equal to the CLR default (false), so a
+                // match HenrikDev reports as unfinished was stored as completed.
                 entity.Property(e => e.IsCompleted)
-                    .HasColumnName("is_completed")
-                    .HasDefaultValue(true);
+                    .HasColumnName("is_completed");
 
                 entity.Property(e => e.IsRemake)
                     .HasColumnName("is_remake")

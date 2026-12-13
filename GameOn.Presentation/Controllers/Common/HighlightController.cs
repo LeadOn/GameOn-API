@@ -36,6 +36,7 @@ namespace GameOn.Presentation.Controllers.Common
         /// <summary>
         /// Get all highlights in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Highlight list.</returns>
         [HttpGet]
         [Route("")]
@@ -43,9 +44,9 @@ namespace GameOn.Presentation.Controllers.Common
         [SwaggerOperation(Summary = "Get all Highlights in database.")]
         [SwaggerResponse(200, "Highlights in database.", typeof(List<Highlight>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllHighlightsQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllHighlightsQuery(), cancellationToken));
         }
 
         /// <summary>
@@ -59,6 +60,7 @@ namespace GameOn.Presentation.Controllers.Common
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Creates Highlight in database.", Description = "Creates a highlight in database that is linked to a FIFA Game Played.")]
         [SwaggerResponse(201, "Highlight created.", typeof(Highlight))]
+        [SwaggerResponse(400, "A text is too long, or the name is empty; nothing was saved.")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Something wrong happened.")]
         public async Task<IActionResult> Create([FromBody] CreateHighlightDto highlight)
@@ -82,7 +84,7 @@ namespace GameOn.Presentation.Controllers.Common
                 return this.NotFound();
             }
 
-            return this.Ok(await this.mediator.Send(new CreateHighlightCommand
+            var result = await this.mediator.Send(new CreateHighlightCommand
             {
                 Highlight = new Highlight
                 {
@@ -92,7 +94,9 @@ namespace GameOn.Presentation.Controllers.Common
                     FifaGameId = highlight.FifaGameId,
                     CreatedById = playerInDb.Id,
                 },
-            }));
+            });
+
+            return result.Problem is null ? this.Ok(result.Value) : this.BadRequest(result.Problem);
         }
     }
 }

@@ -58,6 +58,12 @@ namespace GameOn.Application.Valorant.Matches.Services
                 .GroupBy(p => p.TeamId!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Sum(p => p.Kills), StringComparer.OrdinalIgnoreCase);
 
+            // A death is traded when a teammate of the victim kills the killer, as ValGameAdvancedStatCalculator counts it.
+            var teamByPuuid = participants
+                .Where(p => !string.IsNullOrWhiteSpace(p.Puuid) && !string.IsNullOrWhiteSpace(p.TeamId))
+                .GroupBy(p => p.Puuid, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().TeamId!, StringComparer.OrdinalIgnoreCase);
+
             foreach (var participant in participants)
             {
                 var puuid = participant.Puuid;
@@ -123,23 +129,26 @@ namespace GameOn.Application.Valorant.Matches.Services
                         string.Equals(k.KillerPuuid, puuid, StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(k.VictimPuuid, puuid, StringComparison.OrdinalIgnoreCase));
 
-                    if (playerKillsInRound == 2)
+                    // Riot's ace ceremony wins over the kill count: a round whose timeline lost a kill or two is
+                    // still the ace Riot announced, not a triple.
+                    var aceCeremony = string.Equals(round.Ceremony, "CeremonyAce", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(round.CeremonyPlayerPuuid, puuid, StringComparison.OrdinalIgnoreCase);
+
+                    if (playerKillsInRound >= 5 || aceCeremony)
                     {
-                        doubleKills++;
-                    }
-                    else if (playerKillsInRound == 3)
-                    {
-                        tripleKills++;
+                        aces++;
                     }
                     else if (playerKillsInRound == 4)
                     {
                         quadraKills++;
                     }
-                    else if (playerKillsInRound >= 5
-                        || (string.Equals(round.Ceremony, "CeremonyAce", StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(round.CeremonyPlayerPuuid, puuid, StringComparison.OrdinalIgnoreCase)))
+                    else if (playerKillsInRound == 3)
                     {
-                        aces++;
+                        tripleKills++;
+                    }
+                    else if (playerKillsInRound == 2)
+                    {
+                        doubleKills++;
                     }
 
                     var hadKill = playerKillsInRound > 0;
@@ -152,6 +161,9 @@ namespace GameOn.Application.Valorant.Matches.Services
                         !string.IsNullOrWhiteSpace(death.KillerPuuid)
                         && roundKills.Any(trade =>
                             string.Equals(trade.VictimPuuid, death.KillerPuuid, StringComparison.OrdinalIgnoreCase)
+                            && trade.KillerPuuid is not null
+                            && teamByPuuid.TryGetValue(trade.KillerPuuid, out var avengerTeam)
+                            && string.Equals(avengerTeam, participant.TeamId, StringComparison.OrdinalIgnoreCase)
                             && trade.TimeInRoundMs >= death.TimeInRoundMs
                             && trade.TimeInRoundMs - death.TimeInRoundMs <= TradeWindowMs));
 

@@ -4,13 +4,14 @@
 
 namespace GameOn.Application.Common.Platforms.Commands.CreatePlatform
 {
+    using GameOn.Common.DTOs.Common;
     using GameOn.Domain;
     using MediatR;
 
     /// <summary>
     /// CreatePlatformCommand class.
     /// </summary>
-    public class CreatePlatformCommand : IRequest<Platform>
+    public class CreatePlatformCommand : IRequest<InputResult<Platform>>
     {
         /// <summary>
         /// Gets or sets platform name.

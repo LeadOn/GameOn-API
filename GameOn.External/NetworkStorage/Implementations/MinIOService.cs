@@ -8,6 +8,7 @@ namespace GameOn.External.NetworkStorage.Implementations
     using Microsoft.AspNetCore.Http;
     using Minio;
     using Minio.DataModel.Args;
+    using Minio.Exceptions;
 
     /// <summary>
     /// MinIOService class.
@@ -28,27 +29,13 @@ namespace GameOn.External.NetworkStorage.Implementations
         /// <inheritdoc />
         public async Task<Stream?> GetFile(string bucketName, string fileName)
         {
-            // Creating bucket if it doesn't exist
-            var bucketExists = await this.minioClient.BucketExistsAsync(new BucketExistsArgs().WithBucket(bucketName));
-
-            if (!bucketExists)
-            {
-                await this.minioClient.MakeBucketAsync(new MakeBucketArgs().WithBucket(bucketName));
-            }
-
-            // Checking if file exists
+            // Only a missing bucket or object means "no file": any other failure (storage down, bad credentials) is an
+            // outage and must surface, not read as a missing picture. A read never creates the bucket.
             try
             {
-                var fileExists =
-                    await this.minioClient.StatObjectAsync(new StatObjectArgs().WithBucket(bucketName)
-                        .WithObject(fileName));
-
-                if (fileExists is null)
-                {
-                    return null;
-                }
+                await this.minioClient.StatObjectAsync(new StatObjectArgs().WithBucket(bucketName).WithObject(fileName));
             }
-            catch
+            catch (Exception ex) when (ex is ObjectNotFoundException or BucketNotFoundException)
             {
                 return null;
             }
