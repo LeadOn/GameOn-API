@@ -11,13 +11,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.Common.Services;
     using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.LinkSmurfAccount;
+    using GameOn.Application.LeagueOfLegends.Summoners.Commands.ReportClientProfile;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdateAllPlayerRanks;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummoner;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummonerAdmin;
     using GameOn.Application.LeagueOfLegends.Summoners.Queries.GetAllLeaguePlayers;
     using GameOn.Application.LeagueOfLegends.Summoners.Queries.GetLeaguePlayerById;
+    using GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerCollection;
+    using GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerMastery;
     using GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerRankChanges;
     using GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerRankHistory;
+    using GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerSeasons;
     using GameOn.Common.DTOs;
     using GameOn.Common.DTOs.Common;
     using GameOn.Common.DTOs.LeagueOfLegends;
@@ -149,6 +153,100 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         public async Task<IActionResult> GetRankChanges(int id, LoLQueueFilter queue = LoLQueueFilter.All, int? limit = null, int? days = null, CancellationToken cancellationToken = default)
         {
             return this.Ok(await this.mediator.Send(new GetSummonerRankChangesQuery { PlayerId = id, Queue = queue, Limit = limit, Days = days }, cancellationToken));
+        }
+
+        /// <summary>
+        /// Get a summoner's champion mastery, as the background job last read it from Riot.
+        /// </summary>
+        /// <param name="id">Summoner (player) ID.</param>
+        /// <param name="limit">How many champions to list, the most points first. Defaults to 10, at most 200.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
+        /// <returns>200 OK with the mastery, 204 when never read.</returns>
+        [HttpGet]
+        [Route("{id:int}/mastery")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Get a summoner's champion mastery.")]
+        [SwaggerResponse(200, "The mastery, totals over every champion and the champions asked.", typeof(LoLMasteryDto))]
+        [SwaggerResponse(204, "Never read (unknown account, or not reached by the job yet).")]
+        public async Task<IActionResult> GetMastery(int id, int? limit, CancellationToken cancellationToken)
+        {
+            var mastery = await this.mediator.Send(new GetSummonerMasteryQuery { PlayerId = id, Limit = limit ?? 10 }, cancellationToken);
+            return mastery is null ? this.NoContent() : this.Ok(mastery);
+        }
+
+        /// <summary>
+        /// Get a summoner's ranks season by season: the peak, end and lowest of every ranked season and split, each
+        /// value with its source (the League client, JungleDiff's rank readings, an admin).
+        /// </summary>
+        /// <param name="id">Summoner (player) ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
+        /// <returns>200 OK with the seasons, 204 for an unknown account.</returns>
+        [HttpGet]
+        [Route("{id:int}/seasons")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Get a summoner's ranks season by season.")]
+        [SwaggerResponse(200, "The ranked seasons by queue, the latest first.", typeof(LoLRankedSeasonsDto))]
+        [SwaggerResponse(204, "Unknown account.")]
+        public async Task<IActionResult> GetSeasons(int id, CancellationToken cancellationToken)
+        {
+            var seasons = await this.mediator.Send(new GetSummonerSeasonsQuery { PlayerId = id }, cancellationToken);
+            return seasons is null ? this.NoContent() : this.Ok(seasons);
+        }
+
+        /// <summary>
+        /// Get the champions and skins a summoner owns, as the desktop app last read them.
+        /// </summary>
+        /// <param name="id">Summoner (player) ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
+        /// <returns>200 OK with the collection, 204 when the app never read it.</returns>
+        [HttpGet]
+        [Route("{id:int}/collection")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Get the champions and skins a summoner owns.")]
+        [SwaggerResponse(200, "The collection.", typeof(LoLCollectionDto))]
+        [SwaggerResponse(204, "Never read by the desktop app.")]
+        public async Task<IActionResult> GetCollection(int id, CancellationToken cancellationToken)
+        {
+            var collection = await this.mediator.Send(new GetSummonerCollectionQuery { PlayerId = id }, cancellationToken);
+            return collection is null ? this.NoContent() : this.Ok(collection);
+        }
+
+        /// <summary>
+        /// Record what a player's League client says of an account that Riot's public API does not serve: honor,
+        /// and the peaks and ends of the splits.
+        /// </summary>
+        /// <param name="report">The report.</param>
+        /// <returns>200 OK with what was written.</returns>
+        /// <remarks>
+        /// Sent by the JungleDiff desktop app at each connection and after each ranked game. Accepted for the
+        /// signed-in player's own accounts only (the main or a linked smurf), found by Riot ID. A reading replaces
+        /// one of the client or of OP.GG, never an admin's correction. Sending the same reading twice changes nothing.
+        /// </remarks>
+        [HttpPost]
+        [Authorize]
+        [Route("client-profile")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Record what a League client says of an account's profile.")]
+        [SwaggerResponse(200, "Recorded.", typeof(LoLClientProfileResultDto))]
+        [SwaggerResponse(400, "Malformed report (unknown queue, tier, division or season).")]
+        [SwaggerResponse(401, "Unauthorized.")]
+        [SwaggerResponse(403, "The account is not one of the signed-in player's.")]
+        [SwaggerResponse(404, "Connected player not found.")]
+        public async Task<IActionResult> ReportClientProfile([FromBody] LoLClientProfileReportDto report)
+        {
+            var result = await this.mediator.Send(new ReportClientProfileCommand
+            {
+                ConnectedPlayer = this.User.GetConnectedPlayer(),
+                Report = report,
+            });
+
+            return result.Status switch
+            {
+                ReportClientProfileStatus.Recorded => this.Ok(result.Result),
+                ReportClientProfileStatus.PlayerNotFound => this.NotFound(result.Message),
+                ReportClientProfileStatus.NotYourAccount => this.StatusCode(403, result.Message),
+                _ => this.BadRequest(result.Message),
+            };
         }
 
         /// <summary>

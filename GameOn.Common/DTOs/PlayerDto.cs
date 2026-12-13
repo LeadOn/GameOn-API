@@ -36,6 +36,15 @@ namespace GameOn.Common.DTOs
             this.RiotGamesTagLine = player.RiotGamesTagLine;
             this.LolSummonerLevel = player.LolSummonerLevel;
             this.LolRefreshedOn = player.LolRefreshedOn;
+            this.LolChallengePoints = player.LolChallengePoints;
+            this.LolChallengeLevel = player.LolChallengeLevel;
+            this.LolChallengePercentile = player.LolChallengePercentile;
+            this.LolTitleId = player.LolTitleId;
+            this.LolTitle = player.LolTitle;
+            this.LolExtrasRefreshedOn = player.LolExtrasRefreshedOn;
+            this.LolHonorLevel = player.LolHonorLevel;
+            this.LolHonorCheckpoint = player.LolHonorCheckpoint;
+            this.LolHonorReadOn = player.LolHonorReadOn;
             this.CreatedOn = player.CreatedOn;
             this.Archived = player.Archived;
             this.LolIconId = player.LolIconId;
@@ -140,6 +149,51 @@ namespace GameOn.Common.DTOs
         /// Gets or sets player's LOL refreshed on datetime.
         /// </summary>
         public DateTime? LolRefreshedOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the challenge points, null until read.
+        /// </summary>
+        public int? LolChallengePoints { get; set; }
+
+        /// <summary>
+        /// Gets or sets the challenge level (IRON to CHALLENGER).
+        /// </summary>
+        public string? LolChallengeLevel { get; set; }
+
+        /// <summary>
+        /// Gets or sets the share of players below on challenge points, between 0 and 1.
+        /// </summary>
+        public double? LolChallengePercentile { get; set; }
+
+        /// <summary>
+        /// Gets or sets the title worn, as challenges-v1 gives it.
+        /// </summary>
+        public string? LolTitleId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the French name of the title worn.
+        /// </summary>
+        public string? LolTitle { get; set; }
+
+        /// <summary>
+        /// Gets or sets when the mastery and challenges were last read (UTC).
+        /// </summary>
+        public DateTime? LolExtrasRefreshedOn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the honor level, as the League client last said it.
+        /// </summary>
+        public int? LolHonorLevel { get; set; }
+
+        /// <summary>
+        /// Gets or sets the honor checkpoint within the level.
+        /// </summary>
+        public int? LolHonorCheckpoint { get; set; }
+
+        /// <summary>
+        /// Gets or sets when the honor was read (UTC).
+        /// </summary>
+        public DateTime? LolHonorReadOn { get; set; }
 
         /// <summary>
         /// Gets or sets player's Valorant PUUID.

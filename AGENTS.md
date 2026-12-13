@@ -149,6 +149,27 @@ Persistence`.
   handlers ne le posent jamais. `GET lol/match/player/{id}` importe les dernières games de Riot avant de lire, au
   plus une fois par 2 min et par compte, sous sa propre clé (`LoLGames`) : ouvrir un profil ne doit pas bloquer
   son bouton de rafraîchissement.
+- **Saisons classées** : la clé est le `seasonId` de Riot, qui numérote les **splits** (`LoLSeason`, 1 à 24 semés
+  par la migration d'après le client ; 23 = 2026 split 3). Les remises à zéro ont varié : par split en 2023 et
+  2024, par an en 2025 et 2026. `LoLSeason.RankedSeason` regroupe les splits d'une même saison classée — écrit à
+  la main, jamais déduit. Un split que le catalogue ignore est ajouté depuis le rapport du client
+  (`LoLSeasonCatalog.FromClient` : un split 1 ouvre une saison, un suivant rejoint celle d'avant) ; un admin
+  corrige si Riot change de rythme.
+- **Ce que le client dit d'un compte** (`POST lol/Summoner/client-profile`) : l'honneur et, par file, le pic du
+  split en cours, la fin et le pic du split précédent (« previous » du client = le split d'avant, pas la
+  saison). `LoLClientProfilePolicy` refuse avant l'enregistrement tout ce qui ne tiendrait pas en base (400,
+  définitif pour l'app) ; « NA », vide, NONE, UNRANKED veulent dire « rien ». `LoLRankedSeasonMerger` remplace
+  une ligne `client` ou `opgg`, **jamais une ligne `admin`**, garde la valeur stockée quand le client n'en donne
+  pas, et ne touche à rien quand on lui renvoie le même relevé. Une division est stockée à la league-v4 (« I »
+  dès Master), affichée nulle.
+- **`GET lol/Summoner/{id}/seasons` calcule, il ne stocke pas** : le pic d'un split est le plus haut de sa
+  ligne et des snapshots de rang pris dans ses dates ; le plus bas d'une saison ne vient que des snapshots.
+  Chaque valeur dit sa source (`client`, `admin`, `opgg`, `snapshots`) : les fronts ne recalculent rien.
+- **Maîtrise et défis** : `RefreshLeaguePlayerExtrasJob` (6 h) remplace les lignes de maîtrise d'un compte et
+  pose ses défis sur `Player`. Le nom du titre vient du `challenges.json` français de CommunityDragon, clé
+  `itemId` du titre (hypothèse : c'est ce que `preferences.title` de challenges-v1 renvoie ; un titre inconnu
+  reste sans nom plutôt qu'avec un autre). La collection (`collection`) ne relit que `NuzlolProfile` : aucune
+  donnée en double.
 
 ### Valorant (HenrikDev)
 
