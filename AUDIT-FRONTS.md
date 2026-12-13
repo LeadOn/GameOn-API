@@ -9,6 +9,10 @@ comme trace) au moment du merge.
 Il n'y a rien d'obligatoire. Le seul vrai défaut trouvé est la limite du pseudo du profil de GameOn! Front (100 au lieu de 50,
 voir P1-6), et il existait déjà avant la branche (un 500 au lieu d'un 400 aujourd'hui).
 
+**Fait le 2026-12-13** sur une branche `fix/api-audit` de chaque front : GameOn! Front `d54ba44`, JungleDiff `69b7bd2`, PeekDiff
+`9f92b88`. Les points conseillés ci-dessous y sont traités ; les refus 400 de l'API (en anglais) sont traduits en
+français par chaque front, une phrase inconnue n'est jamais affichée.
+
 ## P0-1 — Timeouts des jobs (`a28b255`)
 
 Rien à faire côté fronts.
