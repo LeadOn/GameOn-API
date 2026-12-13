@@ -147,3 +147,8 @@ attend `GROQ_API_KEY`) ; une valeur inconnue empêche désormais le démarrage.
 ## P3-1 — Clients HTTP
 
 Rien à faire : changement interne (connexions réutilisées vers Riot, Data Dragon, OP.GG…).
+
+## P3-2 — Limiteur HenrikDev
+
+Rien à faire : interne. Une rafale d'appels Valorant attend sa place au lieu de dépasser le quota (moins de 500
+dus à un 429 de HenrikDev).
