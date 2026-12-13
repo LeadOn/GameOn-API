@@ -39,6 +39,14 @@ namespace GameOn.Application.Common.Players.Services
         public static string LoLPlayer(int playerId) => $"lol:player:{playerId}";
 
         /// <summary>
+        /// Key of the League of Legends games import that reading an account's game list triggers. Apart from
+        /// <see cref="LoLPlayer"/>: opening a profile must not hold back its refresh button, which also reads the rank.
+        /// </summary>
+        /// <param name="playerId">Player ID.</param>
+        /// <returns>Resource key.</returns>
+        public static string LoLGames(int playerId) => $"lol:games:{playerId}";
+
+        /// <summary>
         /// Key of the Valorant refresh of one account.
         /// </summary>
         /// <param name="playerId">Player ID.</param>
