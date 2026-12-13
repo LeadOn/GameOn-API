@@ -91,9 +91,10 @@ namespace GameOn.Application.Valorant.Matches.Queries.GetLastValGamesPlayed
 
                     if (recentMatches.Count > 0)
                     {
+                        // Not the request token: a visitor leaving the page must not stop the import halfway.
                         await this.mediator.Send(
                             new UpsertValorantMatchesCommand { Matches = recentMatches },
-                            cancellationToken);
+                            CancellationToken.None);
                     }
                 }
 

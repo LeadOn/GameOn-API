@@ -119,3 +119,8 @@ Rien à faire : un compte en échec ne bloque plus les suivants (LoL et Valorant
 
 Rien à faire : `?queues=abc` sur `lol/Match/player/{id}`, `lol/Match/last` et `lol/Summoner/{id}` répond 400 au lieu
 de 500. Les fronts n'envoient que des IDs numériques.
+
+## P2-4 — Annulation des lectures
+
+Rien à faire : les routes `GET` s'arrêtent quand le client abandonne la requête (paramètre invisible dans Swagger).
+Les écritures vont toujours au bout.

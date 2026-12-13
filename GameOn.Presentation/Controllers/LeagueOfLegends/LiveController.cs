@@ -35,6 +35,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// </summary>
         /// <param name="includeSmurfs">If false, smurf accounts are left out. Defaults to true, like lol/Home.</param>
         /// <param name="includeOutOfCrew">If true, accounts outside the crew are looked up too. Defaults to false, like lol/Home.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with the accounts in game, empty when nobody plays.</returns>
         [HttpGet]
         [Route("")]
@@ -42,13 +43,15 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerOperation(Summary = "Get the tracked accounts currently in a game.", Description = "One entry per account, several accounts in the same game share the same gameId. Served from a server-side cache refreshed at most once a minute per account (see retrievedOn).")]
         [SwaggerResponse(200, "Accounts currently in a game, empty when nobody plays.", typeof(List<LoLLiveGameDto>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetLiveGames(bool includeSmurfs = true, bool includeOutOfCrew = false)
+        public async Task<IActionResult> GetLiveGames(bool includeSmurfs = true, bool includeOutOfCrew = false, CancellationToken cancellationToken = default)
         {
-            return this.Ok(await this.mediator.Send(new GetLoLLiveGamesQuery
-            {
-                IncludeSmurfs = includeSmurfs,
-                IncludeOutOfCrew = includeOutOfCrew,
-            }));
+            return this.Ok(await this.mediator.Send(
+                new GetLoLLiveGamesQuery
+                {
+                    IncludeSmurfs = includeSmurfs,
+                    IncludeOutOfCrew = includeOutOfCrew,
+                },
+                cancellationToken));
         }
     }
 }

@@ -53,6 +53,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <summary>
         /// Get all League of Legends queues in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with queue list.</returns>
         [HttpGet]
         [Route("")]
@@ -60,15 +61,16 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerOperation(Summary = "Get all League of Legends queues in database.")]
         [SwaggerResponse(200, "Queues in database.", typeof(List<LoLQueue>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllQueuesQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllQueuesQuery(), cancellationToken));
         }
 
         /// <summary>
         /// Get the queues a given player has already played on.
         /// </summary>
         /// <param name="playerId">GameOn! Player ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with queue list.</returns>
         [HttpGet]
         [Route("player/{playerId:int}")]
@@ -76,9 +78,9 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerOperation(Summary = "Get the League of Legends queues a player has already played on.")]
         [SwaggerResponse(200, "Queues played by the player.", typeof(List<LoLQueue>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetPlayerQueues(int playerId)
+        public async Task<IActionResult> GetPlayerQueues(int playerId, CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetPlayerQueuesQuery { PlayerId = playerId }));
+            return this.Ok(await this.mediator.Send(new GetPlayerQueuesQuery { PlayerId = playerId }, cancellationToken));
         }
     }
 }

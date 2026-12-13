@@ -49,6 +49,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// </summary>
         /// <param name="matchId">Match ID.</param>
         /// <param name="playerId">GameOn! Player ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with the report, 202 with its place in the line, or 404 if nobody has asked.</returns>
         [HttpGet]
         [Route("{matchId}/player/{playerId:int}")]
@@ -58,16 +59,16 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerResponse(202, "Analysis requested and waiting.", typeof(LoLCoachQueueStatusDto))]
         [SwaggerResponse(404, "No coach report generated yet for this match and player.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetReport(string matchId, int playerId)
+        public async Task<IActionResult> GetReport(string matchId, int playerId, CancellationToken cancellationToken)
         {
-            var report = await this.mediator.Send(new GetLoLCoachReportQuery { MatchId = matchId, PlayerId = playerId });
+            var report = await this.mediator.Send(new GetLoLCoachReportQuery { MatchId = matchId, PlayerId = playerId }, cancellationToken);
 
             if (report is not null)
             {
                 return this.Ok(report);
             }
 
-            var queued = await this.mediator.Send(new GetLoLCoachQueueStatusQuery { MatchId = matchId, PlayerId = playerId });
+            var queued = await this.mediator.Send(new GetLoLCoachQueueStatusQuery { MatchId = matchId, PlayerId = playerId }, cancellationToken);
 
             if (queued is not null)
             {

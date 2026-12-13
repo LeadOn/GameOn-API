@@ -31,6 +31,7 @@ namespace GameOn.Presentation.Controllers.FIFA
         /// <summary>
         /// Get all FIFA Teams in database.
         /// </summary>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>200 OK with Fifa Team list.</returns>
         [HttpGet]
         [Route("")]
@@ -38,9 +39,9 @@ namespace GameOn.Presentation.Controllers.FIFA
         [SwaggerOperation(Summary = "Get all FIFA Teams in database.")]
         [SwaggerResponse(200, "FIFA Teams in database.", typeof(List<FifaTeam>))]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
         {
-            return this.Ok(await this.mediator.Send(new GetAllFifaTeamsQuery()));
+            return this.Ok(await this.mediator.Send(new GetAllFifaTeamsQuery(), cancellationToken));
         }
     }
 }
