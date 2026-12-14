@@ -1414,20 +1414,49 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// Level 3: a second keystone allowed (once).
+        /// Level 3: a second rune page allowed (once). From rules version 2 the whole page is imposed, so the second
+        /// one is a whole page too, one League accepts; version 1 allows a second keystone alone.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="uid">Champion UID.</param>
-        /// <param name="keystone">Keystone rune.</param>
+        /// <param name="keystone">Keystone rune (version 1).</param>
+        /// <param name="page">The second page (version 2 and later).</param>
+        /// <param name="catalog">Data Dragon catalog: the rune trees and their rows.</param>
         /// <param name="now">Current time.</param>
         /// <returns>The outcome.</returns>
-        public static NuzlolOutcome SetExtraKeystone(NuzlolRunState run, string uid, int keystone, DateTime now)
+        public static NuzlolOutcome SetExtraKeystone(NuzlolRunState run, string uid, int keystone, NuzlolRunePage? page, DataDragonCatalog catalog, DateTime now)
         {
             var c = GetChamp(run, uid) ?? Fail<NuzlolChampion>("Champion introuvable.");
-            NeedLevel(c, 3, "La 2e rune majeure");
+            NeedLevel(c, 3, "La 2e page de runes");
             if (c.ExtraKeystone is not null)
             {
-                Fail("2e rune majeure déjà choisie (c’est définitif).");
+                Fail("2e page de runes déjà choisie (c’est définitif).");
+            }
+
+            if (run.Version >= RulesV2)
+            {
+                if (page is null)
+                {
+                    Fail("Choisis la 2e page de runes entière : la rune majeure seule ne suffit pas.");
+                }
+
+                var problem = NuzlolRunePages.Problem(page, catalog.Runes);
+                if (problem is not null)
+                {
+                    Fail(problem);
+                }
+
+                // The same page as one already imposed would spend the level for nothing.
+                var extra = NuzlolRunePages.Ordered(page!, catalog.Runes);
+                if (NuzlolRunePages.Same(extra, c.Kit.Page) || NuzlolRunePages.Same(extra, c.Kit2?.Page))
+                {
+                    Fail("Cette page de runes est déjà la tienne : choisis-en une autre.");
+                }
+
+                c.ExtraPage = extra;
+                c.ExtraKeystone = extra.Keystone;
+                Log(run, "build", $"{Short(c)} : 2e page de runes autorisée", now, champ: c.Uid);
+                return new NuzlolOutcome();
             }
 
             if (keystone <= 0)
@@ -2793,9 +2822,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return;
             }
 
-            var done = NuzlolArchetypes.FinishedOf(rec.Items, catalog);
+            // A game played support keeps its support item whatever the build: it is neither judged nor recorded.
+            var judged = rec.Position == "UTILITY" && !NuzlolArchetypes.IsSupportArchetype(c.Build)
+                ? rec.Items.Where(id => !NuzlolArchetypes.IsSupportItem(id, catalog)).ToList()
+                : rec.Items;
+            var done = NuzlolArchetypes.FinishedOf(judged, catalog);
             var ks = rec.Perks?.Keystone;
-            var label = NuzlolArchetypes.FairLabel(rec.Items, catalog, c.Build);
+            var label = NuzlolArchetypes.FairLabel(judged, catalog, c.Build);
 
             void Record(bool second, string what)
             {
@@ -3066,13 +3099,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             return done.Where(id => !NuzlolArchetypes.InBuildTree(id, allowed, catalog) && (full || !NuzlolArchetypes.IsSupportItem(id, catalog))).ToList();
         }
 
-        // The rune page played against the pages imposed (the champion's build and its second one). The page of the
-        // same keystone is compared whole: both trees, the five other runes in any order and the three shards. A
-        // keystone allowed in place of the page's own (level 2 or 3) frees the trees and runes, the shards stay.
+        // The rune page played against the pages imposed (the champion's build, its second one and the level 3 second
+        // page). The page of the same keystone is compared whole: both trees, the five other runes in any order and the
+        // three shards. A keystone allowed alone, without its page (a level 2 change or a level 3 second keystone
+        // chosen before whole pages), frees the trees and runes, the shards stay.
         // A page known only by its keystone, or a game whose page is incomplete, is not judged here.
         private static bool PageOk(NuzlolRunePage played, NuzlolChampion c)
         {
-            var pages = new[] { c.Kit.Page, c.Kit2?.Page }.Where(p => p is not null && p.Perks.Count >= 6).Select(p => p!).ToList();
+            var pages = new[] { c.Kit.Page, c.Kit2?.Page, c.ExtraPage }.Where(p => p is not null && p.Perks.Count >= 6).Select(p => p!).ToList();
             if (pages.Count == 0 || played.Perks.Count < 6)
             {
                 return true;
@@ -3107,6 +3141,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             c.Kit2 = null;
             c.ExtraItems = new List<int>();
             c.ExtraKeystone = null;
+            c.ExtraPage = null;
             c.PerksUsed = new NuzlolPerksUsed();
             c.PendingRecord = null;
             c.Level = 1;

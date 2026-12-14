@@ -85,7 +85,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                 "swap" => (run, ctx) => NuzlolEngine.SwapChampions(run, Required(p.Out, "Champion sortant"), Required(p.In, "Champion entrant"), ctx.Now),
                 "extra-item" => (run, ctx) => NuzlolEngine.SetExtraItem(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.ItemId ?? 0, ctx.Catalog, ctx.Now),
                 "keystone" => (run, ctx) => NuzlolEngine.ChangeKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),
-                "extra-keystone" => (run, ctx) => NuzlolEngine.SetExtraKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, ctx.Now),
+                "extra-keystone" => (run, ctx) => NuzlolEngine.SetExtraKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),
                 "build-perk" => (run, ctx) => NuzlolEngine.UseBuildPerk(run, Required(p.Uid, "Champion"), Required(p.Perk, "Avantage"), ctx.Now),
                 "evolve" => (run, ctx) => NuzlolEngine.Evolve(run, Required(p.Uid, "Champion"), p.Skin ?? 0, ctx),
                 "buy" => (run, ctx) =>

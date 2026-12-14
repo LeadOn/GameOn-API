@@ -83,6 +83,13 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int? ExtraKeystone { get; set; }
 
         /// <summary>
+        /// Gets or sets the second rune page allowed from level 3 (rules version 2 and later), whose keystone is
+        /// <see cref="ExtraKeystone"/>. Null on a version-1 run, which allows the keystone alone, and on a second
+        /// keystone chosen before 2026-12-14.
+        /// </summary>
+        public NuzlolRunePage? ExtraPage { get; set; }
+
+        /// <summary>
         /// Gets or sets the one-time perks already spent.
         /// </summary>
         public NuzlolPerksUsed PerksUsed { get; set; } = new NuzlolPerksUsed();
