@@ -260,9 +260,12 @@ Persistence`.
   niveau 2 (`keystone`) prend la page entière (`page`) : changer la rune majeure seule laissait sous elle les runes
   de l'ancien arbre, une page injouable. L'ajout de niveau 3 (`extra-keystone`) aussi (8.13.0) : une 2e page entière,
   `ExtraPage` (sa rune majeure dans `ExtraKeystone`), jugée entière comme celles des builds ; une 2e rune majeure
-  choisie seule avant reste telle quelle.
+  choisie seule avant reste telle quelle. Une 2e page qui joue comme une page déjà imposée est refusée
+  (`PokelolRunePages.Same`).
 - **Objet de support** : `PokelolArchetypes.IsSupportItem` est la seule définition (un objet connu, ou un objet de
-  voie qui rapporte de l'or : `GoldPer` et `Lane` ; Stormsurge porte `GoldPer` seul). Une game jouée support
+  voie qui rapporte de l'or : `GoldPer` et `Lane` ; Stormsurge porte `GoldPer` seul). La réparation
+  `RepairSupportArchetypes` s'appuie dessus : changer cette définition change, à la lecture, l'archétype imposé des
+  champions des runs en cours. Une game jouée support
   (`UTILITY` de Riot, la position de la game, jamais le rôle du kit) garde son objet de support quel que soit le
   build : ni jugé ni enregistré dans un build qui se remplit. Les drops sur assist lisent la même position.
 - **Champions possédés** : seule l'app desktop les connaît ; elle les envoie avec les skins (`champions`, null =

@@ -1446,8 +1446,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     Fail(problem);
                 }
 
-                c.ExtraPage = PokelolRunePages.Ordered(page!, catalog.Runes);
-                c.ExtraKeystone = page!.Keystone;
+                // The same page as one already imposed would spend the level for nothing.
+                var extra = PokelolRunePages.Ordered(page!, catalog.Runes);
+                if (PokelolRunePages.Same(extra, c.Kit.Page) || PokelolRunePages.Same(extra, c.Kit2?.Page))
+                {
+                    Fail("Cette page de runes est déjà la tienne : choisis-en une autre.");
+                }
+
+                c.ExtraPage = extra;
+                c.ExtraKeystone = extra.Keystone;
                 Log(run, "build", $"{Short(c)} : 2e page de runes autorisée", now, champ: c.Uid);
                 return new PokelolOutcome();
             }
@@ -3092,9 +3099,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             return done.Where(id => !PokelolArchetypes.InBuildTree(id, allowed, catalog) && (full || !PokelolArchetypes.IsSupportItem(id, catalog))).ToList();
         }
 
-        // The rune page played against the pages imposed (the champion's build and its second one). The page of the
-        // same keystone is compared whole: both trees, the five other runes in any order and the three shards. A
-        // keystone allowed in place of the page's own (level 2 or 3) frees the trees and runes, the shards stay.
+        // The rune page played against the pages imposed (the champion's build, its second one and the level 3 second
+        // page). The page of the same keystone is compared whole: both trees, the five other runes in any order and the
+        // three shards. A keystone allowed alone, without its page (a level 2 change or a level 3 second keystone
+        // chosen before whole pages), frees the trees and runes, the shards stay.
         // A page known only by its keystone, or a game whose page is incomplete, is not judged here.
         private static bool PageOk(PokelolRunePage played, PokelolChampion c)
         {
