@@ -583,6 +583,26 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
+        /// An evolved champion that falls goes back to level 1 without its level 3 second page.
+        /// </summary>
+        [Fact]
+        public void ADevolutionClearsTheSecondPage()
+        {
+            var (run, annie, _) = Run();
+            annie.Level = 10;
+            annie.ExtraPage = new NuzlolRunePage { Keystone = 8214, Primary = 8200, Sub = 8100, Perks = new List<int> { 8214, 8226, 8210, 8237, 8126, 8140 }, Shards = new List<int> { 5008, 5008, 5001 } };
+            annie.ExtraKeystone = 8214;
+            annie.PreEvolution = new NuzlolEvolution { Build = annie.Build, Kit = new NuzlolKit { Items = AnnieItems.ToList(), Keystone = AnniePage.Keystone, Page = AnniePage, From = "opgg", Recorded = true } };
+
+            var rec = Play(run, NuzlolTestData.Annie, win: false);
+
+            Assert.True(rec.Devolved);
+            Assert.Equal(1, annie.Level);
+            Assert.Null(annie.ExtraPage);
+            Assert.Null(annie.ExtraKeystone);
+        }
+
+        /// <summary>
         /// An item changed in time clears the warning.
         /// </summary>
         [Fact]

@@ -118,6 +118,22 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             };
         }
 
+        /// <summary>
+        /// Whether two pages are the same for League: same trees, same keystone, the same runes in each tree in any
+        /// order and the same shards.
+        /// </summary>
+        /// <param name="page">A page.</param>
+        /// <param name="other">Another page, or null.</param>
+        /// <returns>True when both pages play the same.</returns>
+        public static bool Same(NuzlolRunePage page, NuzlolRunePage? other)
+            => other is not null
+                && page.Keystone == other.Keystone
+                && page.Primary == other.Primary
+                && page.Sub == other.Sub
+                && page.Perks.Skip(1).Take(3).ToHashSet().SetEquals(other.Perks.Skip(1).Take(3))
+                && page.Perks.Skip(4).ToHashSet().SetEquals(other.Perks.Skip(4))
+                && page.Shards.SequenceEqual(other.Shards);
+
         private static int RowOf(DataDragonRuneTree tree, int id) => tree.Rows.FindIndex(row => row.Contains(id));
     }
 }

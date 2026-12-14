@@ -127,6 +127,16 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
             Assert.Equal(8351, c.Kit.Page!.Keystone);
             Assert.Throws<NuzlolEngineException>(() => NuzlolEngine.SetExtraKeystone(run, c.Uid, 0, Resolve(8200), Catalog(), Now));
 
+            var (same, sc) = Run(NuzlolEngine.RulesV2);
+            sc.Level = 3;
+            sc.Kit = new NuzlolKit { Keystone = 8437, Page = NuzlolRunePages.Ordered(Resolve(8100), Trees) };
+            var reordered = Resolve(8100);
+            reordered.Perks = new List<int> { 8437, 8446, 8429, 8451, 8137, 8126 };
+            Assert.NotEqual(reordered.Perks, sc.Kit.Page.Perks);
+            var duplicate = Assert.Throws<NuzlolEngineException>(() => NuzlolEngine.SetExtraKeystone(same, sc.Uid, 0, reordered, Catalog(), Now));
+            Assert.Contains("déjà la tienne", duplicate.Message);
+            Assert.Null(sc.ExtraKeystone);
+
             var (old, oc) = Run(1);
             oc.Level = 3;
             NuzlolEngine.SetExtraKeystone(old, oc.Uid, 8437, null, Catalog(), Now);
@@ -167,6 +177,35 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
             fixedPage.Champions[0].Kit.Keystone = 8437;
             fixedPage.Champions[0].Kit.Page = Resolve(8100);
             NuzlolAdminEdits.Settle(stored, fixedPage, null, Now, Trees);
+        }
+
+        /// <summary>
+        /// An admin's edit of the level 3 second page is checked like the others: a page League accepts, whose keystone
+        /// is the second keystone, even when only that keystone changes; an old second page left alone is not judged.
+        /// </summary>
+        [Fact]
+        public void AnAdminEditChecksTheSecondPage()
+        {
+            var (stored, _) = Run(NuzlolEngine.RulesV2);
+            stored.Champions[0].Level = 3;
+            stored.Champions[0].ExtraPage = Inspiration();
+            stored.Champions[0].ExtraKeystone = 8351;
+            NuzlolAdminEdits.Settle(stored, Copy(stored), null, Now, Trees);
+
+            var broken = Copy(stored);
+            broken.Champions[0].ExtraPage = Resolve(8100);
+            broken.Champions[0].ExtraPage!.Perks = new List<int> { 8437, 8224, 8210, 8237, 8126, 8137 };
+            broken.Champions[0].ExtraKeystone = 8437;
+            Assert.Contains("Annie, 2e page de runes", Assert.Throws<NuzlolEngineException>(() => NuzlolAdminEdits.Settle(stored, broken, null, Now, Trees)).Message);
+
+            var valid = Copy(stored);
+            valid.Champions[0].ExtraPage = Resolve(8100);
+            valid.Champions[0].ExtraKeystone = 8437;
+            NuzlolAdminEdits.Settle(stored, valid, null, Now, Trees);
+
+            var keystoneAlone = Copy(valid);
+            keystoneAlone.Champions[0].ExtraKeystone = 8351;
+            Assert.Contains("2e rune majeure", Assert.Throws<NuzlolEngineException>(() => NuzlolAdminEdits.Settle(valid, keystoneAlone, null, Now, Trees)).Message);
         }
 
         private static NuzlolRunePage Resolve(int sub) => new NuzlolRunePage
