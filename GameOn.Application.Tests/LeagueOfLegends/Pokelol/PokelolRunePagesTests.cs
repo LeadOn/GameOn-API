@@ -11,8 +11,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
     using Xunit;
 
     /// <summary>
-    /// A rune page League accepts, the level 2 change of runes (the whole page from rules version 2) and an admin's
-    /// edit of a page.
+    /// A rune page League accepts, the level 2 change of runes and the level 3 second page (whole pages from rules
+    /// version 2) and an admin's edit of a page.
     /// </summary>
     public class PokelolRunePagesTests
     {
@@ -110,6 +110,41 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// The level 3 addition is a whole second page from rules version 2, kept beside the first one; a version 1 run
+        /// still allows a second keystone alone.
+        /// </summary>
+        [Fact]
+        public void TheLevelThreeAdditionIsASecondWholePage()
+        {
+            var (run, c) = Run(PokelolEngine.RulesV2);
+            c.Level = 3;
+            var keystoneOnly = Assert.Throws<PokelolEngineException>(() => PokelolEngine.SetExtraKeystone(run, c.Uid, 8437, null, Catalog(), Now));
+            Assert.Contains("page de runes entière", keystoneOnly.Message);
+
+            PokelolEngine.SetExtraKeystone(run, c.Uid, 0, Resolve(8100), Catalog(), Now);
+            Assert.Equal(8437, c.ExtraKeystone);
+            Assert.Equal(new List<int> { 8437, 8446, 8429, 8451, 8126, 8137 }, c.ExtraPage!.Perks);
+            Assert.Equal(8351, c.Kit.Page!.Keystone);
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.SetExtraKeystone(run, c.Uid, 0, Resolve(8200), Catalog(), Now));
+
+            var (same, sc) = Run(PokelolEngine.RulesV2);
+            sc.Level = 3;
+            sc.Kit = new PokelolKit { Keystone = 8437, Page = PokelolRunePages.Ordered(Resolve(8100), Trees) };
+            var reordered = Resolve(8100);
+            reordered.Perks = new List<int> { 8437, 8446, 8429, 8451, 8137, 8126 };
+            Assert.NotEqual(reordered.Perks, sc.Kit.Page.Perks);
+            var duplicate = Assert.Throws<PokelolEngineException>(() => PokelolEngine.SetExtraKeystone(same, sc.Uid, 0, reordered, Catalog(), Now));
+            Assert.Contains("déjà la tienne", duplicate.Message);
+            Assert.Null(sc.ExtraKeystone);
+
+            var (old, oc) = Run(1);
+            oc.Level = 3;
+            PokelolEngine.SetExtraKeystone(old, oc.Uid, 8437, null, Catalog(), Now);
+            Assert.Equal(8437, oc.ExtraKeystone);
+            Assert.Null(oc.ExtraPage);
+        }
+
+        /// <summary>
         /// A version 1 run imposes the keystone alone: the change still takes a keystone.
         /// </summary>
         [Fact]
@@ -142,6 +177,35 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             fixedPage.Champions[0].Kit.Keystone = 8437;
             fixedPage.Champions[0].Kit.Page = Resolve(8100);
             PokelolAdminEdits.Settle(stored, fixedPage, null, Now, Trees);
+        }
+
+        /// <summary>
+        /// An admin's edit of the level 3 second page is checked like the others: a page League accepts, whose keystone
+        /// is the second keystone, even when only that keystone changes; an old second page left alone is not judged.
+        /// </summary>
+        [Fact]
+        public void AnAdminEditChecksTheSecondPage()
+        {
+            var (stored, _) = Run(PokelolEngine.RulesV2);
+            stored.Champions[0].Level = 3;
+            stored.Champions[0].ExtraPage = Inspiration();
+            stored.Champions[0].ExtraKeystone = 8351;
+            PokelolAdminEdits.Settle(stored, Copy(stored), null, Now, Trees);
+
+            var broken = Copy(stored);
+            broken.Champions[0].ExtraPage = Resolve(8100);
+            broken.Champions[0].ExtraPage!.Perks = new List<int> { 8437, 8224, 8210, 8237, 8126, 8137 };
+            broken.Champions[0].ExtraKeystone = 8437;
+            Assert.Contains("Annie, 2e page de runes", Assert.Throws<PokelolEngineException>(() => PokelolAdminEdits.Settle(stored, broken, null, Now, Trees)).Message);
+
+            var valid = Copy(stored);
+            valid.Champions[0].ExtraPage = Resolve(8100);
+            valid.Champions[0].ExtraKeystone = 8437;
+            PokelolAdminEdits.Settle(stored, valid, null, Now, Trees);
+
+            var keystoneAlone = Copy(valid);
+            keystoneAlone.Champions[0].ExtraKeystone = 8351;
+            Assert.Contains("2e rune majeure", Assert.Throws<PokelolEngineException>(() => PokelolAdminEdits.Settle(valid, keystoneAlone, null, Now, Trees)).Message);
         }
 
         private static PokelolRunePage Resolve(int sub) => new PokelolRunePage

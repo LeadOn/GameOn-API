@@ -167,7 +167,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             return dto;
         }
 
-        // Only the pages the edit changes: a page recorded long ago (or by a former rule) is not judged again.
+        // Only the pages the edit changes: a page recorded long ago (or by a former rule) is not judged again. A kit's
+        // keystone may differ from its page's (a version 1 change of the keystone alone); the level 3 second page never
+        // goes without its keystone, so changing that keystone alone has the page checked again.
         private static void CheckRunePages(PokelolRunState stored, PokelolRunState edited, IReadOnlyList<DataDragonRuneTree> trees)
         {
             var before = stored.Champions.Where(c => !string.IsNullOrEmpty(c.Uid)).GroupBy(c => c.Uid).ToDictionary(g => g.Key, g => g.First());
@@ -192,6 +194,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     if (kit.Keystone != page.Keystone)
                     {
                         throw new PokelolEngineException($"{name} : la rune majeure du kit et celle de sa page de runes diffèrent.");
+                    }
+                }
+
+                if (c.ExtraPage is not null && (!SamePage(c.ExtraPage, old?.ExtraPage) || c.ExtraKeystone != old?.ExtraKeystone))
+                {
+                    var problem = PokelolRunePages.Problem(c.ExtraPage, trees);
+                    if (problem is not null)
+                    {
+                        throw new PokelolEngineException($"{name}, 2e page de runes : {problem}");
+                    }
+
+                    if (c.ExtraKeystone != c.ExtraPage.Keystone)
+                    {
+                        throw new PokelolEngineException($"{name} : la 2e rune majeure et celle de la 2e page de runes diffèrent.");
                     }
                 }
             }

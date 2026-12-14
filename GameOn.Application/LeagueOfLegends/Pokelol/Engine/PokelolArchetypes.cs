@@ -158,13 +158,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
-        /// Whether an item is the support quest item, at any stage.
+        /// Whether an item is the support quest item, at any stage: a known one, or a lane item that earns gold (Data
+        /// Dragon's GoldPer and Lane tags). GoldPer alone is not enough: Stormsurge carries it.
         /// </summary>
         /// <param name="id">Item ID.</param>
         /// <param name="catalog">Data Dragon catalog.</param>
         /// <returns>True for the support quest item.</returns>
         public static bool IsSupportItem(int id, DataDragonCatalog catalog)
-            => SupportItems.Contains(id) || (catalog.Item(id)?.Tags.Contains("GoldPer") ?? false);
+            => SupportItems.Contains(id) || (catalog.Item(id)?.Tags is { } tags && tags.Contains("GoldPer") && tags.Contains("Lane"));
 
         /// <summary>
         /// Whether an archetype is a support's: Enchanter, Support tank, Support AP, Support AD.
@@ -213,7 +214,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public static string? FairLabel(IReadOnlyCollection<int> itemIds, DataDragonCatalog catalog, string? expected = null)
         {
             var full = IsSupportArchetype(expected) || FinishedOf(itemIds, catalog).Count >= 6;
-            return Classify(full ? itemIds : itemIds.Where(id => !SupportItems.Contains(id) && !(catalog.Item(id)?.Tags.Contains("GoldPer") ?? false)), catalog);
+            return Classify(full ? itemIds : itemIds.Where(id => !IsSupportItem(id, catalog)), catalog);
         }
 
         /// <summary>
@@ -302,7 +303,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             foreach (var id in itemIds.Where(x => x > 0))
             {
-                if (SupportItems.Contains(id))
+                if (IsSupportItem(id, catalog))
                 {
                     support++;
                     continue;
@@ -315,11 +316,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 }
 
                 var tags = it.Tags;
-                if (tags.Contains("GoldPer"))
-                {
-                    support++;
-                    continue;
-                }
 
                 if (tags.Contains("Boots") || tags.Contains("Consumable") || tags.Contains("Trinket") || it.Gold < 1100)
                 {

@@ -535,6 +535,74 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// The second rune page is checked whole, like the first: its runes, not only its keystone.
+        /// </summary>
+        [Fact]
+        public void TheSecondRunePageIsCheckedWhole()
+        {
+            var (run, annie, _) = Run();
+            annie.ExtraPage = new PokelolRunePage { Keystone = 8214, Primary = 8200, Sub = 8100, Perks = new List<int> { 8214, 8226, 8210, 8237, 8126, 8140 }, Shards = new List<int> { 5008, 5008, 5001 } };
+            annie.ExtraKeystone = 8214;
+
+            Assert.True(Play(run, PokelolTestData.Annie, win: true, page: annie.ExtraPage).BuildCheck!.Ok);
+            var other = new PokelolRunePage { Keystone = 8214, Primary = 8200, Sub = 8100, Perks = new List<int> { 8214, 8224, 8210, 8237, 8126, 8140 }, Shards = new List<int> { 5008, 5008, 5001 } };
+            Assert.True(Play(run, PokelolTestData.Annie, win: true, page: other).BuildCheck!.BadRunes);
+        }
+
+        /// <summary>
+        /// A game played support keeps its support item outside the build, live and at the end, and the item never
+        /// enters a build still filling up. An item that only earns gold (Stormsurge's tag) is not a support item.
+        /// </summary>
+        [Fact]
+        public void ASupportItemIsAcceptedWhenPlayedSupport()
+        {
+            var (run, annie, garen) = Run();
+            var items = new List<int> { 3871, 3118, 4646, 4645, 3020, 3116 };
+            PokelolNormalizedGame Support(string key) => new PokelolNormalizedGame
+            {
+                GameId = $"EUW1_{run.Games.Count + 1}",
+                MatchId = $"EUW1_{run.Games.Count + 1}",
+                QueueId = 420,
+                EndedOn = DateTime.UtcNow,
+                Duration = 1800,
+                Me = new PokelolNormalizedPlayer { ChampionKey = key, Win = true, Position = "UTILITY", Items = items.ToList(), Perks = AnniePage },
+            };
+
+            Assert.Null(PokelolEngine.CheckLiveItems(run, annie, "EUW1_1", 900, new List<int> { 3118, 3871, 3020 }, PokelolTestData.Catalog));
+            PokelolEngine.ApplyGame(run, Support(PokelolTestData.Annie), Context());
+            Assert.True(run.Games.Last().BuildCheck!.Ok);
+
+            garen.Kit = new PokelolKit { From = "archetype", Recorded = true };
+            PokelolEngine.ApplyGame(run, Support(Garen), Context());
+            Assert.True(run.Games.Last().BuildCheck!.Ok);
+            Assert.Equal(5, garen.Kit.Items.Count);
+            Assert.DoesNotContain(3871, garen.Kit.Items);
+
+            Assert.True(PokelolArchetypes.IsSupportItem(3871, PokelolTestData.Catalog));
+            Assert.False(PokelolArchetypes.IsSupportItem(4646, PokelolTestData.Catalog));
+        }
+
+        /// <summary>
+        /// An evolved champion that falls goes back to level 1 without its level 3 second page.
+        /// </summary>
+        [Fact]
+        public void ADevolutionClearsTheSecondPage()
+        {
+            var (run, annie, _) = Run();
+            annie.Level = 10;
+            annie.ExtraPage = new PokelolRunePage { Keystone = 8214, Primary = 8200, Sub = 8100, Perks = new List<int> { 8214, 8226, 8210, 8237, 8126, 8140 }, Shards = new List<int> { 5008, 5008, 5001 } };
+            annie.ExtraKeystone = 8214;
+            annie.PreEvolution = new PokelolEvolution { Build = annie.Build, Kit = new PokelolKit { Items = AnnieItems.ToList(), Keystone = AnniePage.Keystone, Page = AnniePage, From = "opgg", Recorded = true } };
+
+            var rec = Play(run, PokelolTestData.Annie, win: false);
+
+            Assert.True(rec.Devolved);
+            Assert.Equal(1, annie.Level);
+            Assert.Null(annie.ExtraPage);
+            Assert.Null(annie.ExtraKeystone);
+        }
+
+        /// <summary>
         /// An item changed in time clears the warning.
         /// </summary>
         [Fact]

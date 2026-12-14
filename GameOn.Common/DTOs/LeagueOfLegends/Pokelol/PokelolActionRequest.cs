@@ -58,7 +58,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? Keystone { get; set; }
 
         /// <summary>
-        /// Gets or sets the new rune page (`keystone`, from rules version 2: the whole page changes, never the keystone alone).
+        /// Gets or sets the rune page, from rules version 2: the new page of `keystone` and the second page of
+        /// `extra-keystone`, always whole, never the keystone alone.
         /// </summary>
         public PokelolRunePage? Page { get; set; }
 
