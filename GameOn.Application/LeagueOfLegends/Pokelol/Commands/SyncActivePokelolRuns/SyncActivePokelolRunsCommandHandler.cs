@@ -49,7 +49,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncActivePokelolR
             var endedSince = now - LpSettleWindow;
             var active = await this.context.PokelolRuns
                 .AsNoTracking()
-                .Where(x => x.Status == "active" || x.Status == "paused" || (x.EndedOn != null && x.EndedOn > endedSince))
+                .Where(x => x.Player.PokelolAccess && (x.Status == "active" || x.Status == "paused" || (x.EndedOn != null && x.EndedOn > endedSince)))
                 .Select(x => new { x.Id, x.Player.LolRefreshedOn })
                 .ToListAsync(cancellationToken);
 

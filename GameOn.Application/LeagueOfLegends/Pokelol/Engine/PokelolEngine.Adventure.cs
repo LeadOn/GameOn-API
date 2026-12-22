@@ -233,8 +233,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         // Rare, on the way to a game that is worth nothing special, one theft at a time. It never takes the last champion
-        // that can be played.
-        private static void RocketStrikes(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        // that can be played: neither resting nor, when the owned champions are known, missing from the player's League.
+        private static void RocketStrikes(PokelolRunState run, PokelolGameRecord rec, ISet<string>? ownedChampions, DateTime now, List<PokelolToast> toasts)
         {
             if (run.Version < RulesV5 || run.Status is not "active" and not "paused" || run.Rocket is not null || run.NextEvent is not null
                 || run.ValidGames - (run.LastRocketGame ?? 0) < RocketTruce
@@ -251,7 +251,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             // Two at most, and someone fit to play is always left: the one kept is drawn first.
             double Roll(string what) => PokelolRandom.Hash01($"rocket-{what}:{run.Id}:{run.ValidGames}");
-            var fit = team.Where(c => !PokelolRuleBook.IsResting(c)).ToList();
+            var fit = team.Where(c => !PokelolRuleBook.IsResting(c) && PokelolRuleBook.CanPick(c, ownedChampions)).ToList();
+            if (fit.Count == 0)
+            {
+                return;
+            }
+
             var kept = fit[(int)(Roll("kept") * fit.Count)];
             var stolen = team.Where(c => c != kept).OrderBy(c => Roll(c.Uid)).Take(team.Count > 3 && Roll("two") < 0.5 ? 2 : 1).ToList();
             foreach (var c in stolen)

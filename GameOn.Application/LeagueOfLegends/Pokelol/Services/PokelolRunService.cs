@@ -117,7 +117,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             }
 
             var snapshot = await this.LatestSnapshot(playerId, queueType, cancellationToken);
-            return snapshot is null ? null : ToRank(snapshot);
+            return snapshot is null ? null : PokelolLpSettlement.ToRank(snapshot);
         }
 
         /// <inheritdoc/>
@@ -307,9 +307,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             }
         }
 
-        private static PokelolRank ToRank(LeagueOfLegendsRankHistory snapshot)
-            => new PokelolRank { Tier = snapshot.Tier, Division = snapshot.Rank, Lp = snapshot.LeaguePoints };
-
         private async Task<(PokelolRun Entity, PokelolRunState Run, PokelolContext? Ctx, List<PokelolToast> Toasts, DateTime Now)> SyncCore(int runId, bool refresh, CancellationToken cancellationToken)
         {
             var head = await this.context.PokelolRuns
@@ -321,9 +318,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
             // Riot is asked outside the run's lock: an import takes seconds and the page must stay usable meanwhile.
             if (refresh
-                && head.Status is "active" or "paused"
                 && !string.IsNullOrEmpty(head.RiotGamesPUUID)
-                && (head.LolRefreshedOn is null || DateTime.UtcNow - head.LolRefreshedOn > RefreshCooldown))
+                && (head.LolRefreshedOn is null || DateTime.UtcNow - head.LolRefreshedOn > RefreshCooldown)
+                && await this.NeedsRiot(runId, head.Status, cancellationToken))
             {
                 await this.Refresh(head.PlayerId, cancellationToken);
             }
@@ -351,7 +348,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
                     // A build is fixed before any game is judged.
                     this.baseKits.Ensure(run, ctx);
-                    var (message, undo) = await this.ApplyNewGames(run, ctx, toasts, cancellationToken);
+                    var (message, undo) = await this.ApplyNewGames(run, player.PokelolAccessSince, ctx, toasts, cancellationToken);
                     await this.baseKits.Fill(run, ctx, cancellationToken);
 
                     if (undo is not null)
@@ -377,7 +374,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         }
 
         /// <summary>
-        /// Finds the other crew runs that played this run's recent games: a game shared by two Nuzlockers shows both runs.
+        /// Finds the other crew runs that played this run's recent games: a game shared by two players of PokeLoL shows both runs.
         /// Computed on read, so a mate whose run syncs later still appears; nothing is stored.
         /// </summary>
         // What the page needs besides the run: its owner's trade offers, then the crew runs met in its games.
@@ -497,6 +494,37 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .OrderByDescending(x => x.CreatedOn)
                 .FirstOrDefaultAsync(cancellationToken);
 
+        // The document is only read for a run no longer played: its last game may still await its LP.
+        private async Task<bool> NeedsRiot(int runId, string status, CancellationToken cancellationToken)
+        {
+            if (status is "active" or "paused")
+            {
+                return true;
+            }
+
+            var entity = await this.context.PokelolRuns.AsNoTracking().FirstOrDefaultAsync(x => x.Id == runId, cancellationToken);
+            return entity is not null && PokelolLpSettlement.NeedsRiot(Read(entity));
+        }
+
+        private async Task<PokelolRank?> RankAfter(int playerId, string puuid, string queueType, int? rankedQueue, DateTime endedOn, CancellationToken cancellationToken)
+        {
+            var snapshots = await this.context.LeagueOfLegendsRankHistory
+                .AsNoTracking()
+                .Where(x => x.PlayerId == playerId && x.QueueType == queueType && x.CreatedOn >= endedOn)
+                .ToListAsync(cancellationToken);
+            if (snapshots.Count == 0)
+            {
+                return null;
+            }
+
+            var ends = await this.context.LeagueOfLegendsGameParticipants
+                .AsNoTracking()
+                .Where(p => p.Puuid == puuid && p.Game.QueueId == rankedQueue && !p.Game.IsRemake && p.Game.GameEnd > endedOn)
+                .Select(p => p.Game.GameEnd)
+                .ToListAsync(cancellationToken);
+            return PokelolLpSettlement.RankAfter(endedOn, snapshots, ends);
+        }
+
         private async Task Refresh(int playerId, CancellationToken cancellationToken)
         {
             // A scope of its own: a refresh that fails half-way (Riot down after the rank was read) leaves its changes in
@@ -542,7 +570,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             }
         }
 
-        private async Task<(string? Message, string? Undo)> ApplyNewGames(PokelolRunState run, PokelolContext ctx, List<PokelolToast> toasts, CancellationToken cancellationToken)
+        private async Task<(string? Message, string? Undo)> ApplyNewGames(PokelolRunState run, DateTime? accessSince, PokelolContext ctx, List<PokelolToast> toasts, CancellationToken cancellationToken)
         {
             var puuid = run.Account?.Puuid;
             if (string.IsNullOrEmpty(puuid))
@@ -556,8 +584,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             }
 
             // A run set aside and taken back does not take the games played meanwhile, nor does any run those played
-            // while PokeLoL was closed.
-            var since = PokelolOpening.GamesSince(run.StartedOn.Value, run.ActiveSince, PokelolOpening.OpenSince());
+            // while PokeLoL was closed, or before its player was given access.
+            var since = PokelolOpening.GamesSince(run.StartedOn.Value, run.ActiveSince, PokelolOpening.OpenSince(), accessSince);
             var seen = run.Processed.Concat(run.Ignored).ToHashSet();
             var candidates = (await this.context.LeagueOfLegendsGameParticipants
                     .AsNoTracking()
@@ -654,11 +682,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     {
                         // LP never pinned to the game: the last game takes the rank read after it, the engine
                         // works out the difference.
-                        var snapshot = await this.LatestSnapshot(run.PlayerId, queueType, cancellationToken);
-                        if (snapshot is not null && snapshot.CreatedOn >= game.GameEnd)
-                        {
-                            normalized.RankAfter = ToRank(snapshot);
-                        }
+                        normalized.RankAfter = await this.RankAfter(run.PlayerId, puuid, queueType, rankedQueue, game.GameEnd, cancellationToken);
                     }
                 }
 
@@ -675,7 +699,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         }
 
         // The LP of the games counted before Riot gave them, in their order: pinned on the game once known; past LpWait,
-        // the run's last ranked game takes the rank read after it and the others none, as a game applied late would.
+        // the run's last ranked game takes the rank read after it, unless the account played another ranked game before that
+        // reading, and the others none, as a game applied late would.
         // True while one still waits (the games after it wait behind it).
         private async Task<bool> SettlePendingLp(PokelolRunState run, string puuid, List<PokelolToast> toasts, DateTime now, CancellationToken cancellationToken)
         {
@@ -710,11 +735,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 }
                 else if (queueType is not null && !run.Games.Any(g => g.No > rec.No && g.QueueId == rankedQueue))
                 {
-                    var snapshot = await this.LatestSnapshot(run.PlayerId, queueType, cancellationToken);
-                    if (snapshot is not null && snapshot.CreatedOn >= rec.EndedOn)
-                    {
-                        after = ToRank(snapshot);
-                    }
+                    after = await this.RankAfter(run.PlayerId, puuid, queueType, rankedQueue, rec.EndedOn, cancellationToken);
                 }
 
                 toasts.AddRange(PokelolEngine.SettleLp(run, rec, delta, after, now).Toasts);

@@ -107,7 +107,7 @@ Persistence`.
 - Les champs Riot non déclarés dans un DTO sont **silencieusement ignorés** à la désérialisation (Newtonsoft
   sans `MissingMemberHandling`) : un champ manquant ne fait pas d'erreur, il vaut 0.
 - **Identité d'un joueur dans les réponses** : `PlayerIdentityJson` (modificateur System.Text.Json branché dans
-  `Program.cs`) n'écrit `KeycloakId` qu'aux `gameon_admin` et `FullName` qu'aux utilisateurs connectés, sur
+  `Program.cs`) n'écrit `KeycloakId` qu'aux `gameon_admin`, `FullName` et `PokelolAccess` qu'aux utilisateurs connectés, sur
   `Player` et `PlayerDto`, où qu'ils soient embarqués. Ne pas les masquer route par route, ni par `[JsonIgnore]` :
   les pages admin les lisent et `PATCH /Player` réécrit `keycloakId` avec ce qu'il reçoit. Un nouveau champ
   privé d'un joueur s'ajoute à `PlayerIdentityJson.CanSee`.
@@ -183,13 +183,25 @@ Persistence`.
 
 ### PokeLoL
 
-- **Fermé par défaut, et « PokeLoL » pour les joueurs** (2026-12-22) : le nom affiché a changé, pas celui du code, des
-  routes (`lol/pokelol`) ni des tables. `POKELOL_OPEN_SINCE` (une date) l'ouvre ; sans elle, `[PokelolOpen]` répond 404
+- **Un seul nom partout** (2026-12-22) : PokeLoL pour les joueurs, `Pokelol` dans le code et les tables, `lol/pokelol` pour
+  les routes, `pokelol` dans les commits. Aucun autre nom, ni dans un fichier, ni dans une branche, ni dans un commit.
+  Les migrations déjà appliquées ont été renommées avec le reste (ID compris) : une base d'avant la 8.15.0 passe d'abord par
+  le script SQL ponctuel de l'utilisateur (hors dépôt), sinon EF les croit à appliquer.
+- **Fermé par défaut** (2026-12-22) : `POKELOL_OPEN_SINCE` (une date) l'ouvre ; sans elle, `[PokelolOpen]` répond 404
   (`closed`) sur tout le contrôleur sauf les routes `[PokelolAlwaysOpen]` (`me/skins`, que lit aussi la collection du
   profil) et `SyncActivePokelolRuns` ne fait rien. C'est une date et pas un booléen exprès : une run ne prend aucune
   game finie avant (`PokelolOpening.GamesSince`), sinon la réouverture lui ferait rattraper d'un coup, morts comprises,
   toutes celles jouées pendant la fermeture. Tout nouveau code qui fait avancer une run passe par là. JungleDiff a son
   propre interrupteur (`NUXT_PUBLIC_POKELOL_ENABLED`) : les deux s'ouvrent ensemble, l'API d'abord.
+- **Réservé aux joueurs autorisés** (2026-12-22) : une fois ouvert, PokeLoL ne répond qu'aux joueurs dont
+  `Player.PokelolAccess` est vrai, donné un par un par un admin (`PATCH /Player/{id}/pokelol?allowed=`, espace admin de
+  JungleDiff) ; `false` pour tout le monde au départ, crew et admins compris. Il se lit sur le compte qui se connecte, jamais
+  sur un smurf. `[PokelolOpen]` répond 404 (`no_access`) à tous les autres, visiteurs compris, en lecture comme en jeu ;
+  seules exceptions, les routes `[PokelolAlwaysOpen]` (sans accès, `me/skins` enregistre les skins, répond 204 et ne touche à
+  aucune run) et, pour un admin, celles que marque `[PokelolAdminPass]` (`admin/runs`
+  et `meta`). La synchro de fond laisse les runs d'un joueur sans accès, qui n'est plus proposé aux échanges, et
+  `PokelolAccessSince` (posé par `PokelolAccess.Set`, jamais à la main) entre dans `GamesSince` : un accès rendu ne fait
+  rien rattraper. Un nouveau code qui lit ou fait avancer les runs des autres filtre sur `PokelolAccess`.
 - Moteur pur et statique dans `LeagueOfLegends/Pokelol/Engine/`. Une run est un document JSON (`state`) ;
   `undo_state` garde l'état d'avant la dernière game.
 - **Hasard** : deux sources, selon ce que le tirage suit.
@@ -237,7 +249,9 @@ Persistence`.
     de game dise la même chose que l'overlay.
   - **Team Rocket** : `RocketStrikes`, rare (`RocketChance`), sur une case sans événement, une attaque à la fois et
     `RocketTruce` games d'écart. Les champions volés gardent leur place dans l'équipe avec le statut `stolen` et
-    perdent de l'affinité sans jamais partir. Il reste toujours quelqu'un à jouer. Une victoire à la 1re game les ramène,
+    perdent de l'affinité sans jamais partir. Il reste toujours quelqu'un à jouer, possédé dans
+    League quand la liste est connue (`PokelolRuleBook.CanPick`) : sinon pas d'attaque, et si le dernier possédé tombe les
+    volés reviennent. Une victoire à la 1re game les ramène,
     sinon la durée tirée, que **rien ne sert au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
 - **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les
@@ -252,7 +266,10 @@ Persistence`.
   rang, les LP du champion, les rounds tous les `RoundEveryLP`, les badges et Challenger. Les games en attente se
   règlent dans leur ordre (`PokelolRunService.SettlePendingLp`, au début de chaque synchro), une game arrivée derrière
   attend derrière ; passé `LpWait` (20 min), la dernière game classée prend le rang relu après elle, les autres
-  aucun. La synchro de fond reprend une heure les runs finies pour régler leur dernière game. Une run Normale ou
+  aucun ; un relevé pris après la game classée suivante du compte, même jouée pour une autre run, n'est jamais le sien
+  (`PokelolLpSettlement.RankAfter`). La synchro de fond reprend une heure les runs finies pour régler leur dernière game,
+  et une run finie ou de côté interroge encore Riot tant qu'une game attend (`NeedsRiot`). Un Challenger réglé en retard
+  gagne la run même si une game plus récente l'a perdue ou si elle est de côté ; archivée, elle le reste. Une run Normale ou
   simulée n'attend jamais : ses points sont ceux du moteur.
 - **Ordre de l'équipe et du PC** : `order` (`OrderChampions`, gratuit, gardé dans l'annulation) prend la liste
   entière dans son nouvel ordre ; une liste qui n'a pas exactement les mêmes champions est refusée.
@@ -272,7 +289,9 @@ Persistence`.
   revérifie tout (`PokelolEngine.TradeProblem`) et applique `ApplyTrade` aux deux documents, qui perdent leur
   point d'annulation ; les autres offres en attente sur l'un des deux champions sont annulées. Le champion garde
   tout (niveau, builds, runes, shiny, surnom) sauf l'affinité (celle d'un nouveau champion, celle d'un shiny pour
-  un shiny), son skin seulement si le receveur le possède, et prend un nouvel uid. Celui qui part **reste dans sa
+  un shiny), son skin seulement si le receveur le possède, et prend un nouvel uid. Une run v5 n'a pas
+  de 2e vie : un champion évolué dans une run plus ancienne y perd la sienne (`PreEvolution`), et son évolution compte
+  comme la première des deux. Celui qui part **reste dans sa
   run**, statut `traded` (`TradedOn`, `TradedWith`), hors équipe et PC : un champion ne sort jamais du document
   (starter, résumé, journal et games le lisent). Un échange toutes les
   `TradeEvery` games valides par run (5, `LastTradeGame`, `TradeWait`). Refusés : un champion qui n'est plus là,

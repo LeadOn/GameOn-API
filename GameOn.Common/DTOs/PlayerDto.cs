@@ -50,6 +50,7 @@ namespace GameOn.Common.DTOs
             this.LolIconId = player.LolIconId;
             this.PrimaryPlayerId = player.PrimaryPlayerId;
             this.InCrew = player.InCrew;
+            this.PokelolAccess = player.PokelolAccess;
             this.ValorantPuuid = player.ValorantPuuid;
             this.ValorantAccountLevel = player.ValorantAccountLevel;
             this.ValorantPlayerCardId = player.ValorantPlayerCardId;
@@ -399,6 +400,11 @@ namespace GameOn.Common.DTOs
         /// crew are refreshed on demand only and are left out of the lists and the stats.
         /// </summary>
         public bool InCrew { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether this player may use PokeLoL. Written for signed-in callers only.
+        /// </summary>
+        public bool PokelolAccess { get; set; } = false;
 
         /// <summary>
         /// Gets or sets Tournaments won.

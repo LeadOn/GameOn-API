@@ -7,7 +7,7 @@ namespace GameOn.Domain
     using System.Text.Json.Serialization;
 
     /// <summary>
-    /// A PokeLoL run: a Pokémon-style Nuzlocke challenge played on a player's League of Legends games.
+    /// A PokeLoL run: a Pokémon-style survival challenge played on a player's League of Legends games.
     /// The run itself is a deep document (champions, games, wheels, eggs, journal) that the rule engine
     /// rewrites as a whole after each game or action, so it is stored as JSON. The columns beside it only
     /// carry what the crew-wide lists sort and filter on.

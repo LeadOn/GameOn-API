@@ -302,6 +302,13 @@ namespace GameOn.Persistence
                 entity.Property(e => e.InCrew)
                     .HasColumnName("in_crew");
 
+                // No HasDefaultValue either: nobody has access until an admin gives it.
+                entity.Property(e => e.PokelolAccess)
+                    .HasColumnName("pokelol_access");
+
+                entity.Property(e => e.PokelolAccessSince)
+                    .HasColumnName("pokelol_access_since");
+
                 entity.Property(e => e.RiotGamesNickname)
                     .HasColumnName("riot_games_nickname")
                     .HasMaxLength(Player.RiotGamesNicknameMaxLength);

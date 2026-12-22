@@ -2345,6 +2345,266 @@ namespace GameOn.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GameOn.Domain.Platform", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Platform", (string)null);
+                });
+
+            modelBuilder.Entity("GameOn.Domain.Player", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Archived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("archived");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValue(new DateTime(1999, 5, 21, 0, 0, 0, 0, DateTimeKind.Utc))
+                        .HasColumnName("created_on");
+
+                    b.Property<string>("FullName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("full_name");
+
+                    b.Property<bool>("InCrew")
+                        .HasColumnType("bit")
+                        .HasColumnName("in_crew");
+
+                    b.Property<string>("KeycloakId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("keycloak_id");
+
+                    b.Property<string>("LolChallengeLevel")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("lol_challenge_level");
+
+                    b.Property<double?>("LolChallengePercentile")
+                        .HasColumnType("float")
+                        .HasColumnName("lol_challenge_percentile");
+
+                    b.Property<int?>("LolChallengePoints")
+                        .HasColumnType("int")
+                        .HasColumnName("lol_challenge_points");
+
+                    b.Property<DateTime?>("LolExtrasRefreshedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("lol_extras_refreshed_on");
+
+                    b.Property<int?>("LolHonorCheckpoint")
+                        .HasColumnType("int")
+                        .HasColumnName("lol_honor_checkpoint");
+
+                    b.Property<int?>("LolHonorLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("lol_honor_level");
+
+                    b.Property<DateTime?>("LolHonorReadOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("lol_honor_read_on");
+
+                    b.Property<int?>("LolIconId")
+                        .HasColumnType("int")
+                        .HasColumnName("lol_icon_id");
+
+                    b.Property<DateTime?>("LolRefreshedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("lol_refreshed_on");
+
+                    b.Property<long?>("LolSummonerLevel")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LolTitle")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("lol_title");
+
+                    b.Property<string>("LolTitleId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("lol_title_id");
+
+                    b.Property<string>("Nickname")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("nickname");
+
+                    b.Property<bool>("PokelolAccess")
+                        .HasColumnType("bit")
+                        .HasColumnName("pokelol_access");
+
+                    b.Property<DateTime?>("PokelolAccessSince")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("pokelol_access_since");
+
+                    b.Property<int?>("PrimaryPlayerId")
+                        .HasColumnType("int")
+                        .HasColumnName("primary_player_id");
+
+                    b.Property<string>("ProfilePictureUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("profile_picture_url");
+
+                    b.Property<string>("RiotGamesNickname")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("riot_games_nickname");
+
+                    b.Property<string>("RiotGamesPUUID")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("riot_games_puuid");
+
+                    b.Property<string>("RiotGamesTagLine")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("riot_games_tag_line");
+
+                    b.Property<int?>("ValorantAccountLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("valorant_account_level");
+
+                    b.Property<DateTime?>("ValorantExtrasRefreshedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("valorant_extras_refreshed_on");
+
+                    b.Property<int?>("ValorantGamesNeededForLeaderboard")
+                        .HasColumnType("int")
+                        .HasColumnName("valorant_games_needed_for_leaderboard");
+
+                    b.Property<int?>("ValorantGamesNeededForRating")
+                        .HasColumnType("int")
+                        .HasColumnName("valorant_games_needed_for_rating");
+
+                    b.Property<bool?>("ValorantIsActRankBadgeHidden")
+                        .HasColumnType("bit")
+                        .HasColumnName("valorant_is_act_rank_badge_hidden");
+
+                    b.Property<bool?>("ValorantIsAtRankProtectedTier")
+                        .HasColumnType("bit")
+                        .HasColumnName("valorant_is_at_rank_protected_tier");
+
+                    b.Property<bool?>("ValorantIsLeaderboardAnonymized")
+                        .HasColumnType("bit")
+                        .HasColumnName("valorant_is_leaderboard_anonymized");
+
+                    b.Property<int?>("ValorantLeaderboardRank")
+                        .HasColumnType("int")
+                        .HasColumnName("valorant_leaderboard_rank");
+
+                    b.Property<DateTime?>("ValorantLeaderboardUpdatedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("valorant_leaderboard_updated_on");
+
+                    b.Property<string>("ValorantLifetimePrestigeJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("valorant_lifetime_prestige_json");
+
+                    b.Property<string>("ValorantPeakRankingSchema")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("valorant_peak_ranking_schema");
+
+                    b.Property<int?>("ValorantPeakRr")
+                        .HasColumnType("int")
+                        .HasColumnName("valorant_peak_rr");
+
+                    b.Property<string>("ValorantPeakSeasonShort")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("valorant_peak_season_short");
+
+                    b.Property<int?>("ValorantPeakTierId")
+                        .HasColumnType("int")
+                        .HasColumnName("valorant_peak_tier_id");
+
+                    b.Property<string>("ValorantPeakTierName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("valorant_peak_tier_name");
+
+                    b.Property<string>("ValorantPlayerCardId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("valorant_player_card_id");
+
+                    b.Property<string>("ValorantPlayerTitleId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("valorant_player_title_id");
+
+                    b.Property<DateTime?>("ValorantPremierJoinedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("valorant_premier_joined_on");
+
+                    b.Property<string>("ValorantPremierRole")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("valorant_premier_role");
+
+                    b.Property<string>("ValorantPremierTeamId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("valorant_premier_team_id");
+
+                    b.Property<string>("ValorantPuuid")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("valorant_puuid");
+
+                    b.Property<int?>("ValorantRankProtectionShields")
+                        .HasColumnType("int")
+                        .HasColumnName("valorant_rank_protection_shields");
+
+                    b.Property<string>("ValorantRankProtectionStatus")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("valorant_rank_protection_status");
+
+                    b.Property<DateTime?>("ValorantRefreshedOn")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("valorant_refreshed_on");
+
+                    b.Property<string>("ValorantRegion")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("valorant_region");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PrimaryPlayerId");
+
+                    b.ToTable("Player", (string)null);
+                });
+
             modelBuilder.Entity("GameOn.Domain.PokelolProfile", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -2527,258 +2787,6 @@ namespace GameOn.Persistence.Migrations
                         .HasDatabaseName("IX_PokelolTrade_To_Status");
 
                     b.ToTable("PokelolTrade", (string)null);
-                });
-
-            modelBuilder.Entity("GameOn.Domain.Platform", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasColumnName("id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)")
-                        .HasColumnName("name");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Platform", (string)null);
-                });
-
-            modelBuilder.Entity("GameOn.Domain.Player", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasColumnName("id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<bool>("Archived")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false)
-                        .HasColumnName("archived");
-
-                    b.Property<DateTime>("CreatedOn")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("datetime2")
-                        .HasDefaultValue(new DateTime(1999, 5, 21, 0, 0, 0, 0, DateTimeKind.Utc))
-                        .HasColumnName("created_on");
-
-                    b.Property<string>("FullName")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("full_name");
-
-                    b.Property<bool>("InCrew")
-                        .HasColumnType("bit")
-                        .HasColumnName("in_crew");
-
-                    b.Property<string>("KeycloakId")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)")
-                        .HasColumnName("keycloak_id");
-
-                    b.Property<string>("LolChallengeLevel")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasColumnName("lol_challenge_level");
-
-                    b.Property<double?>("LolChallengePercentile")
-                        .HasColumnType("float")
-                        .HasColumnName("lol_challenge_percentile");
-
-                    b.Property<int?>("LolChallengePoints")
-                        .HasColumnType("int")
-                        .HasColumnName("lol_challenge_points");
-
-                    b.Property<DateTime?>("LolExtrasRefreshedOn")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("lol_extras_refreshed_on");
-
-                    b.Property<int?>("LolHonorCheckpoint")
-                        .HasColumnType("int")
-                        .HasColumnName("lol_honor_checkpoint");
-
-                    b.Property<int?>("LolHonorLevel")
-                        .HasColumnType("int")
-                        .HasColumnName("lol_honor_level");
-
-                    b.Property<DateTime?>("LolHonorReadOn")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("lol_honor_read_on");
-
-                    b.Property<int?>("LolIconId")
-                        .HasColumnType("int")
-                        .HasColumnName("lol_icon_id");
-
-                    b.Property<DateTime?>("LolRefreshedOn")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("lol_refreshed_on");
-
-                    b.Property<long?>("LolSummonerLevel")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("LolTitle")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("lol_title");
-
-                    b.Property<string>("LolTitleId")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)")
-                        .HasColumnName("lol_title_id");
-
-                    b.Property<string>("Nickname")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)")
-                        .HasColumnName("nickname");
-
-                    b.Property<int?>("PrimaryPlayerId")
-                        .HasColumnType("int")
-                        .HasColumnName("primary_player_id");
-
-                    b.Property<string>("ProfilePictureUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)")
-                        .HasColumnName("profile_picture_url");
-
-                    b.Property<string>("RiotGamesNickname")
-                        .HasMaxLength(150)
-                        .HasColumnType("nvarchar(150)")
-                        .HasColumnName("riot_games_nickname");
-
-                    b.Property<string>("RiotGamesPUUID")
-                        .HasMaxLength(150)
-                        .HasColumnType("nvarchar(150)")
-                        .HasColumnName("riot_games_puuid");
-
-                    b.Property<string>("RiotGamesTagLine")
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)")
-                        .HasColumnName("riot_games_tag_line");
-
-                    b.Property<int?>("ValorantAccountLevel")
-                        .HasColumnType("int")
-                        .HasColumnName("valorant_account_level");
-
-                    b.Property<DateTime?>("ValorantExtrasRefreshedOn")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("valorant_extras_refreshed_on");
-
-                    b.Property<int?>("ValorantGamesNeededForLeaderboard")
-                        .HasColumnType("int")
-                        .HasColumnName("valorant_games_needed_for_leaderboard");
-
-                    b.Property<int?>("ValorantGamesNeededForRating")
-                        .HasColumnType("int")
-                        .HasColumnName("valorant_games_needed_for_rating");
-
-                    b.Property<bool?>("ValorantIsActRankBadgeHidden")
-                        .HasColumnType("bit")
-                        .HasColumnName("valorant_is_act_rank_badge_hidden");
-
-                    b.Property<bool?>("ValorantIsAtRankProtectedTier")
-                        .HasColumnType("bit")
-                        .HasColumnName("valorant_is_at_rank_protected_tier");
-
-                    b.Property<bool?>("ValorantIsLeaderboardAnonymized")
-                        .HasColumnType("bit")
-                        .HasColumnName("valorant_is_leaderboard_anonymized");
-
-                    b.Property<int?>("ValorantLeaderboardRank")
-                        .HasColumnType("int")
-                        .HasColumnName("valorant_leaderboard_rank");
-
-                    b.Property<DateTime?>("ValorantLeaderboardUpdatedOn")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("valorant_leaderboard_updated_on");
-
-                    b.Property<string>("ValorantLifetimePrestigeJson")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("valorant_lifetime_prestige_json");
-
-                    b.Property<string>("ValorantPeakRankingSchema")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("valorant_peak_ranking_schema");
-
-                    b.Property<int?>("ValorantPeakRr")
-                        .HasColumnType("int")
-                        .HasColumnName("valorant_peak_rr");
-
-                    b.Property<string>("ValorantPeakSeasonShort")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasColumnName("valorant_peak_season_short");
-
-                    b.Property<int?>("ValorantPeakTierId")
-                        .HasColumnType("int")
-                        .HasColumnName("valorant_peak_tier_id");
-
-                    b.Property<string>("ValorantPeakTierName")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)")
-                        .HasColumnName("valorant_peak_tier_name");
-
-                    b.Property<string>("ValorantPlayerCardId")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("valorant_player_card_id");
-
-                    b.Property<string>("ValorantPlayerTitleId")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("valorant_player_title_id");
-
-                    b.Property<DateTime?>("ValorantPremierJoinedOn")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("valorant_premier_joined_on");
-
-                    b.Property<string>("ValorantPremierRole")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("valorant_premier_role");
-
-                    b.Property<string>("ValorantPremierTeamId")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("valorant_premier_team_id");
-
-                    b.Property<string>("ValorantPuuid")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("valorant_puuid");
-
-                    b.Property<int?>("ValorantRankProtectionShields")
-                        .HasColumnType("int")
-                        .HasColumnName("valorant_rank_protection_shields");
-
-                    b.Property<string>("ValorantRankProtectionStatus")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("valorant_rank_protection_status");
-
-                    b.Property<DateTime?>("ValorantRefreshedOn")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("valorant_refreshed_on");
-
-                    b.Property<string>("ValorantRegion")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasColumnName("valorant_region");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PrimaryPlayerId");
-
-                    b.ToTable("Player", (string)null);
                 });
 
             modelBuilder.Entity("GameOn.Domain.Season", b =>
@@ -4968,6 +4976,16 @@ namespace GameOn.Persistence.Migrations
                     b.Navigation("Season");
                 });
 
+            modelBuilder.Entity("GameOn.Domain.Player", b =>
+                {
+                    b.HasOne("GameOn.Domain.Player", "PrimaryPlayer")
+                        .WithMany("SmurfAccounts")
+                        .HasForeignKey("PrimaryPlayerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("PrimaryPlayer");
+                });
+
             modelBuilder.Entity("GameOn.Domain.PokelolProfile", b =>
                 {
                     b.HasOne("GameOn.Domain.Player", "Player")
@@ -5002,16 +5020,6 @@ namespace GameOn.Persistence.Migrations
                         .HasConstraintName("FK_Pokelol_Run_Trade");
 
                     b.Navigation("FromRun");
-                });
-
-            modelBuilder.Entity("GameOn.Domain.Player", b =>
-                {
-                    b.HasOne("GameOn.Domain.Player", "PrimaryPlayer")
-                        .WithMany("SmurfAccounts")
-                        .HasForeignKey("PrimaryPlayerId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("PrimaryPlayer");
                 });
 
             modelBuilder.Entity("GameOn.Domain.Tournament", b =>

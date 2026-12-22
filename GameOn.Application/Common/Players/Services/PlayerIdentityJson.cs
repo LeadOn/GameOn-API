@@ -14,7 +14,8 @@ namespace GameOn.Application.Common.Players.Services
     /// Who may read a player's identity in an API response. Most routes are anonymous and many embed a
     /// <see cref="Player"/> or a <see cref="PlayerDto"/>, so the rule is applied once, when the response is
     /// written, rather than route by route: the Keycloak ID only goes to admins (their pages read and send it
-    /// back), the real name only to signed-in users. Writing a response never changes the stored player.
+    /// back), the real name and the PokeLoL access only
+    /// to signed-in users. Writing a response never changes the stored player.
     /// </summary>
     public static class PlayerIdentityJson
     {
@@ -34,6 +35,8 @@ namespace GameOn.Application.Common.Players.Services
         {
             nameof(Player.KeycloakId) => isAdmin,
             nameof(Player.FullName) => isAuthenticated || isAdmin,
+            nameof(Player.PokelolAccess) => isAuthenticated || isAdmin,
+            nameof(Player.PokelolAccessSince) => isAdmin,
             _ => true,
         };
 

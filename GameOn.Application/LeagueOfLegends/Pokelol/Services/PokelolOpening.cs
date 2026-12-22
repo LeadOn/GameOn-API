@@ -7,7 +7,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     using System.Globalization;
 
     /// <summary>
-    /// Whether PokeLoL (PokeLoL for the players) is open, and since when. One setting holds both on purpose: opening it
+    /// Whether PokeLoL is open, and since when. One setting holds both on purpose: opening it
     /// again without a date would make every run take, at once, all the games played while it was closed.
     /// </summary>
     public static class PokelolOpening
@@ -43,16 +43,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
         /// <summary>
         /// The date a game must have ended after to count for a run: the latest of the run's start, the day it was taken
-        /// back and the opening.
+        /// back, the opening and the day its player was given access.
         /// </summary>
         /// <param name="startedOn">When the run started.</param>
         /// <param name="activeSince">When the run was last taken back, if it was ever set aside.</param>
         /// <param name="openSince">The setting.</param>
+        /// <param name="accessSince">When the run's player was given access (<see cref="Domain.Player.PokelolAccessSince"/>).</param>
         /// <returns>The date (UTC).</returns>
-        public static DateTime GamesSince(DateTime startedOn, DateTime? activeSince, DateTime? openSince)
-        {
-            var since = activeSince > startedOn ? activeSince.Value : startedOn;
-            return openSince > since ? openSince.Value : since;
-        }
+        public static DateTime GamesSince(DateTime startedOn, DateTime? activeSince, DateTime? openSince, DateTime? accessSince)
+            => new[] { startedOn, activeSince ?? startedOn, openSince ?? startedOn, accessSince ?? startedOn }.Max();
     }
 }

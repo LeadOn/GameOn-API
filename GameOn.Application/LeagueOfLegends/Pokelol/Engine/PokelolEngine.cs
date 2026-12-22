@@ -785,9 +785,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             EggsProgress(run, rec, ctx, outcome.Toasts);
             CheckChallenger(run, tierBefore, rec, now, outcome.Toasts);
             RocketEnds(run, rec, now, outcome.Toasts);
-            CheckRunOver(run, now, outcome.Toasts);
+            CheckRunOver(run, ctx.OwnedChampions, now, outcome.Toasts);
             PlanNextEvent(run);
-            RocketStrikes(run, rec, now, outcome.Toasts);
+            RocketStrikes(run, rec, ctx.OwnedChampions, now, outcome.Toasts);
             outcome.Game = rec;
             return outcome;
         }
@@ -795,7 +795,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// Settles the LP of a game counted before Riot gave them (<see cref="PokelolGameRecord.LpPending"/>): the rank, the
         /// LP of the champion played, the rounds they open, the badges and Challenger, as if they had come with the game.
-        /// Games are settled in their order, each from the rank the one before left.
+        /// Games are settled in their order, each from the rank the one before left. Challenger wins the run even when a
+        /// later game lost it, or when it was set aside, before these LP came; a run its player archived stays archived.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="rec">The game, still awaiting its LP.</param>
@@ -826,7 +827,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 }
             }
 
-            CheckChallenger(run, tierBefore, rec, now, outcome.Toasts);
+            CheckChallenger(run, tierBefore, rec, now, outcome.Toasts, settled: true);
             PlanNextEvent(run);
             outcome.Game = rec;
             return outcome;
@@ -2393,6 +2394,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             ch.ObtainedHow = "trade";
             ch.ObtainedGame = run.ValidGames;
 
+            // Version 5 has no second life: an evolution from an older run counts as the first of the two, its skin earned.
+            if (run.Version >= RulesV5 && ch.PreEvolution is not null)
+            {
+                ch.PreEvolution = null;
+                if (!ch.Shiny)
+                {
+                    ch.EvolutionStage = Math.Max(ch.EvolutionStage, 1);
+                    if (ch.SkinNum != 0 && ch.EvolvedSkins.All(s => s.Num != ch.SkinNum))
+                    {
+                        ch.EvolvedSkins.Add(new PokelolSkinDto { Num = ch.SkinNum, Name = ch.SkinName });
+                    }
+                }
+            }
+
             // Only the skins its new owner has too: those it earned by evolving, then the one it wears.
             var owned = skins?.GetValueOrDefault(ch.Key);
             ch.EvolvedSkins.RemoveAll(s => owned?.Contains(s.Num) != true);
@@ -2673,9 +2688,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         // Version 2: reaching Challenger wins the run. A run started there counts simulated points and goes on.
-        private static void CheckChallenger(PokelolRunState run, string? tierBefore, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        private static void CheckChallenger(PokelolRunState run, string? tierBefore, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts, bool settled = false)
         {
-            if (run.Version < RulesV2 || run.SimulatedLp || run.Status is not "active" and not "paused")
+            // LP settled late were won before what ended the run, or set it aside, since.
+            var open = run.Status is "active" or "paused" || (settled && run.Status is "over" or "parked");
+            if (run.Version < RulesV2 || run.SimulatedLp || run.Won || !open)
             {
                 return;
             }
@@ -2685,24 +2702,25 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return;
             }
 
+            var games = run.ValidGames - run.Games.Count(g => g.Valid && g.No > rec.No);
             run.Won = true;
+            run.EndedOn = run.Status == "over" ? run.EndedOn ?? now : now;
             run.Status = "over";
-            run.EndedOn = now;
-            Log(run, "run_won", $"Challenger atteint en {run.ValidGames} games : la run est gagnée !", now, rec.No, tier: "CHALLENGER");
-            toasts.Add(Toast("level", "Challenger !", $"La run est gagnée, en {run.ValidGames} games. Le sommet est à toi."));
+            Log(run, "run_won", $"Challenger atteint en {games} games : la run est gagnée !", now, rec.No, tier: "CHALLENGER");
+            toasts.Add(Toast("level", "Challenger !", $"La run est gagnée, en {games} games. Le sommet est à toi."));
         }
 
         // Version 2: the run is lost once the whole team has fallen, whatever waits on the PC. Before, once nobody
         // was left at all. A wheel still to spin can bring someone in.
-        private static void CheckRunOver(PokelolRunState run, DateTime now, List<PokelolToast> toasts)
+        private static void CheckRunOver(PokelolRunState run, ISet<string>? ownedChampions, DateTime now, List<PokelolToast> toasts)
         {
             if (run.Status is not "active" and not "paused")
             {
                 return;
             }
 
-            // Nobody left to play while others are still stolen: they break free rather than leave the run stuck.
-            if (run.Rocket is not null && !TeamChamps(run).Any(c => c.Status == "alive"))
+            // Nobody left the player can pick while others are still stolen: they break free rather than leave the run stuck.
+            if (run.Rocket is not null && !TeamChamps(run).Any(c => c.Status == "alive" && PokelolRuleBook.CanPick(c, ownedChampions)))
             {
                 ReturnStolen(run, "de retour de chez la Team Rocket, juste à temps", null, now, toasts);
             }

@@ -41,7 +41,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             var candidates = await this.context.PokelolRuns
                 .AsNoTracking()
                 .Include(r => r.Player)
-                .Where(r => r.Id != runId && r.Mode == mine.Mode && (r.Status == "active" || r.Status == "paused"))
+                .Where(r => r.Id != runId && r.Mode == mine.Mode && r.Player.PokelolAccess && (r.Status == "active" || r.Status == "paused"))
                 .OrderBy(r => r.Player.Nickname)
                 .ToListAsync(cancellationToken);
 
@@ -77,6 +77,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 throw new PokelolEngineException("On n’échange qu’avec un autre joueur.");
             }
 
+            RequireAccess(to.Player);
             var problem = PokelolEngine.TradeProblem(PokelolRunService.Read(from), from.Player.Nickname, request.Give, request.GiveGold, PokelolRunService.Read(to), to.Player.Nickname, request.Want, request.WantGold);
             if (problem is not null)
             {
@@ -143,6 +144,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             }
         }
 
+        // The caller has access, or the request would not have come this far: the other player may have lost theirs.
+        private static void RequireAccess(Player other)
+        {
+            if (!other.PokelolAccess)
+            {
+                throw new PokelolEngineException($"{other.Nickname} n’a plus accès à PokeLoL : pas d’échange possible.", 409, PokelolErrorCodes.Conflict);
+            }
+        }
+
         // One person behind a main account and its smurfs.
         private static int Person(Player player) => player.PrimaryPlayerId ?? player.Id;
 
@@ -156,6 +166,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 throw new PokelolEngineException("On n’échange qu’avec un autre joueur.");
             }
 
+            RequireAccess(from.Player);
             var fromRun = PokelolRunService.Read(from);
             var toRun = PokelolRunService.Read(to);
             var fromCtx = await this.runs.CreateContext(from.PlayerId, fromRun.Account?.Puuid, cancellationToken);

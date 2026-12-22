@@ -549,8 +549,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown (then every champion counts).</param>
         /// <returns>True when someone else can be played.</returns>
         public static bool HasOtherPlayable(PokelolRunState run, PokelolChampion champion, ISet<string>? ownedChampions = null)
-            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && c.Status == "alive" && !IsResting(c)
-                && (ownedChampions is null || ownedChampions.Contains(c.Key)));
+            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && c.Status == "alive" && !IsResting(c) && CanPick(c, ownedChampions));
+
+        /// <summary>
+        /// Whether the player can pick a champion in League.
+        /// </summary>
+        /// <param name="champion">Champion.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown (then every champion counts).</param>
+        /// <returns>True unless it is known not to be owned.</returns>
+        public static bool CanPick(PokelolChampion champion, ISet<string>? ownedChampions)
+            => ownedChampions is null || ownedChampions.Contains(champion.Key);
 
         /// <summary>
         /// The capture game's event.

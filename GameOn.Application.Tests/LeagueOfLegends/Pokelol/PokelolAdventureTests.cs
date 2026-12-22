@@ -333,6 +333,53 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// The champion left to play is one its player owns in League when the owned champions are known: the only one
+        /// owned is never stolen, and no theft happens without one.
+        /// </summary>
+        [Fact]
+        public void TheOnlyChampionOwnedIsNeverStolen()
+        {
+            for (var id = 1; id <= 60; id++)
+            {
+                var run = Robbed(new HashSet<string> { Garen }, id);
+                Assert.Equal("alive", run.Champions.Single(c => c.Key == Garen).Status);
+            }
+
+            var (none, _) = Run();
+            none.Rules.EventChance = 0;
+            none.Rules.RocketChance = 100;
+            none.Rules.ObedienceLimit = 0;
+            var ctx = Context();
+            ctx.OwnedChampions = new HashSet<string>();
+            for (var i = 0; i < 40; i++)
+            {
+                PokelolEngine.ApplyGame(none, Game(none, Garen, win: true), ctx);
+            }
+
+            Assert.DoesNotContain(none.Games, g => g.Rocket == "theft");
+        }
+
+        /// <summary>
+        /// When the last champion its player owns falls, those stolen break free even though others stand: none of them can
+        /// be picked.
+        /// </summary>
+        [Fact]
+        public void TheftsEndWhenNobodyLeftCanBePicked()
+        {
+            var run = Robbed();
+            var stolen = run.Champions.First(c => c.Status == "stolen");
+            var free = run.Champions.First(c => c.Status == "alive");
+            var ctx = Context();
+            ctx.OwnedChampions = new HashSet<string> { stolen.Key, free.Key };
+
+            PokelolEngine.ApplyGame(run, Game(run, free.Key, win: false), ctx);
+
+            Assert.Contains(run.Champions, c => c.Status == "alive" && !ctx.OwnedChampions.Contains(c.Key));
+            Assert.Null(run.Rocket);
+            Assert.Equal("alive", stolen.Status);
+        }
+
+        /// <summary>
         /// The next game lost, they come back after a few more, whatever their results; no other theft meanwhile.
         /// </summary>
         [Fact]
@@ -425,15 +472,18 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             => new PokelolGameEvent { Kind = "objective", Type = type, N = n, Item = item, Reward = "loot", Label = type };
 
         // A run Team Rocket has just attacked: it strikes for sure on the first plain game once the truce is over.
-        private static PokelolRunState Robbed()
+        private static PokelolRunState Robbed(HashSet<string>? owned = null, int id = 1)
         {
             var (run, _) = Run();
+            run.Id = id;
+            var ctx = Context();
+            ctx.OwnedChampions = owned;
             run.Rules.EventChance = 0;
             run.Rules.RocketChance = 100;
             run.Rules.ObedienceLimit = 0;
             while (run.Rocket is null)
             {
-                PokelolEngine.ApplyGame(run, Game(run, Garen, win: true), Context());
+                PokelolEngine.ApplyGame(run, Game(run, Garen, win: true), ctx);
             }
 
             Assert.Equal("theft", run.Games.Last().Rocket);

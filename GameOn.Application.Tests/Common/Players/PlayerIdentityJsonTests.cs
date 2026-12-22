@@ -71,6 +71,28 @@ namespace GameOn.Application.Tests.Common.Players
         }
 
         /// <summary>
+        /// The PokeLoL access goes to signed-in users (each front reads its own player's), the day it was given to admins.
+        /// </summary>
+        /// <param name="caller">Who asks.</param>
+        /// <param name="seesAccess">Whether the access is written.</param>
+        /// <param name="seesDate">Whether its date is written.</param>
+        [Theory]
+        [InlineData(Caller.Visitor, false, false)]
+        [InlineData(Caller.Member, true, false)]
+        [InlineData(Caller.Admin, true, true)]
+        public void PokelolAccessIsNotPublic(Caller caller, bool seesAccess, bool seesDate)
+        {
+            var player = NewPlayer();
+            player.PokelolAccess = true;
+            player.PokelolAccessSince = DateTime.UtcNow;
+            var json = Write(player, caller);
+
+            Assert.Equal(seesAccess, json.ContainsKey("pokelolAccess"));
+            Assert.Equal(seesDate, json.ContainsKey("pokelolAccessSince"));
+            Assert.Equal(seesAccess, Write(new PlayerDto(player), caller)["pokelolAccess"]?.GetValue<bool>() == true);
+        }
+
+        /// <summary>
         /// A player embedded in another response (a list, a stat) is hidden just the same.
         /// </summary>
         [Fact]
