@@ -185,7 +185,7 @@ Persistence`.
 
 - **Un seul nom partout** (2026-12-22) : PokeLoL pour les joueurs, `Pokelol` dans le code et les tables, `lol/pokelol` pour
   les routes, `pokelol` dans les commits. Aucun autre nom, ni dans un fichier, ni dans une branche, ni dans un commit.
-  Les migrations déjà appliquées ont été renommées avec le reste (ID compris) : une base d'avant la 8.15.0 passe d'abord par
+  Les migrations déjà appliquées ont été renommées avec le reste (ID compris) : une base d'avant la 8.16.0 passe d'abord par
   le script SQL ponctuel de l'utilisateur (hors dépôt), sinon EF les croit à appliquer.
 - **Fermé par défaut** (2026-12-22) : `POKELOL_OPEN_SINCE` (une date) l'ouvre ; sans elle, `[PokelolOpen]` répond 404
   (`closed`) sur tout le contrôleur sauf les routes `[PokelolAlwaysOpen]` (`me/skins`, que lit aussi la collection du
