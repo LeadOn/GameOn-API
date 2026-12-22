@@ -37,6 +37,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncActivePokelolR
         public async Task<int> Handle(SyncActivePokelolRunsCommand request, CancellationToken cancellationToken)
         {
             var now = DateTime.UtcNow;
+            if (!PokelolOpening.IsOpen(PokelolOpening.OpenSince(), now))
+            {
+                return 0;
+            }
+
             var active = await this.context.PokelolRuns
                 .AsNoTracking()
                 .Where(x => x.Status == "active" || x.Status == "paused")
