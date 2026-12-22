@@ -183,6 +183,13 @@ Persistence`.
 
 ### PokeLoL
 
+- **Fermé par défaut, et « PokeLoL » pour les joueurs** (2026-12-22) : le nom affiché a changé, pas celui du code, des
+  routes (`lol/pokelol`) ni des tables. `POKELOL_OPEN_SINCE` (une date) l'ouvre ; sans elle, `[PokelolOpen]` répond 404
+  (`closed`) sur tout le contrôleur sauf les routes `[PokelolAlwaysOpen]` (`me/skins`, que lit aussi la collection du
+  profil) et `SyncActivePokelolRuns` ne fait rien. C'est une date et pas un booléen exprès : une run ne prend aucune
+  game finie avant (`PokelolOpening.GamesSince`), sinon la réouverture lui ferait rattraper d'un coup, morts comprises,
+  toutes celles jouées pendant la fermeture. Tout nouveau code qui fait avancer une run passe par là. JungleDiff a son
+  propre interrupteur (`NUXT_PUBLIC_POKELOL_ENABLED`) : les deux s'ouvrent ensemble, l'API d'abord.
 - Moteur pur et statique dans `LeagueOfLegends/Pokelol/Engine/`. Une run est un document JSON (`state`) ;
   `undo_state` garde l'état d'avant la dernière game.
 - **Hasard** : deux sources, selon ce que le tirage suit.

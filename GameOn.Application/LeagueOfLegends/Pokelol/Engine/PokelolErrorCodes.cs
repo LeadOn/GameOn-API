@@ -42,6 +42,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public const string Unavailable = "unavailable";
 
         /// <summary>
+        /// PokeLoL is closed for now (404).
+        /// </summary>
+        public const string Closed = "closed";
+
+        /// <summary>
         /// The run does not exist (404).
         /// </summary>
         public const string RunNotFound = "run_not_found";

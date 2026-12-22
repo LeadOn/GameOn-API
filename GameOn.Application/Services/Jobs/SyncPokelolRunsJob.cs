@@ -5,6 +5,7 @@
 namespace GameOn.Application.Services.Jobs
 {
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncActivePokelolRuns;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Services;
     using MediatR;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
@@ -30,7 +31,9 @@ namespace GameOn.Application.Services.Jobs
         /// <inheritdoc/>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            logger.LogInformation("SyncPokelolRunsJob started.");
+            // Said once at start: a date mistyped in the setting closes PokeLoL without any other sign.
+            var openSince = PokelolOpening.OpenSince();
+            logger.LogInformation("SyncPokelolRunsJob started, PokeLoL {State}.", openSince is null ? $"closed ({PokelolOpening.Variable} holds no date)" : $"open since {openSince:u}");
 
             while (await this.timer.WaitForNextTickAsync(stoppingToken))
             {
