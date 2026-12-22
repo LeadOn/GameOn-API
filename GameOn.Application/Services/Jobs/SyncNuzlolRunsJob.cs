@@ -5,6 +5,7 @@
 namespace GameOn.Application.Services.Jobs
 {
     using GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRuns;
+    using GameOn.Application.LeagueOfLegends.Nuzlol.Services;
     using MediatR;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
@@ -30,7 +31,9 @@ namespace GameOn.Application.Services.Jobs
         /// <inheritdoc/>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            logger.LogInformation("SyncNuzlolRunsJob started.");
+            // Said once at start: a date mistyped in the setting closes NuzLoL without any other sign.
+            var openSince = NuzlolOpening.OpenSince();
+            logger.LogInformation("SyncNuzlolRunsJob started, NuzLoL {State}.", openSince is null ? $"closed ({NuzlolOpening.Variable} holds no date)" : $"open since {openSince:u}");
 
             while (await this.timer.WaitForNextTickAsync(stoppingToken))
             {

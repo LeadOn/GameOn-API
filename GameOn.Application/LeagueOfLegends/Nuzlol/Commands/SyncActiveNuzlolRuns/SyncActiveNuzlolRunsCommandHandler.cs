@@ -37,6 +37,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRun
         public async Task<int> Handle(SyncActiveNuzlolRunsCommand request, CancellationToken cancellationToken)
         {
             var now = DateTime.UtcNow;
+            if (!NuzlolOpening.IsOpen(NuzlolOpening.OpenSince(), now))
+            {
+                return 0;
+            }
+
             var active = await this.context.NuzlolRuns
                 .AsNoTracking()
                 .Where(x => x.Status == "active" || x.Status == "paused")
