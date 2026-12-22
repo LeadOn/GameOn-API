@@ -39,6 +39,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public int KillsByMe { get; set; }
 
         /// <summary>
+        /// Gets or sets when the run's player first killed it, in milliseconds of the game; null when it never did.
+        /// </summary>
+        public int? FirstKillAt { get; set; }
+
+        /// <summary>
         /// Gets or sets how many of its deaths the run's player assisted.
         /// </summary>
         public int AssistsByMe { get; set; }

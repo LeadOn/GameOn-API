@@ -107,5 +107,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the champions' UIDs in their new order (order, with <see cref="To"/> team or pc).
         /// </summary>
         public List<string>? Order { get; set; }
+
+        /// <summary>
+        /// Gets or sets the chest to open.
+        /// </summary>
+        public string? LootId { get; set; }
     }
 }

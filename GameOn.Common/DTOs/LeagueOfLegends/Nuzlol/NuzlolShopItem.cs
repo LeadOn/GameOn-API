@@ -53,5 +53,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets how many of an egg's two parents the player chooses; the others are drawn.
         /// </summary>
         public int ChosenParents { get; set; }
+
+        /// <summary>
+        /// Gets or sets how rare a chest item is (common, rare, epic, legendary); null for an item sold in the shop.
+        /// </summary>
+        public string? Rarity { get; set; }
     }
 }

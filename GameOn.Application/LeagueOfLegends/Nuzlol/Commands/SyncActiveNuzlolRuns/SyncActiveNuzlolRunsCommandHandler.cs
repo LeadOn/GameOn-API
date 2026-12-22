@@ -16,6 +16,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRun
     /// </summary>
     public class SyncActiveNuzlolRunsCommandHandler : IRequestHandler<SyncActiveNuzlolRunsCommand, int>
     {
+        // Well past the 20 minutes a game's LP are awaited.
+        private static readonly TimeSpan LpSettleWindow = TimeSpan.FromHours(1);
+
         private readonly IApplicationDbContext context;
         private readonly IServiceScopeFactory scopes;
         private readonly ILogger<SyncActiveNuzlolRunsCommandHandler> logger;
@@ -42,9 +45,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.SyncActiveNuzlolRun
                 return 0;
             }
 
+            // A run that ended within the hour may still await the LP of its last game (NuzlolRunService.LpWait).
+            var endedSince = now - LpSettleWindow;
             var active = await this.context.NuzlolRuns
                 .AsNoTracking()
-                .Where(x => x.Status == "active" || x.Status == "paused")
+                .Where(x => x.Status == "active" || x.Status == "paused" || (x.EndedOn != null && x.EndedOn > endedSince))
                 .Select(x => new { x.Id, x.Player.LolRefreshedOn })
                 .ToListAsync(cancellationToken);
 

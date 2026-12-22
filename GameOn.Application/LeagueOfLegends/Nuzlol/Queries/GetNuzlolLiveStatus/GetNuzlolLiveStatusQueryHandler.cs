@@ -70,6 +70,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                 ? null
                 : NuzlolEngine.TeamChamps(run).FirstOrDefault(c => c.Status == "alive" && c.Key == me.Key);
 
+            // The champion an armed Poké Ball is thrown at: the first one not in the run seen killed, in a game that counts.
+            var held = run.Champions.Select(c => c.Key).ToHashSet();
+            int Rolls(NuzlolLiveEnemyDto enemy) => NuzlolRuleBook.DropRolls(run.Rules, enemy.KillsByMe, enemy.AssistsByMe, live.Position);
+            var ballKey = run.LiveSkins?.GameId == live.GameId ? run.LiveSkins?.BallKey : null;
+            if (run.BallArmed && ballKey is null && played is not null)
+            {
+                ballKey = enemies.Where(e => Rolls(e) > 0).OrderByDescending(e => e.KillsByMe > 0).Select(e => catalog.ChampionById(e.ChampionId)?.Key).FirstOrDefault(key => key is not null && !held.Contains(key));
+            }
+
             // The skins the enemies wear: a kill drop takes the one of the champion killed, and only the client
             // knows it. Remembered on the run until the game is applied.
             if (!string.IsNullOrWhiteSpace(live.GameId))
@@ -84,9 +93,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                     }
                 }
 
-                if (skins.Count > 0)
+                if (skins.Count > 0 || ballKey is not null)
                 {
-                    await this.runs.RememberLiveSkins(entity.Id, live.GameId, skins, cancellationToken);
+                    await this.runs.RememberLiveSkins(entity.Id, live.GameId, skins, ballKey, cancellationToken);
                 }
             }
 
@@ -125,7 +134,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                 Capture = NuzlolEngine.NextIsCapture(run),
                 DropOnDefeat = run.Rules.DropOnDefeat,
                 Event = NuzlolEngine.NextIsCapture(run) ? NuzlolRuleBook.CaptureEvent() : run.NextEvent,
-                Build = LiveBuild(played),
+                Build = LiveBuild(played, NuzlolEngine.NextIsCapture(run) ? null : run.NextEvent?.Item),
                 Version = catalog.Version,
             };
 
@@ -135,38 +144,33 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
                 status.ItemWarning = await this.runs.CheckLiveItems(entity.Id, played.Key, live.GameId, live.GameTime, live.Items.Take(MaxItems).ToList(), catalog, cancellationToken);
             }
 
-            if (run.Rules.KillDropChance <= 0 || string.IsNullOrWhiteSpace(live.GameId))
+            if (string.IsNullOrWhiteSpace(live.GameId))
             {
                 return status;
             }
 
             // The very draw the engine makes at the end of the game, on the same seed: what drops now is what
             // the run will get (the end of the game reads the position from Riot, the live client may not tell it).
-            var owned = run.Champions.Select(c => c.Key).ToHashSet();
             foreach (var enemy in enemies)
             {
                 var meta = catalog.ChampionById(enemy.ChampionId);
-                if (meta is null || owned.Contains(meta.Key))
+                if (meta is null || held.Contains(meta.Key))
                 {
                     continue;
                 }
 
-                var rolls = NuzlolRuleBook.DropRolls(run.Rules, enemy.KillsByMe, enemy.AssistsByMe, live.Position);
-                for (var n = 1; n <= rolls; n++)
+                if (meta.Key == ballKey || NuzlolRuleBook.DropHit(run.Rules, live.GameId, meta.Key, Rolls(enemy)) > 0)
                 {
-                    if (NuzlolRandom.KillDropRoll(live.GameId, meta.Key, n, NuzlolRuleBook.KillDropChanceAt(run.Rules, n)))
-                    {
-                        status.Drops.Add(new NuzlolChampionRef { Key = meta.Key, Id = meta.Id, Name = meta.Name });
-                        break;
-                    }
+                    status.Drops.Add(new NuzlolChampionRef { Key = meta.Key, Id = meta.Id, Name = meta.Name });
                 }
             }
 
             return status;
         }
 
-        // The run read here is never saved: its kits can be handed over as they are.
-        private static NuzlolLiveBuild LiveBuild(NuzlolChampion played) => new NuzlolLiveBuild
+        // The run read here is never saved: its kits can be handed over as they are. The item the game's objective asks for
+        // is part of the build in this game.
+        private static NuzlolLiveBuild LiveBuild(NuzlolChampion played, int? objectiveItem) => new NuzlolLiveBuild
         {
             Uid = played.Uid,
             ChampionId = played.ChampionId,
@@ -176,7 +180,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Queries.GetNuzlolLiveStatus
             Archetype = played.Build,
             Kit = played.Kit,
             Kit2 = played.Kit2,
-            ExtraItems = played.ExtraItems.ToList(),
+            ExtraItems = objectiveItem is int asked && !played.ExtraItems.Contains(asked) ? played.ExtraItems.Append(asked).ToList() : played.ExtraItems.ToList(),
             ExtraKeystone = played.ExtraKeystone,
             ExtraPage = played.ExtraPage,
         };

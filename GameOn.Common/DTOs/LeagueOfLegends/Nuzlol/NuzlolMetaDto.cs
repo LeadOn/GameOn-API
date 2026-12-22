@@ -43,6 +43,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public List<NuzlolShopItem> ShopItems { get; set; } = new List<NuzlolShopItem>();
 
         /// <summary>
+        /// Gets or sets the items found in the chests of the objectives met, never sold.
+        /// </summary>
+        public List<NuzlolShopItem> LootItems { get; set; } = new List<NuzlolShopItem>();
+
+        /// <summary>
         /// Gets or sets what each level unlocks.
         /// </summary>
         public Dictionary<int, string> LevelPerks { get; set; } = new Dictionary<int, string>();

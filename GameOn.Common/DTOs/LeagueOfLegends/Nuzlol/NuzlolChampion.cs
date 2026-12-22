@@ -110,8 +110,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public int Level { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets the status: alive, dead (lost a game), gone (left from neglect) or traded (given to another
-        /// player's run, see <see cref="TradedWith"/>).
+        /// Gets or sets the status: alive, dead (lost a game), gone (left from neglect), traded (given to another
+        /// player's run, see <see cref="TradedWith"/>) or stolen (by Team Rocket, for a while: it keeps its place in the
+        /// team, see <see cref="NuzlolRunState.Rocket"/>).
         /// </summary>
         public string Status { get; set; } = "alive";
 
@@ -238,5 +239,16 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the champion before its level 10 evolution, null when it has not evolved: its second life falls back to it.
         /// </summary>
         public NuzlolEvolution? PreEvolution { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many times it evolved, from rules version 5: 1 from level 5, 2 from level 10.
+        /// </summary>
+        public int EvolutionStage { get; set; }
+
+        /// <summary>
+        /// Gets or sets the skins it earned by evolving (rules version 5), in order: two at most. Its owner dresses it in
+        /// one of them or in the base skin.
+        /// </summary>
+        public List<NuzlolSkinDto> EvolvedSkins { get; set; } = new();
     }
 }

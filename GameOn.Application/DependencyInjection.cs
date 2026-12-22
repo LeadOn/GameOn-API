@@ -52,6 +52,7 @@ namespace GameOn.Application
             services.AddSingleton<INuzlolRunLock, NuzlolRunLock>();
             services.AddScoped<INuzlolBaseKitProvider, NuzlolBaseKitProvider>();
             services.AddScoped<INuzlolTraitProvider, NuzlolTraitProvider>();
+            services.AddScoped<INuzlolSkinValueProvider, NuzlolSkinValueProvider>();
             services.AddScoped<INuzlolRunService, NuzlolRunService>();
             services.AddScoped<INuzlolTradeService, NuzlolTradeService>();
 

@@ -43,5 +43,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets a value indicating whether the champion may parent an egg right now.
         /// </summary>
         public bool EggParent { get; set; }
+
+        /// <summary>
+        /// Gets or sets the evolution its level allows and it has not had yet (from rules version 5), null without one.
+        /// </summary>
+        public NuzlolEvolutionOfferDto? Evolution { get; set; }
     }
 }

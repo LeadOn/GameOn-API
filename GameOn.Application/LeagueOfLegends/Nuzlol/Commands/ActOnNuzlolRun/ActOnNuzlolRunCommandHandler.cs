@@ -47,11 +47,11 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                 return await this.runs.Undo(request.RunId, player.Id, cancellationToken);
             }
 
-            // Anything drawn at random (a wheel, a shop egg) drops the undo point: undoing the game before it
+            // Anything drawn at random (a wheel, a shop egg, an evolution, a chest) drops the undo point: undoing the game before it
             // would otherwise buy a free redraw.
             // Setting a run aside or taking it back moves another run too: undoing one half would leave two runs
             // played in the same queue.
-            var keepUndo = request.Action is not "wheel-spin" and not "buy" and not "use" and not "park" and not "activate";
+            var keepUndo = request.Action is not "wheel-spin" and not "buy" and not "use" and not "evolve" and not "loot-open" and not "park" and not "activate";
 
             if (request.Action == "activate")
             {
@@ -88,11 +88,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Commands.ActOnNuzlolRun
                 "extra-keystone" => (run, ctx) => NuzlolEngine.SetExtraKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),
                 "build-perk" => (run, ctx) => NuzlolEngine.UseBuildPerk(run, Required(p.Uid, "Champion"), Required(p.Perk, "Avantage"), ctx.Now),
                 "evolve" => (run, ctx) => NuzlolEngine.Evolve(run, Required(p.Uid, "Champion"), p.Skin ?? 0, ctx),
+                "skin" => (run, ctx) => NuzlolEngine.WearSkin(run, Required(p.Uid, "Champion"), p.Skin ?? 0),
                 "buy" => (run, ctx) =>
                 {
                     ctx.Traits = traits;
                     return NuzlolEngine.BuyItem(run, Required(p.Item, "Objet"), p.Parents, ctx);
                 },
+                "loot-open" => (run, ctx) => NuzlolEngine.OpenLoot(run, Required(p.LootId, "Coffre"), ctx),
                 "use" => (run, ctx) => NuzlolEngine.UseItem(run, Required(p.Item, "Objet"), p.Target, ctx.Now),
                 _ => throw new NuzlolEngineException($"Action inconnue : {request.Action}.", 404, NuzlolErrorCodes.UnknownAction),
             };

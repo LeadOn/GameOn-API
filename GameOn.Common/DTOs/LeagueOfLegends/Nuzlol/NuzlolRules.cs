@@ -226,5 +226,22 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets how many valid games a run waits between two trades with another player.
         /// </summary>
         public int TradeEvery { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets the fewest games that count between two accesses to the PC (from rules version 5: a draw between this
+        /// and <see cref="PcAccessMax"/>, instead of <see cref="TeamChangeEvery"/>).
+        /// </summary>
+        public int PcAccessMin { get; set; } = 8;
+
+        /// <summary>
+        /// Gets or sets the most games that count between two accesses to the PC (from rules version 5).
+        /// </summary>
+        public int PcAccessMax { get; set; } = 14;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, that Team Rocket attacks when the player arrives on a game that is not a
+        /// capture game (from rules version 5; never during a theft, nor in the games after one).
+        /// </summary>
+        public int RocketChance { get; set; } = 5;
     }
 }

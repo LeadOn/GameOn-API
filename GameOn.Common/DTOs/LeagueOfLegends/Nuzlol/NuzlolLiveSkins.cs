@@ -20,5 +20,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets the skin number by numeric champion key.
         /// </summary>
         public Dictionary<string, int> Skins { get; set; } = new Dictionary<string, int>();
+
+        /// <summary>
+        /// Gets or sets the champion an armed Poké Ball captures in this game: the first one not in the run seen killed.
+        /// </summary>
+        public string? BallKey { get; set; }
     }
 }

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.14.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.15.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -143,7 +143,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.14.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.15.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -252,6 +252,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **8.15.0** (2026-12-22) | NuzLoL. A ranked game counts as soon as it is imported (win, levels, MVP, gold, drops, capture) instead of waiting up to 20 minutes for its LP: it is marked `lpPending` and its LP, rank, rounds, badges and Challenger follow once Riot gives them, game after game in their order; the background sync keeps a run that ended for an hour to settle its last game. Version 5 of the rules, for new runs only (the others show as outdated and keep theirs): champions arrive in their base skin and evolve at levels 5 and 10 into another skin of their player's, without a second life, then wear the base skin or one earned that way (`skin`); a shiny wears its champion's dearest skin; objectives between two captures (soul, 8 kills, finishing with a given item…) pay a chest holding an item (`loot-open`); the PC opens every 8 to 14 games at random; Team Rocket may steal one or two champions for a while. New in the run: `levelPerks`, `pcAccess`, `championStatus[uid].evolution`, `loot`, `rocket`; in the meta: `lootItems`. No migration. |
 | **8.14.0** (2026-12-22) | NuzLoL, now « PokeLoL » for the players, is **closed by default**: `POKELOL_OPEN_SINCE` opens it from a date. Closed, every `lol/nuzlol` route but `me/skins` answers 404 (`closed`) and the sync job applies nothing; opened again, runs leave out the games played meanwhile. Routes, classes and tables keep their names. |
 | **8.13.1** (2026-12-14) | Version bump on master after 8.13.0 was merged; no change of behaviour. |
 | **8.13.0** (2026-12-14) | NuzLoL. From rules version 2 the level 3 addition (`extra-keystone`) takes a whole second rune page (`page`), kept as the champion's `extraPage` beside `extraKeystone` and judged whole like the build's pages; a version 1 run still allows a keystone alone, and a second keystone chosen alone before stays as it is. A second page that plays the same as a page already imposed is refused, and an admin edit that changes the second keystone without its page has that page checked again. A game played support (Riot's `UTILITY`) keeps its support item whatever the build: it is neither judged nor recorded into a build still filling up. A support item is a known one or a lane item earning gold (`GoldPer` and `Lane`): Stormsurge, tagged `GoldPer` only, no longer reads as one, on existing runs too: a champion imposed Support AP or Support AD whose build holds Stormsurge and no real support item is read as AP or Lethality from its next read (the idempotent repair `RepairSupportArchetypes`). No migration. |

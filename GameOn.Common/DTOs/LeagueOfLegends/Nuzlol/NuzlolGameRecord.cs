@@ -148,6 +148,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         public NuzlolRank? RankAfter { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the game's LP are still awaited: the game counted as soon as it was
+        /// imported, its LP, the rank and what they bring (rounds, badges, Challenger) follow once Riot gives them.
+        /// </summary>
+        public bool LpPending { get; set; }
+
+        /// <summary>
         /// Gets or sets the absolute LP after the game.
         /// </summary>
         public int? AbsAfter { get; set; }
@@ -241,5 +247,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets a value indicating whether the champion spent its second life in this game.
         /// </summary>
         public bool Devolved { get; set; }
+
+        /// <summary>
+        /// Gets or sets what Team Rocket did as this game ended: `theft` (it struck on the way to the next one) or `rescue`
+        /// (the champions stolen came back); null otherwise.
+        /// </summary>
+        public string? Rocket { get; set; }
     }
 }

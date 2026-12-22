@@ -18,5 +18,10 @@ namespace GameOn.External.DataDragon.Models
         /// Gets or sets the skin name, in French.
         /// </summary>
         public string Name { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the skin this one recolours, for a chroma: Data Dragon lists them too, without any art.
+        /// </summary>
+        public int? Parent { get; set; }
     }
 }

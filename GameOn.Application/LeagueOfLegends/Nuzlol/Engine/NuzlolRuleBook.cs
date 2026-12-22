@@ -27,7 +27,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <summary>
         /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="NuzlolRules.Revision"/>).
         /// </summary>
-        public const int RulesRevision = 4;
+        public const int RulesRevision = 5;
 
         /// <summary>
         /// The shop.
@@ -38,7 +38,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             new NuzlolShopItem { Id = "treat", Name = "Friandise", Price = 150, Description = "Un champion de l’équipe n’est plus triste : affinité à 2, oubli remis à zéro.", Target = "team" },
             new NuzlolShopItem { Id = "bond", Name = "Lien d’amitié", Price = 350, Description = "Un champion de l’équipe gagne 3 d’affinité (sans aller jusqu’au repos), oubli remis à zéro.", Target = "team" },
             new NuzlolShopItem { Id = "obey", Name = "Potion de calme", Price = 200, Description = "Un champion au repos (affinité au maximum) se remet sur pied : il peut rejouer tout de suite.", Target = "team" },
-            new NuzlolShopItem { Id = "teamTicket", Name = "Ticket d’équipe", Price = 250, Description = "+1 changement d’équipe (sinon, 1 toutes les 10 games).", Instant = true },
+            new NuzlolShopItem { Id = "teamTicket", Name = "Ticket d’équipe", Price = 250, Description = "+1 changement d’équipe, sans attendre que le PC s’ouvre.", Instant = true },
             new NuzlolShopItem { Id = "reroll", Name = "Relance de roue", Price = 300, Description = "Relance une roue de capture déjà tournée, avant de valider." },
             new NuzlolShopItem { Id = "slot", Name = "Place en plus", Price = 1200, Description = "Ajoute une place dans l’équipe (jusqu’à 8).", Instant = true, Max = 2 },
             new NuzlolShopItem { Id = "egg_common", Name = "Œuf mystère", Price = 300, Description = "Deux de tes champions tirés au sort fusionnent : il en sortira un champion du poste ou de la région de l’un d’eux.", Instant = true, Egg = "common", ChosenParents = 0 },
@@ -47,20 +47,15 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         };
 
         /// <summary>
-        /// What each level unlocks.
+        /// The items a chest may hold (rules version 5), with the chance of each, never sold.
         /// </summary>
-        public static readonly IReadOnlyDictionary<int, string> LevelPerks = new Dictionary<int, string>
+        public static readonly IReadOnlyList<(NuzlolShopItem Item, int Weight)> Loot = new List<(NuzlolShopItem Item, int Weight)>
         {
-            [1] = "Tout est imposé : objets et page de runes",
-            [2] = "Changer sa page de runes (1 fois) · 1 objet en plus",
-            [3] = "Une 2e page de runes (1 fois) · 2 objets en plus",
-            [4] = "3 objets en plus",
-            [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus",
-            [6] = "5 objets en plus",
-            [7] = "6 objets en plus",
-            [8] = "Un 2e build · 7 objets en plus",
-            [9] = "8 objets en plus",
-            [10] = "Évolution : un skin à choisir parmi les tiens et une 2e vie · 9 objets en plus",
+            (new NuzlolShopItem { Id = "drink", Name = "Boisson fraîche", Description = "Un champion au repos (affinité au maximum) perd un cran de fatigue : il peut rejouer tout de suite.", Target = "team", Rarity = "common" }, 30),
+            (new NuzlolShopItem { Id = "berry", Name = "Baie du souvenir", Description = "Un champion négligé (à 0 d’affinité) oublie une game sans lui.", Target = "team", Rarity = "common" }, 30),
+            (new NuzlolShopItem { Id = "pcKey", Name = "Clé du PC", Description = "Ouvre le PC tout de suite : +1 changement d’équipe.", Target = "run", Rarity = "rare" }, 18),
+            (new NuzlolShopItem { Id = "ball", Name = "Poké Ball", Description = "Ton premier kill sur un champion que tu n’as pas dans la run le capture à coup sûr. Elle attend l’occasion.", Target = "run", Rarity = "epic" }, 12),
+            (new NuzlolShopItem { Id = "lure", Name = "Parfum de capture", Description = "Ta prochaine game est une game de capture.", Target = "run", Rarity = "legendary" }, 10),
         };
 
         /// <summary>
@@ -71,7 +66,38 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             [400] = "Normale (draft)", [420] = "Classée Solo/Duo", [430] = "Normale (aveugle)", [440] = "Classée Flex", [480] = "Swiftplay", [490] = "Normale (partie rapide)",
         };
 
-        // The objectives a game may carry: a threshold and the shop gold it pays, harder thresholds pay more.
+        // What each level unlocks, evolutions aside (LevelPerksOf).
+        private static readonly IReadOnlyDictionary<int, string> LevelPerks = new Dictionary<int, string>
+        {
+            [1] = "Tout est imposé : objets et page de runes",
+            [2] = "Changer sa page de runes (1 fois) · 1 objet en plus",
+            [3] = "Une 2e page de runes (1 fois) · 2 objets en plus",
+            [4] = "3 objets en plus",
+            [5] = "Changer son build, pas ses runes (1 fois) · 4 objets en plus",
+            [6] = "5 objets en plus",
+            [7] = "6 objets en plus",
+            [8] = "Un 2e build · 7 objets en plus",
+            [9] = "8 objets en plus",
+            [10] = "9 objets en plus",
+        };
+
+        // The objectives of rules version 5, met won or lost, within reach of every role: they pay a chest. `item` is there
+        // twice, for the variety of its items.
+        private static readonly IReadOnlyList<(string Type, double N)> LootObjectives = new List<(string Type, double N)>
+        {
+            ("soul", 4), ("kills", 8), ("item", 0), ("item", 0), ("deathless", 0), ("kda", 4), ("baron", 1), ("firstBlood", 1), ("kp", 60),
+        };
+
+        // The items an `item` objective asks for: situational ones, for every kind of champion. Named here since an event is
+        // planned without the catalogue: check them when a season renames or removes items.
+        private static readonly IReadOnlyList<(int Id, string Name)> ObjectiveItems = new List<(int Id, string Name)>
+        {
+            (3157, "Sablier de Zhonya"), (3026, "Ange gardien"), (3102, "Voile de la banshee"), (3814, "Manteau de la nuit"), (3075, "Cotte épineuse"),
+            (3033, "Rappel mortel"), (3165, "Morellonomicon"), (3139, "Cimeterre mercuriel"), (3156, "Gueule de Malmortius"), (3143, "Présage de Randuin"),
+            (4401, "Force de la nature"), (3110, "Cœur gelé"),
+        };
+
+        // The objectives a game may carry before rules version 5: a threshold and the shop gold it pays, harder thresholds pay more.
         private static readonly IReadOnlyList<(string Type, (double N, int Gold)[] Options)> Objectives = new List<(string Type, (double N, int Gold)[] Options)>
         {
             ("kills", new[] { (8.0, 150), (10.0, 200) }),
@@ -98,6 +124,27 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         };
 
         /// <summary>
+        /// What each level unlocks, in French.
+        /// </summary>
+        /// <param name="version">The run's version of the rules: the evolutions moved with version 5.</param>
+        /// <returns>The perks by level.</returns>
+        public static Dictionary<int, string> LevelPerksOf(int version)
+        {
+            var perks = LevelPerks.ToDictionary(x => x.Key, x => x.Value);
+            if (version >= NuzlolEngine.RulesV5)
+            {
+                perks[NuzlolEngine.FirstEvolutionLevel] = $"Évolution : il prend un de tes skins · {perks[NuzlolEngine.FirstEvolutionLevel]}";
+                perks[TopLevel] = $"Évolution finale : il prend un autre de tes skins · {perks[TopLevel]}";
+            }
+            else
+            {
+                perks[TopLevel] = $"Évolution : un skin à choisir parmi les tiens et une 2e vie · {perks[TopLevel]}";
+            }
+
+            return perks;
+        }
+
+        /// <summary>
         /// The default rules, prices included.
         /// </summary>
         /// <returns>A fresh copy.</returns>
@@ -118,7 +165,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// to that day's: affinity up to 3, sad from 6 games at 0 affinity, a growing chance to leave from the 7th, drops
         /// more likely on each takedown and on a support's assists, half the affinity lost for a champion the player does
         /// not own. Rules saved before 2026-12-13 (no <see cref="NuzlolRules.Revision"/>) also get a new champion at 0
-        /// affinity. Only for a run about to start: a run's own rules are
+        /// affinity; before 2026-12-22 (revision 4), events on one game in four. Only for a run about to start: a run's own rules are
         /// never touched, a run started before keeps playing as it did. Idempotent.
         /// </summary>
         /// <param name="rules">Rules about to start a run.</param>
@@ -138,7 +185,14 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             rules.UnownedHalfDecay ??= true;
             if ((rules.Revision ?? 0) < RulesRevision)
             {
-                rules.AffinityStart = defaults.AffinityStart;
+                // Revision 4: a new champion starts at 0 affinity.
+                if ((rules.Revision ?? 0) < 4)
+                {
+                    rules.AffinityStart = defaults.AffinityStart;
+                }
+
+                // Revision 5: events pay chests, no longer gold, and come between the captures.
+                rules.EventChance = 25;
                 rules.Revision = RulesRevision;
             }
 
@@ -215,6 +269,18 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
+        /// The takedown on which luck drops a champion killed in a game: the same draw during the game (live status) and at
+        /// its end.
+        /// </summary>
+        /// <param name="rules">Rules.</param>
+        /// <param name="gameId">Riot game ID, the seed.</param>
+        /// <param name="championKey">Champion killed.</param>
+        /// <param name="rolls">How many takedowns roll (<see cref="DropRolls"/>).</param>
+        /// <returns>The takedown number, from 1; 0 without a drop.</returns>
+        public static int DropHit(NuzlolRules rules, string gameId, string championKey, int rolls)
+            => rules.KillDropChance <= 0 ? 0 : Enumerable.Range(1, Math.Max(0, rolls)).FirstOrDefault(n => NuzlolRandom.KillDropRoll(gameId, championKey, n, KillDropChanceAt(rules, n)));
+
+        /// <summary>
         /// The chance, in percent, that a sad champion leaves at the game that brings it to `idle` games at 0 affinity,
         /// before <see cref="NuzlolRules.LeaveAfter"/> (which ends it for sure at <see cref="NuzlolRules.LeaveChance"/>
         /// 100): 0 on rules without <see cref="NuzlolRules.LeaveChances"/>.
@@ -274,6 +340,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             r.EventChance = Clamp(r.EventChance, 0, 100);
             r.DoubleXpShare = Clamp(r.DoubleXpShare, 0, 100);
             r.TradeEvery = Clamp(r.TradeEvery, 0, 50);
+            r.PcAccessMin = Clamp(r.PcAccessMin, 1, 50);
+            r.PcAccessMax = Clamp(r.PcAccessMax, r.PcAccessMin, 50);
+            r.RocketChance = Clamp(r.RocketChance, 0, 100);
             r.NormalPoints = r.NormalPoints == "flat" ? "flat" : "mmr";
             r.WinGold = Clamp(r.WinGold, 0, 5000);
             r.LossGold = Clamp(r.LossGold, 0, 5000);
@@ -491,12 +560,13 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
 
         /// <summary>
         /// Draws what a game that is not a capture game is worth: most often nothing; rarely
-        /// (<see cref="NuzlolRules.EventChance"/>) a double XP or an objective paying shop gold.
+        /// (<see cref="NuzlolRules.EventChance"/>) a double XP or an objective.
         /// </summary>
         /// <param name="rules">Rules.</param>
+        /// <param name="loot">Whether objectives pay a chest (rules version 5) rather than shop gold.</param>
         /// <param name="rng">Random source in [0, 1).</param>
         /// <returns>The event, or null.</returns>
-        public static NuzlolGameEvent? DrawEvent(NuzlolRules rules, Func<double> rng)
+        public static NuzlolGameEvent? DrawEvent(NuzlolRules rules, bool loot, Func<double> rng)
         {
             if (rng() * 100 >= rules.EventChance)
             {
@@ -508,9 +578,20 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 return new NuzlolGameEvent { Kind = "doubleXp", Label = "Double XP : une victoire vaut deux niveaux" };
             }
 
-            var (type, options) = Objectives[Math.Min(Objectives.Count - 1, (int)Math.Floor(rng() * Objectives.Count))];
-            var (n, gold) = options[Math.Min(options.Length - 1, (int)Math.Floor(rng() * options.Length))];
-            var ev = new NuzlolGameEvent { Kind = "objective", Type = type, N = n, Gold = gold };
+            T Pick<T>(IReadOnlyList<T> list) => list[Math.Min(list.Count - 1, (int)Math.Floor(rng() * list.Count))];
+            NuzlolGameEvent ev;
+            if (loot)
+            {
+                var (type, n) = Pick(LootObjectives);
+                ev = new NuzlolGameEvent { Kind = "objective", Type = type, N = n, Reward = "loot", Item = type == "item" ? Pick(ObjectiveItems).Id : null };
+            }
+            else
+            {
+                var (type, options) = Pick(Objectives);
+                var (n, gold) = Pick(options);
+                ev = new NuzlolGameEvent { Kind = "objective", Type = type, N = n, Gold = gold };
+            }
+
             ev.Label = ObjectiveLabel(ev);
             return ev;
         }
@@ -523,6 +604,22 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         public static string ObjectiveLabel(NuzlolGameEvent ev)
         {
             var n = ev.N ?? 0;
+            if (ev.Reward == "loot")
+            {
+                return ev.Type switch
+                {
+                    "soul" => "Prends l’âme du dragon avec ton équipe",
+                    "kills" => $"Fais {n} kills ou plus ({SupportAssists(n)} assists si tu joues support)",
+                    "item" => $"Finis la game avec {ObjectiveItems.First(x => x.Id == ev.Item).Name}",
+                    "deathless" => "Finis la game sans mourir",
+                    "kda" => $"Finis avec un KDA de {n} ou plus",
+                    "baron" => "Prends au moins un Baron avec ton équipe",
+                    "firstBlood" => "Prends le first blood avec ton équipe",
+                    "kp" => $"Participe à {n} % des kills de ton équipe ou plus",
+                    _ => ev.Type ?? string.Empty,
+                };
+            }
+
             return ev.Type switch
             {
                 "kills" => $"Gagne avec {n} kills ou plus",
@@ -541,7 +638,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         }
 
         /// <summary>
-        /// Whether a game met its objective: a win, and the threshold reached.
+        /// Whether a game met its objective: the threshold reached, and a win before rules version 5.
         /// </summary>
         /// <param name="ev">Objective.</param>
         /// <param name="rec">The game's record.</param>
@@ -549,7 +646,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
         /// <returns>True when met.</returns>
         public static bool ObjectiveMet(NuzlolGameEvent ev, NuzlolGameRecord rec, NuzlolNormalizedGame g)
         {
-            if (!rec.Win)
+            var loot = ev.Reward == "loot";
+            if (!rec.Win && !loot)
             {
                 return false;
             }
@@ -558,7 +656,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             var minutes = Math.Max(1, rec.Duration / 60.0);
             return ev.Type switch
             {
-                "kills" => rec.Kills >= n,
+                "kills" => rec.Kills >= n || (loot && rec.Position == "UTILITY" && rec.Assists >= SupportAssists(n)),
+                "item" => ev.Item is int item && rec.Items.Contains(item),
                 "deathless" => rec.Deaths == 0,
                 "kda" => (rec.Kills + rec.Assists) / (double)Math.Max(1, rec.Deaths) >= n,
                 "soul" => g.TeamDragons >= 4,
@@ -607,7 +706,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     Kind = "sad",
                     Level = next >= 50 ? "critical" : "warn",
-                    Short = sure ? "TRISTE · PART À LA PROCHAINE" : next > 0 ? $"TRISTE · {next} % DE DÉPART" : "TRISTE",
+                    Short = sure ? "Triste · part à la prochaine" : next > 0 ? $"Triste · {next} % de départ" : "Triste",
                     Reason = sure
                         ? $"À 0 d’affinité depuis {idle} games : à la prochaine game sans lui, il part pour de bon."
                         : next > 0
@@ -624,7 +723,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     Kind = "sad",
                     Level = left <= 2 ? "critical" : "warn",
-                    Short = r.LeaveAfter > 0 ? $"TRISTE {idle}/{r.LeaveAfter}" : "TRISTE",
+                    Short = r.LeaveAfter > 0 ? $"Triste {idle}/{r.LeaveAfter}" : "Triste",
                     Reason = left > 0
                         ? $"À 0 d’affinité depuis {idle} games. À {r.LeaveAfter}, il part pour de bon : encore {left} game{(left > 1 ? "s" : string.Empty)} sans lui."
                         : $"À 0 d’affinité depuis {idle} games.",
@@ -637,7 +736,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     Kind = "leave",
                     Level = "critical",
-                    Short = $"{r.LeaveChance} % DE DÉPART / GAME",
+                    Short = $"{r.LeaveChance} % de départ / game",
                     Reason = $"À 0 d’affinité depuis {idle} games : à chaque game sans lui, il a {r.LeaveChance} % de risque de partir.",
                     Fix = Fix,
                 });
@@ -650,7 +749,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 {
                     Kind = "sad",
                     Level = "warn",
-                    Short = "TRISTE",
+                    Short = "Triste",
                     Reason = $"À 0 d’affinité depuis {idle} games.{more}",
                     Fix = Fix,
                 });
@@ -713,5 +812,8 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
             "duo" => $"Gagne une game avec chacun : {goal.Subject}",
             _ => goal.Type,
         };
+
+        // A support is not asked for kills: twice as many assists do.
+        private static double SupportAssists(double kills) => kills * 2;
     }
 }

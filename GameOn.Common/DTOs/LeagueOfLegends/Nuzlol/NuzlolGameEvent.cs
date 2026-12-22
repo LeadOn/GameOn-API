@@ -38,5 +38,15 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Nuzlol
         /// Gets or sets whether the objective was met, once the game is played; null before.
         /// </summary>
         public bool? Done { get; set; }
+
+        /// <summary>
+        /// Gets or sets the item to end the game with, for an `item` objective: it is part of the build in that game.
+        /// </summary>
+        public int? Item { get; set; }
+
+        /// <summary>
+        /// Gets or sets what a met objective pays from rules version 5: `loot`, a chest to open. Null: gold.
+        /// </summary>
+        public string? Reward { get; set; }
     }
 }

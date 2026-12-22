@@ -116,7 +116,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
             }
 
             Assert.True(annie.Sad);
-            Assert.Equal("TRISTE 4/10", NuzlolRuleBook.LeaveRisks(run, annie).Single().Short);
+            Assert.Equal("Triste 4/10", NuzlolRuleBook.LeaveRisks(run, annie).Single().Short);
 
             for (var i = 0; i < 5; i++)
             {
@@ -129,15 +129,15 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Nuzlol
         }
 
         /// <summary>
-        /// Only a run created before the last major version is outdated: a minor version since (the v3) does not flag
-        /// the runs already going.
+        /// Only a run created before the last major version is outdated: that is the v5, whose evolutions and
+        /// chests change how a run is played.
         /// </summary>
         /// <param name="version">Engine version of the run.</param>
         /// <param name="outdated">Whether the run shows as outdated.</param>
         [Theory]
         [InlineData(0, true)]
-        [InlineData(NuzlolEngine.RulesV2, false)]
-        [InlineData(NuzlolEngine.RulesV3, false)]
+        [InlineData(NuzlolEngine.RulesV4, true)]
+        [InlineData(NuzlolEngine.RulesV5, false)]
         public void OnlyAMajorVersionOutdatesARun(int version, bool outdated)
         {
             var (run, _, _) = Run(version);
