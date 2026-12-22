@@ -261,5 +261,30 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the valid games the run counted at its last trade with another player, null before any.
         /// </summary>
         public int? LastTradeGame { get; set; }
+
+        /// <summary>
+        /// Gets or sets the valid game count at the last access to the PC granted by the games (from rules version 5).
+        /// </summary>
+        public int LastPcAccess { get; set; }
+
+        /// <summary>
+        /// Gets or sets the chests earned by meeting objectives, those opened included.
+        /// </summary>
+        public List<PokelolLootBox> Loot { get; set; } = new List<PokelolLootBox>();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a Poké Ball is thrown at the first champion not in the run killed next.
+        /// </summary>
+        public bool BallArmed { get; set; }
+
+        /// <summary>
+        /// Gets or sets the theft under way, null without one: one at a time.
+        /// </summary>
+        public PokelolRocket? Rocket { get; set; }
+
+        /// <summary>
+        /// Gets or sets the valid game count at Team Rocket's last attack; null before any.
+        /// </summary>
+        public int? LastRocketGame { get; set; }
     }
 }

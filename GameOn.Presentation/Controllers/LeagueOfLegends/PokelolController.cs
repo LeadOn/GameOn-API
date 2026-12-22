@@ -30,7 +30,8 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using Swashbuckle.AspNetCore.Annotations;
 
     /// <summary>
-    /// PokeLoL: a League Nuzlocke played on the crew's real games. Runs are readable by anyone, played by their owner.
+    /// PokeLoL: a Pokémon-style survival challenge played on the crew's real games, open to the players an
+    /// admin allowed one by one. They read every run and play their own.
     /// </summary>
     [ApiController]
     [Route("lol/[controller]")]
@@ -55,6 +56,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The meta.</returns>
         [HttpGet("meta")]
+        [PokelolAdminPass]
         [SwaggerOperation(Summary = "Champions, items, keystones, shop and default rules.")]
         public async Task<ActionResult<PokelolMetaDto>> GetMeta(CancellationToken cancellationToken)
             => this.Ok(await this.mediator.Send(new GetPokelolMetaQuery(), cancellationToken));
@@ -71,15 +73,19 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
 
         /// <summary>
         /// Stores the skins the signed-in player owns, read from the League client by the local bridge. Open even while
-        /// PokeLoL is closed: the profile's collection reads them too.
+        /// PokeLoL is closed, and without access to it: the profile's collection reads them too.
         /// </summary>
         /// <param name="request">Skins.</param>
-        /// <returns>The player's PokeLoL state.</returns>
+        /// <returns>The player's PokeLoL state, 204 without access to it.</returns>
         [HttpPost("me/skins")]
         [PokelolAlwaysOpen]
         [Authorize]
         public async Task<ActionResult<PokelolMeDto>> SetSkins([FromBody] PokelolOwnedSkinsRequest request)
-            => this.Ok(await this.mediator.Send(new SetPokelolOwnedSkinsCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), Request = request }));
+        {
+            var me = await this.mediator.Send(new SetPokelolOwnedSkinsCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), Request = request });
+
+            return me is null ? this.NoContent() : this.Ok(me);
+        }
 
         /// <summary>
         /// What the game in progress means for the signed-in player's run.
@@ -220,6 +226,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The runs.</returns>
         [HttpGet("admin/runs")]
+        [PokelolAdminPass]
         [Authorize(Roles = "gameon_admin")]
         public async Task<ActionResult<List<PokelolAdminRunDto>>> GetAdminRuns(CancellationToken cancellationToken)
             => this.Ok(await this.mediator.Send(new GetPokelolAdminRunsQuery(), cancellationToken));
@@ -231,6 +238,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>The run and its document.</returns>
         [HttpGet("admin/runs/{id:int}")]
+        [PokelolAdminPass]
         [Authorize(Roles = "gameon_admin")]
         public async Task<ActionResult<PokelolAdminRunDocumentDto>> GetAdminRun(int id, CancellationToken cancellationToken)
             => this.Ok(await this.mediator.Send(new GetPokelolAdminRunQuery { RunId = id }, cancellationToken));
@@ -243,6 +251,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="request">The document, when it was read and why.</param>
         /// <returns>The run as stored.</returns>
         [HttpPut("admin/runs/{id:int}")]
+        [PokelolAdminPass]
         [Authorize(Roles = "gameon_admin")]
         public async Task<ActionResult<PokelolAdminRunDocumentDto>> EditRun(int id, [FromBody] PokelolAdminRunEditRequest request)
             => this.Ok(await this.mediator.Send(new EditPokelolRunCommand { RunId = id, Request = request }));

@@ -64,6 +64,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public PokelolRank? RankAfter { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the LP are not known yet: the game counts now, they are settled later
+        /// (<see cref="PokelolEngine.SettleLp"/>). Ranked runs only: the virtual points of the others are the engine's.
+        /// </summary>
+        public bool LpPending { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the player was the game's MVP.
         /// </summary>
         public bool Mvp { get; set; }

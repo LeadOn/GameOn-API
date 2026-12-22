@@ -55,6 +55,7 @@ namespace GameOn.External
             services.AddHttpClient<ICommunityDragonQueueService, CommunityDragonQueueService>();
             services.AddHttpClient<ICommunityDragonChampionService, CommunityDragonChampionService>();
             services.AddHttpClient<ICommunityDragonChallengeService, CommunityDragonChallengeService>();
+            services.AddHttpClient<ICommunityDragonSkinService, CommunityDragonSkinService>();
             services.AddHttpClient<IDataDragonService, DataDragonService>();
             services.AddHttpClient<IOpggBuildService, OpggBuildService>();
             services.AddHttpClient<IRiotUniverseService, RiotUniverseService>();

@@ -30,6 +30,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public HashSet<string>? OwnedChampions { get; set; }
 
         /// <summary>
+        /// Gets or sets what the skins are worth.
+        /// </summary>
+        public PokelolSkinValues SkinValues { get; set; } = new PokelolSkinValues();
+
+        /// <summary>
         /// Gets or sets the random source of the non-deterministic draws (starters, wheels, eggs).
         /// </summary>
         public Random Rng { get; set; } = new Random();

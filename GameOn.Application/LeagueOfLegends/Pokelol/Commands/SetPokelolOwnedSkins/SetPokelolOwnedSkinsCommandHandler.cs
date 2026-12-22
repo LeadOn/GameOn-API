@@ -18,7 +18,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
     /// <summary>
     /// SetPokelolOwnedSkinsCommandHandler class.
     /// </summary>
-    public class SetPokelolOwnedSkinsCommandHandler : IRequestHandler<SetPokelolOwnedSkinsCommand, PokelolMeDto>
+    public class SetPokelolOwnedSkinsCommandHandler : IRequestHandler<SetPokelolOwnedSkinsCommand, PokelolMeDto?>
     {
         // Far above what any account owns (about 170 champions): only there to refuse a body that is not a skin list.
         private const int MaxChampions = 400;
@@ -42,7 +42,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
         }
 
         /// <inheritdoc/>
-        public async Task<PokelolMeDto> Handle(SetPokelolOwnedSkinsCommand request, CancellationToken cancellationToken)
+        public async Task<PokelolMeDto?> Handle(SetPokelolOwnedSkinsCommand request, CancellationToken cancellationToken)
         {
             var player = await PokelolPlayers.Require(this.mediator, request.ConnectedPlayer, cancellationToken);
             var skins = request.Request.Skins ?? new Dictionary<string, List<int>>();
@@ -97,6 +97,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSki
             }
 
             await this.SaveProfile(account.Id, Apply, cancellationToken);
+
+            // This route stays open for the profile's collection: without PokeLoL, the skins are all it touches, and it
+            // says nothing of the runs.
+            if (PokelolAccess.Refusal(PokelolOpening.IsOpen(PokelolOpening.OpenSince(), now), player.PokelolAccess, isAdminPass: false) is not null)
+            {
+                return null;
+            }
 
             // The champions waiting for their skin draw it now, in the runs played on this account only; a run is
             // written only when one is drawn.

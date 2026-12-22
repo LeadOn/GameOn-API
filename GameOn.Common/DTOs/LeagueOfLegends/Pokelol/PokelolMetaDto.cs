@@ -43,6 +43,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public List<PokelolShopItem> ShopItems { get; set; } = new List<PokelolShopItem>();
 
         /// <summary>
+        /// Gets or sets the items found in the chests of the objectives met, never sold.
+        /// </summary>
+        public List<PokelolShopItem> LootItems { get; set; } = new List<PokelolShopItem>();
+
+        /// <summary>
         /// Gets or sets what each level unlocks.
         /// </summary>
         public Dictionary<int, string> LevelPerks { get; set; } = new Dictionary<int, string>();

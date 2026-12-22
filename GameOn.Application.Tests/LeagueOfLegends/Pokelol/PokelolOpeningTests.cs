@@ -63,8 +63,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         [Fact]
         public void The_games_played_while_closed_are_left_out()
         {
-            Assert.Equal(Opening, PokelolOpening.GamesSince(Opening.AddDays(-40), null, Opening));
-            Assert.Equal(Opening, PokelolOpening.GamesSince(Opening.AddDays(-40), Opening.AddDays(-30), Opening));
+            Assert.Equal(Opening, PokelolOpening.GamesSince(Opening.AddDays(-40), null, Opening, null));
+            Assert.Equal(Opening, PokelolOpening.GamesSince(Opening.AddDays(-40), Opening.AddDays(-30), Opening, null));
         }
 
         /// <summary>
@@ -75,9 +75,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         {
             var started = Opening.AddDays(2);
 
-            Assert.Equal(started, PokelolOpening.GamesSince(started, null, Opening));
-            Assert.Equal(started.AddDays(1), PokelolOpening.GamesSince(started, started.AddDays(1), Opening));
-            Assert.Equal(started, PokelolOpening.GamesSince(started, started.AddDays(-1), Opening));
+            Assert.Equal(started, PokelolOpening.GamesSince(started, null, Opening, null));
+            Assert.Equal(started.AddDays(1), PokelolOpening.GamesSince(started, started.AddDays(1), Opening, null));
+            Assert.Equal(started, PokelolOpening.GamesSince(started, started.AddDays(-1), Opening, null));
         }
     }
 }

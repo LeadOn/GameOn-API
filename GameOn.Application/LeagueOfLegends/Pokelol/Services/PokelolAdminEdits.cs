@@ -36,7 +36,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <summary>
         /// Champion statuses.
         /// </summary>
-        public static readonly IReadOnlySet<string> ChampionStatuses = new HashSet<string> { "alive", "dead", "gone", "traded" };
+        public static readonly IReadOnlySet<string> ChampionStatuses = new HashSet<string> { "alive", "dead", "gone", "traded", "stolen" };
 
         /// <summary>
         /// The fingerprint of a stored document. Not the run's `UpdatedOn`: a synchronisation writes an active run
@@ -93,6 +93,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             edited.Inventory ??= new Dictionary<string, int>();
             edited.Wheels ??= new List<PokelolWheel>();
             edited.Eggs ??= new List<PokelolEgg>();
+            edited.Loot ??= new List<PokelolLootBox>();
 
             CheckChampions(edited);
             if (trees is not null && edited.Version >= PokelolEngine.RulesV2)
@@ -101,14 +102,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             }
 
             CheckPlaces(edited);
+            SettleTheft(edited);
 
             if (edited.Gold < 0 || edited.TeamChanges < 0 || edited.SlotsBought < 0 || edited.Inventory.Values.Any(x => x < 0))
             {
                 throw new PokelolEngineException("L’or, les changements d’équipe et l’inventaire ne sont jamais négatifs.");
             }
 
-            // Champions, wheels and eggs share one counter: an ID typed by hand must not come back later.
-            var ids = edited.Champions.Select(x => x.Uid).Concat(edited.Wheels.Select(x => x.Id)).Concat(edited.Eggs.Select(x => x.Id));
+            // Champions, wheels, eggs and chests share one counter: an ID typed by hand must not come back later.
+            var ids = edited.Champions.Select(x => x.Uid).Concat(edited.Wheels.Select(x => x.Id)).Concat(edited.Eggs.Select(x => x.Id)).Concat(edited.Loot.Select(x => x.Id));
             edited.Seq = Math.Max(edited.Seq, ids.Select(IdNumber).DefaultIfEmpty(0).Max());
             edited.EventSeq = Math.Max(edited.EventSeq, edited.Journal.Select(x => x.Id).DefaultIfEmpty(0).Max());
 
@@ -253,6 +255,23 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 {
                     throw new PokelolEngineException($"{name} n’a pas de kit.");
                 }
+            }
+        }
+
+        // The champions stolen and Team Rocket's theft go together: one taken back by hand leaves the theft, which ends with
+        // the last one; a champion cannot be stolen without a theft, nothing would bring it back.
+        private static void SettleTheft(PokelolRunState run)
+        {
+            var stolen = run.Champions.Where(c => c.Status == "stolen").Select(c => c.Uid).ToList();
+            if (stolen.Any(uid => run.Rocket is null || !run.Team.Contains(uid)))
+            {
+                throw new PokelolEngineException("Un champion « volé » reste dans l’équipe, pendant une attaque de la Team Rocket (rocket) en cours.");
+            }
+
+            if (run.Rocket is not null)
+            {
+                run.Rocket = stolen.Count == 0 ? null : run.Rocket;
+                run.Rocket?.Uids = stolen;
             }
         }
 

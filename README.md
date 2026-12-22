@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.14.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-8.15.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -88,7 +88,7 @@ Data Dragon and CommunityDragon. Served to JungleDiff.
 - **rAImmus, the AI coach** (`lol/Coach`): a written analysis of one player's game, generated on
   demand by an LLM behind a queue (a `GET` answers the report, its place in the queue, or `404` when
   nobody asked yet).
-- **PokeLoL** (`lol/Pokelol`): a Nuzlocke challenge played on the crew's real ranked games — the whole
+- **PokeLoL** (`lol/pokelol`): a Pokémon-style survival challenge played on the crew's real ranked games — the whole
   rule engine runs here (starters, capture wheel, kill drops, fusion eggs, levels, evolutions, shop,
   memorial), deterministic so that every reader sees the same draws. Builds come from OP.GG, champion
   regions from Riot Universe. The leaderboard ranks each player's best run by score: games survived ×
@@ -143,7 +143,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.14.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 8.15.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -189,7 +189,7 @@ Everything comes from environment variables (`appsettings` plays no part).
 | `CURRENT_SEASON` | `1` | Current FIFA season (creating a FIFA game needs it) |
 | `DEFAULT_PLATFORM` | `1` | Platform of generated tournament games |
 | `BACKGROUND_JOBS_DISABLED` | off | `true` or `1`: start no background job |
-| `POKELOL_OPEN_SINCE` | — (closed) | Opens PokeLoL (« PokeLoL » for the players): the date it opened, ISO 8601, UTC without an offset (`2027-01-10T18:00:00Z`). Without it the `lol/pokelol` routes answer 404 (`closed`) and no run takes a game. Runs never take a game ended before it, so set it to the day of the reopening, then leave it: an earlier date would give them the games played while it was closed |
+| `POKELOL_OPEN_SINCE` | — (closed) | Opens PokeLoL to the players an admin allowed (`PATCH /Player/{id}/pokelol?allowed=`): the date it opened, ISO 8601, UTC without an offset (`2027-01-10T18:00:00Z`). Without it the `lol/pokelol` routes answer 404 (`closed`) and no run takes a game. Runs never take a game ended before it, so set it to the day of the reopening, then leave it: an earlier date would give them the games played while it was closed |
 | `OPGG_REGION` | `EUW` | OP.GG region for PokeLoL builds |
 | `HENRIKDEV_API_KEY` | — | HenrikDev key (Valorant) |
 | `HENRIKDEV_API_BASE_URL` | `https://api.henrikdev.xyz` | HenrikDev host |
@@ -252,7 +252,8 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
-| **8.14.0** (2026-12-22) | PokeLoL, now « PokeLoL » for the players, is **closed by default**: `POKELOL_OPEN_SINCE` opens it from a date. Closed, every `lol/pokelol` route but `me/skins` answers 404 (`closed`) and the sync job applies nothing; opened again, runs leave out the games played meanwhile. Routes, classes and tables keep their names. |
+| **8.15.0** (2026-12-22) | PokeLoL. A ranked game counts as soon as it is imported (win, levels, MVP, gold, drops, capture) instead of waiting up to 20 minutes for its LP: it is marked `lpPending` and its LP, rank, rounds, badges and Challenger follow once Riot gives them, game after game in their order; the background sync keeps a run that ended for an hour to settle its last game. Version 5 of the rules, for new runs only (the others show as outdated and keep theirs): champions arrive in their base skin and evolve at levels 5 and 10 into another skin of their player's, without a second life, then wear the base skin or one earned that way (`skin`); a shiny wears its champion's dearest skin; objectives between two captures (soul, 8 kills, finishing with a given item…) pay a chest holding an item (`loot-open`); the PC opens every 8 to 14 games at random; Team Rocket may steal one or two champions for a while. New in the run: `levelPerks`, `pcAccess`, `championStatus[uid].evolution`, `loot`, `rocket`; in the meta: `lootItems`. **Breaking**: one name everywhere, PokeLoL — the routes are `lol/pokelol` (the former ones are gone: JungleDiff and its desktop app must follow), and so are the classes, the tables and the migrations that made them. A database that already has those tables must be renamed by the one-off script, API stopped, before anything else: never run `dotnet ef database update` on it first. **Access**: once open, PokeLoL answers only the players an admin allowed one by one (`PATCH /Player/{id}/pokelol?allowed=`, `pokelolAccess` on a player); nobody is at first, and everyone else, visitors included, gets a 404 (`no_access`). Migration: `Added_PlayerPokelolAccess`, after the script. |
+| **8.14.0** (2026-12-22) | PokeLoL is **closed by default**: `POKELOL_OPEN_SINCE` opens it from a date. Closed, every `lol/pokelol` route but `me/skins` answers 404 (`closed`) and the sync job applies nothing; opened again, runs leave out the games played meanwhile. |
 | **8.13.1** (2026-12-14) | Version bump on master after 8.13.0 was merged; no change of behaviour. |
 | **8.13.0** (2026-12-14) | PokeLoL. From rules version 2 the level 3 addition (`extra-keystone`) takes a whole second rune page (`page`), kept as the champion's `extraPage` beside `extraKeystone` and judged whole like the build's pages; a version 1 run still allows a keystone alone, and a second keystone chosen alone before stays as it is. A second page that plays the same as a page already imposed is refused, and an admin edit that changes the second keystone without its page has that page checked again. A game played support (Riot's `UTILITY`) keeps its support item whatever the build: it is neither judged nor recorded into a build still filling up. A support item is a known one or a lane item earning gold (`GoldPer` and `Lane`): Stormsurge, tagged `GoldPer` only, no longer reads as one, on existing runs too: a champion imposed Support AP or Support AD whose build holds Stormsurge and no real support item is read as AP or Lethality from its next read (the idempotent repair `RepairSupportArchetypes`). No migration. |
 | **8.12.0** (2026-12-13) | What a League profile shows beyond the games, all additive. `GET lol/Summoner/{id}/mastery` (champion-mastery-v4), `seasons` (ranks by ranked season and split: peak, end, lowest, each with its source) and `collection` (champions and skins read by the desktop app); the player gets `lolChallengePoints`, `lolChallengeLevel`, `lolChallengePercentile`, `lolTitleId`, `lolTitle` (challenges-v1, the title named from CommunityDragon), `lolHonorLevel`, `lolHonorCheckpoint` and their reading dates. `POST lol/Summoner/client-profile` records honor and the splits' peaks and ends from the player's League client (own accounts only, a 400 for an unreadable report); `PUT lol/Ranked/seasons` (admin) corrects a season; `GET lol/Ranked/apex?queue=` gives what Grandmaster and Challenger take. Jobs `RefreshLeaguePlayerExtrasJob` and `RefreshLoLApexCutoffsJob` (6 h). Migration `Added_LoL_Client_Profile_Data` (tables `LoLChampionMastery`, `LoLSeason` seeded with Riot's seasons 1 to 24, `LoLRankedSeason`, `LoLApexCutoff`, nine player columns). |

@@ -68,6 +68,34 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// A champion evolved in a run older than version 5 loses its second life in a version 5 run, which has none: its
+        /// evolution counts as the first of the two. An older run keeps it.
+        /// </summary>
+        /// <param name="version">Engine version of the receiving run.</param>
+        /// <param name="secondLife">Whether the second life is kept.</param>
+        /// <param name="stage">Evolutions counted.</param>
+        [Theory]
+        [InlineData(PokelolEngine.RulesV5, false, 1)]
+        [InlineData(PokelolEngine.RulesV4, true, 0)]
+        public void AnOldEvolutionBringsNoSecondLifeToVersion5(int version, bool secondLife, int stage)
+        {
+            var (mine, theirs) = Runs();
+            mine.Version = PokelolEngine.RulesV4;
+            theirs.Version = version;
+            var annie = PokelolEngine.GetChamp(mine, "c1")!;
+            annie.Level = 10;
+            annie.SkinNum = 5;
+            annie.SkinName = "Skin 5";
+            annie.PreEvolution = new PokelolEvolution { Build = "AP", Kit = new PokelolKit() };
+
+            PokelolEngine.ApplyTrade(mine, "Julien", "c1", 0, null, theirs, "Léa", "c2", 0, new Dictionary<string, List<int>> { ["1"] = new List<int> { 5 } }, DateTime.UtcNow);
+
+            var received = PokelolEngine.GetChamp(theirs, theirs.Team[0])!;
+            Assert.Equal((secondLife, stage, 5), (received.PreEvolution is not null, received.EvolutionStage, received.SkinNum));
+            Assert.Equal(secondLife ? Array.Empty<int>() : new[] { 5 }, received.EvolvedSkins.Select(s => s.Num));
+        }
+
+        /// <summary>
         /// A champion once in the run never comes back by a trade, as for the wheels: neither one that fell nor one
         /// traded away before.
         /// </summary>

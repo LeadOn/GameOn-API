@@ -47,8 +47,13 @@ namespace GameOn.External.DataDragon.Models
         public int Magic { get; set; }
 
         /// <summary>
-        /// Gets or sets the skins, base skin included.
+        /// Gets or sets the skins, base skin and chromas included.
         /// </summary>
         public List<DataDragonSkin> Skins { get; set; } = new List<DataDragonSkin>();
+
+        /// <summary>
+        /// Gets the skins one can wear for their art: neither the base one nor the chromas.
+        /// </summary>
+        public IEnumerable<DataDragonSkin> RealSkins => this.Skins.Where(s => s.Num > 0 && s.Parent is null);
     }
 }

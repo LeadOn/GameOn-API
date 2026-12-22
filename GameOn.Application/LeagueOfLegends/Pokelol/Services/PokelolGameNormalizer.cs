@@ -71,6 +71,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     Perks = PerksOf(p),
                     Position = string.IsNullOrEmpty(p.TeamPosition) ? null : p.TeamPosition,
                     KillsByMe = kills.Count(k => k.KillerPUUID == puuid && k.VictimPUUID == p.Puuid),
+                    FirstKillAt = kills.Where(k => k.KillerPUUID == puuid && k.VictimPUUID == p.Puuid).Select(k => (int?)k.Timestamp).Min(),
                     AssistsByMe = kills.Count(k => k.VictimPUUID == p.Puuid && (k.LoLGameTimelineEventAssists ?? new List<LoLGameTimelineEventAssist>()).Any(a => a.ParticipantPUUID == puuid)),
                     KilledMe = kills.Count(k => k.KillerPUUID == p.Puuid && k.VictimPUUID == puuid),
                 })

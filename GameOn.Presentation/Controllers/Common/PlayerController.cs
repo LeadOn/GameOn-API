@@ -5,6 +5,7 @@
 namespace GameOn.Presentation.Controllers.Common
 {
     using GameOn.Application.Common.Players.Commands.SetPlayerArchived;
+    using GameOn.Application.Common.Players.Commands.SetPokelolAccess;
     using GameOn.Application.Common.Players.Commands.UpdateConnectedPlayer;
     using GameOn.Application.Common.Players.Commands.UpdatePlayer;
     using GameOn.Application.Common.Players.Commands.UpdatePlayerProfilePicture;
@@ -207,6 +208,29 @@ namespace GameOn.Presentation.Controllers.Common
             }
 
             return this.Ok(playerInDb);
+        }
+
+        /// <summary>
+        /// Give a player access to PokeLoL or take it back (admin only).
+        /// </summary>
+        /// <param name="id">Player ID.</param>
+        /// <param name="allowed">True to give access, false to take it back.</param>
+        /// <returns>IActionResult object.</returns>
+        [HttpPatch]
+        [Authorize(Roles = "gameon_admin")]
+        [Route("{id:int}/pokelol")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Give a player access to PokeLoL or take it back (Admin only).", Description = "Nobody has access until an admin gives it, player by player. Without it every PokeLoL route answers 404 (no_access) and the player's runs stop taking games; given again, they leave out those played meanwhile.")]
+        [SwaggerResponse(200, "Access updated.", typeof(Player))]
+        [SwaggerResponse(401, "Unauthorized.")]
+        [SwaggerResponse(403, "Not enough roles.")]
+        [SwaggerResponse(404, "Player not found.")]
+        [SwaggerResponse(500, "Unknown error happened.")]
+        public async Task<IActionResult> SetPokelolAccess(int id, bool allowed)
+        {
+            var playerInDb = await this.mediator.Send(new SetPokelolAccessCommand { PlayerId = id, Allowed = allowed });
+
+            return playerInDb is null ? this.NotFound() : this.Ok(playerInDb);
         }
 
         /// <summary>

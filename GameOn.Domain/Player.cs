@@ -303,6 +303,18 @@ namespace GameOn.Domain
         public bool InCrew { get; set; } = false;
 
         /// <summary>
+        /// Gets or sets a value indicating whether this player may use PokeLoL. Given one by one by an admin, false for
+        /// everyone else, crew included. Read on the account that signs in: a run belongs to it, smurfs have none.
+        /// </summary>
+        public bool PokelolAccess { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets when <see cref="PokelolAccess"/> was last given (UTC), null without it: a run takes no game that
+        /// ended before, or those played without access would all count at once.
+        /// </summary>
+        public DateTime? PokelolAccessSince { get; set; }
+
+        /// <summary>
         /// Gets or sets Tournaments won.
         /// </summary>
         public virtual List<Tournament> TournamentsWon { get; set; } = null!;

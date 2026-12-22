@@ -13,7 +13,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
     /// The crew's rules of 2026-12-12: affinity up to 3, sad from 6 games at 0 affinity and a growing chance to leave
     /// after, drops more likely on each takedown and on a support's assists, and the leaderboard score; those of
     /// 2026-12-13: a new champion at 0 affinity, the team in the player's order, double XP and gold objectives back but
-    /// rare. Runs started before keep their own rules.
+    /// rare. Runs started before keep their own rules. Since 2026-12-14 a ranked game counts as soon as it is imported,
+    /// its LP following once Riot gives them.
     /// </summary>
     public class PokelolCrewRulesTests
     {
@@ -84,11 +85,11 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             var (run, annie) = SadRun(rules);
             annie.Idle = 6;
-            Assert.Equal("TRISTE · 10 % DE DÉPART", PokelolRuleBook.LeaveRisks(run, annie).Single().Short);
+            Assert.Equal("Triste · 10 % de départ", PokelolRuleBook.LeaveRisks(run, annie).Single().Short);
             annie.Idle = 8;
             Assert.Equal("critical", PokelolRuleBook.LeaveRisks(run, annie).Single().Level);
             annie.Idle = 9;
-            Assert.Equal("TRISTE · PART À LA PROCHAINE", PokelolRuleBook.LeaveRisks(run, annie).Single().Short);
+            Assert.Equal("Triste · part à la prochaine", PokelolRuleBook.LeaveRisks(run, annie).Single().Short);
         }
 
         /// <summary>
@@ -181,22 +182,22 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// A game that is not a capture game rarely carries an event: about one in ten, a double XP or a gold objective,
-        /// and none when an admin sets the chance to 0.
+        /// A game that is not a capture game carries an event about one time in four (a double XP or an objective, paid in
+        /// gold before rules version 5), and none when an admin sets the chance to 0.
         /// </summary>
         [Fact]
-        public void EventsAreRare()
+        public void EventsComeBetweenTheCaptures()
         {
             var rules = PokelolRuleBook.DefaultRules();
             var rng = new Random(1);
-            var drawn = Enumerable.Range(0, 2000).Select(_ => PokelolRuleBook.DrawEvent(rules, rng.NextDouble)).ToList();
+            var drawn = Enumerable.Range(0, 2000).Select(_ => PokelolRuleBook.DrawEvent(rules, false, rng.NextDouble)).ToList();
 
-            Assert.InRange(drawn.Count(e => e is not null), 140, 260);
+            Assert.InRange(drawn.Count(e => e is not null), 420, 580);
             Assert.Contains(drawn, e => e?.Kind == "doubleXp");
             Assert.Contains(drawn, e => e is { Kind: "objective", Gold: > 0 } && e.Label.Length > 0);
 
             rules.EventChance = 0;
-            Assert.Null(PokelolRuleBook.DrawEvent(rules, () => 0));
+            Assert.Null(PokelolRuleBook.DrawEvent(rules, false, () => 0));
         }
 
         /// <summary>
@@ -222,6 +223,86 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var rec = run.Games.Last();
             Assert.True(rec.Event!.Done);
             Assert.Equal(rules.WinGold + 150, run.Gold - gold);
+        }
+
+        /// <summary>
+        /// A ranked game whose LP Riot has not given counts at once (the win, its level); the rank, the champion's LP and
+        /// the round they open follow when the LP are settled. A normal run's points never wait.
+        /// </summary>
+        [Fact]
+        public void ARankedGameCountsAtOnceAndItsLpFollow()
+        {
+            var rules = PokelolRuleBook.DefaultRules();
+            rules.ObedienceLimit = 0;
+            var (run, _) = SadRun(rules);
+            var garen = run.Champions.Single(c => c.Uid == "c2");
+            run.ValidGames = rules.PlacementGames;
+            run.Rank = new PokelolRank { Tier = "GOLD", Division = "IV", Lp = 50 };
+            run.Rounds.Progress = rules.RoundEveryLP - 10;
+            var ctx = new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow };
+
+            var game = Game(run);
+            game.LpPending = true;
+            PokelolEngine.ApplyGame(run, game, ctx);
+
+            var rec = run.Games.Last();
+            Assert.True(rec.Valid);
+            Assert.True(rec.LpPending);
+            Assert.Equal(1, rec.Xp);
+            Assert.Equal(1, run.WinsTotal);
+            Assert.Equal(50, run.Rank.Lp);
+            Assert.Null(rec.LpDelta);
+            Assert.Equal(0, run.Rounds.Pending);
+
+            PokelolEngine.SettleLp(run, rec, 25, new PokelolRank { Tier = "GOLD", Division = "IV", Lp = 75 }, ctx.Now);
+            Assert.False(rec.LpPending);
+            Assert.Equal(25, rec.LpDelta);
+            Assert.Equal(75, run.Rank.Lp);
+            Assert.Equal(75, rec.RankAfter!.Lp);
+            Assert.Equal(25, garen.Stats.Lp);
+            Assert.Equal(1, run.Rounds.Pending);
+            Assert.Equal("capture", run.NextEvent!.Kind);
+
+            // Settled once: a second answer changes nothing.
+            PokelolEngine.SettleLp(run, rec, 40, new PokelolRank { Tier = "GOLD", Division = "III", Lp = 15 }, ctx.Now);
+            Assert.Equal(75, run.Rank.Lp);
+
+            run.Mode = "normal";
+            var normal = Game(run);
+            normal.LpPending = true;
+            PokelolEngine.ApplyGame(run, normal, ctx);
+            Assert.False(run.Games.Last().LpPending);
+            Assert.NotNull(run.Games.Last().LpDelta);
+        }
+
+        /// <summary>
+        /// Games awaiting their LP are settled in their order, each from the rank the one before left; a game whose LP never
+        /// came leaves the rank where it was.
+        /// </summary>
+        [Fact]
+        public void PendingGamesSettleInTheirOrder()
+        {
+            var rules = PokelolRuleBook.DefaultRules();
+            rules.ObedienceLimit = 0;
+            var (run, _) = SadRun(rules);
+            run.Rank = new PokelolRank { Tier = "GOLD", Division = "I", Lp = 90 };
+            var ctx = new PokelolContext { Catalog = PokelolTestData.Catalog, Now = DateTime.UtcNow };
+            for (var i = 0; i < 2; i++)
+            {
+                var game = Game(run);
+                game.LpPending = true;
+                PokelolEngine.ApplyGame(run, game, ctx);
+            }
+
+            var (first, second) = (run.Games[0], run.Games[1]);
+            PokelolEngine.SettleLp(run, first, 20, new PokelolRank { Tier = "PLATINUM", Division = "IV", Lp = 10 }, ctx.Now);
+            Assert.Equal("PLATINUM", first.RankUp);
+
+            PokelolEngine.SettleLp(run, second, null, null, ctx.Now);
+            Assert.False(second.LpPending);
+            Assert.Null(second.LpDelta);
+            Assert.Equal("PLATINUM", run.Rank!.Tier);
+            Assert.Equal(first.AbsAfter, second.AbsAfter);
         }
 
         /// <summary>

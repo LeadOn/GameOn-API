@@ -47,6 +47,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public const string Closed = "closed";
 
         /// <summary>
+        /// PokeLoL is open, but not to this caller: no admin gave them access, or nobody is signed in (404).
+        /// </summary>
+        public const string NoAccess = "no_access";
+
+        /// <summary>
         /// The run does not exist (404).
         /// </summary>
         public const string RunNotFound = "run_not_found";

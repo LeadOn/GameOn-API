@@ -52,6 +52,7 @@ namespace GameOn.Application
             services.AddSingleton<IPokelolRunLock, PokelolRunLock>();
             services.AddScoped<IPokelolBaseKitProvider, PokelolBaseKitProvider>();
             services.AddScoped<IPokelolTraitProvider, PokelolTraitProvider>();
+            services.AddScoped<IPokelolSkinValueProvider, PokelolSkinValueProvider>();
             services.AddScoped<IPokelolRunService, PokelolRunService>();
             services.AddScoped<IPokelolTradeService, PokelolTradeService>();
 
