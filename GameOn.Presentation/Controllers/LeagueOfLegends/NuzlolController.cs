@@ -35,6 +35,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     [ApiController]
     [Route("lol/[controller]")]
     [NuzlolErrors]
+    [NuzlolOpen]
     public class NuzlolController : ControllerBase
     {
         private readonly ISender mediator;
@@ -69,11 +70,13 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
             => this.Ok(await this.mediator.Send(new GetNuzlolMeQuery { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin") }, cancellationToken));
 
         /// <summary>
-        /// Stores the skins the signed-in player owns, read from the League client by the local bridge.
+        /// Stores the skins the signed-in player owns, read from the League client by the local bridge. Open even while
+        /// NuzLoL is closed: the profile's collection reads them too.
         /// </summary>
         /// <param name="request">Skins.</param>
         /// <returns>The player's NuzLoL state.</returns>
         [HttpPost("me/skins")]
+        [NuzlolAlwaysOpen]
         [Authorize]
         public async Task<ActionResult<NuzlolMeDto>> SetSkins([FromBody] NuzlolOwnedSkinsRequest request)
             => this.Ok(await this.mediator.Send(new SetNuzlolOwnedSkinsCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), Request = request }));

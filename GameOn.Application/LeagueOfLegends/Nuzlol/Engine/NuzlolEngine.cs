@@ -1562,7 +1562,7 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Engine
                 var known = meta?.Skins.FirstOrDefault(s => s.Num == skin);
                 if (!owned || known is null)
                 {
-                    Fail("Ce skin n’est pas dans ta collection : lance le pont NuzLoL pour la lire.");
+                    Fail("Ce skin n’est pas dans ta collection : ouvre l’app JungleDiff et ton client LoL pour la lire.");
                 }
 
                 skinName = known!.Name;

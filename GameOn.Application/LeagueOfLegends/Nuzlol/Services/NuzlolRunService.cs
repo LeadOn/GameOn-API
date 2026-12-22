@@ -544,8 +544,9 @@ namespace GameOn.Application.LeagueOfLegends.Nuzlol.Services
                 return (null, null);
             }
 
-            // A run set aside and taken back does not take the games played meanwhile.
-            var since = run.ActiveSince is not null && run.ActiveSince > run.StartedOn ? run.ActiveSince.Value : run.StartedOn.Value;
+            // A run set aside and taken back does not take the games played meanwhile, nor does any run those played
+            // while NuzLoL was closed.
+            var since = NuzlolOpening.GamesSince(run.StartedOn.Value, run.ActiveSince, NuzlolOpening.OpenSince());
             var seen = run.Processed.Concat(run.Ignored).ToHashSet();
             var candidates = (await this.context.LeagueOfLegendsGameParticipants
                     .AsNoTracking()
