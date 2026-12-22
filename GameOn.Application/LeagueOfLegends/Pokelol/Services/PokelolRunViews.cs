@@ -46,7 +46,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 AvgAbs = normal ? null : avgAbs,
                 AvgElo = normal ? "Normale" : avgAbs is not null ? PokelolRanks.ShortLabel(PokelolRanks.FromAbs(avgAbs.Value)) : "—",
                 PeakElo = peak is null ? "—" : normal ? $"{peak} pts" : PokelolRanks.ShortLabel(PokelolRanks.FromAbs(peak.Value)),
-                Alive = run.Champions.Count(c => c.Status == "alive"),
+                Alive = run.Champions.Count(c => c.Status is "alive" or "stolen"),
                 Fallen = run.Champions.Count(c => c.Status is "dead" or "gone"),
                 Champions = run.Champions.Count,
                 Captures = How("wheel"),
@@ -130,6 +130,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     ExtraItemSlots = PokelolRuleBook.ExtraSlotsAt(c.Level),
                     EggWait = PokelolRuleBook.EggWait(run, c),
                     EggParent = PokelolRuleBook.CanParentEgg(run, c),
+                    Evolution = ctx is null ? null : PokelolEngine.EvolutionOffer(run, c, ctx),
                 };
             }
 
@@ -149,6 +150,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 OwnedChampions = ctx?.OwnedChampions?.OrderBy(k => int.TryParse(k, out var n) ? n : int.MaxValue).ToList(),
                 Upcoming = PokelolEngine.UpcomingEvents(run, PokelolEngine.UpcomingCount),
                 TradeWait = PokelolEngine.TradeWait(run),
+                LevelPerks = PokelolRuleBook.LevelPerksOf(run.Version),
+                PcAccess = PokelolEngine.PcAccess(run),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,
             };
@@ -156,7 +159,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
         /// <summary>
         /// The skins the owner owns, named, for the champions that may need them: the candidates of a wheel not
-        /// yet settled (its strip shows them) and the champions who can evolve (they pick one).
+        /// yet settled (its strip shows them) and the champions who can evolve (they pick one). Nobody from rules version 5:
+        /// a wheel gives the base skin, and an evolution lists its own (PokelolEngine.EvolutionOffer).
         /// </summary>
         /// <param name="run">Run document.</param>
         /// <param name="ctx">Engine context of the owner.</param>
@@ -164,7 +168,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         public static Dictionary<string, List<PokelolSkinDto>> OwnedSkins(PokelolRunState run, PokelolContext ctx)
         {
             var result = new Dictionary<string, List<PokelolSkinDto>>();
-            if (ctx.OwnedSkins is null)
+            if (ctx.OwnedSkins is null || run.Version >= PokelolEngine.RulesV5)
             {
                 return result;
             }
@@ -182,7 +186,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     continue;
                 }
 
-                var skins = meta.Skins.Where(s => s.Num > 0 && nums.Contains(s.Num)).Select(s => new PokelolSkinDto { Num = s.Num, Name = s.Name }).ToList();
+                var skins = meta.RealSkins.Where(s => nums.Contains(s.Num)).Select(s => new PokelolSkinDto { Num = s.Num, Name = s.Name }).ToList();
                 if (skins.Count > 0)
                 {
                     result[key] = skins;

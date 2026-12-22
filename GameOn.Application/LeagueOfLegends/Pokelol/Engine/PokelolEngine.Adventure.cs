@@ -1,0 +1,313 @@
+// <copyright file="PokelolEngine.Adventure.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
+{
+    using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
+    using GameOn.External.DataDragon.Models;
+
+    /// <content>
+    /// Version 5 of the rules: evolutions into the skins owned, chests, the PC at random, the Poké Ball and Team Rocket.
+    /// </content>
+    public static partial class PokelolEngine
+    {
+        /// <summary>
+        /// The level of the first evolution (<see cref="RulesV5"/>); the second comes at the rules' last level.
+        /// </summary>
+        public const int FirstEvolutionLevel = 5;
+
+        // Team Rocket leaves the player alone for this many games that count between two attacks, and at the start.
+        private const int RocketTruce = 12;
+
+        // How long a theft lasts when the next game is lost, in games that count: drawn between the two, never told.
+        private const int RocketMin = 3;
+        private const int RocketMax = 6;
+
+        /// <summary>
+        /// The evolution a champion may have now, null without one: before rules version 5, a shiny (it already wears its
+        /// dearest skin), a level too low, or both done.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="c">Champion.</param>
+        /// <param name="ctx">Engine context, owned skins and their values set.</param>
+        /// <returns>The evolution, with the skins it may take or why it cannot happen: it needs a skin owned.</returns>
+        public static PokelolEvolutionOfferDto? EvolutionOffer(PokelolRunState run, PokelolChampion c, PokelolContext ctx)
+        {
+            if (run.Version < RulesV5 || c.Status != "alive" || c.Shiny || c.EvolutionStage >= 2)
+            {
+                return null;
+            }
+
+            var stage = c.EvolutionStage + 1;
+            if (c.Level < (stage == 1 ? Math.Min(FirstEvolutionLevel, run.Rules.MaxLevel) : run.Rules.MaxLevel))
+            {
+                return null;
+            }
+
+            var offer = new PokelolEvolutionOfferDto { Stage = stage };
+            var meta = ctx.Catalog.ChampionByKey(c.Key);
+            if (ctx.OwnedSkins is null || meta is null)
+            {
+                offer.Problem = "Tes skins ne sont pas encore connus : ouvre l’app JungleDiff et ton client LoL pour les lire.";
+                return offer;
+            }
+
+            // The skins owned but the one it wears and those it already earned, split by value: the cheap half first, the dear half last. One skin in
+            // the middle, or alone, is in both.
+            var mine = ctx.OwnedSkins.TryGetValue(c.Key, out var nums)
+                ? ctx.SkinValues.Sorted(meta).Where(s => nums.Contains(s.Num) && s.Num != c.SkinNum && c.EvolvedSkins.All(x => x.Num != s.Num)).ToList()
+                : new List<DataDragonSkin>();
+            if (mine.Count == 0)
+            {
+                offer.Problem = $"Tu n’as aucun autre skin de {c.Name} : son évolution l’attend, dès que tu en auras un.";
+                return offer;
+            }
+
+            var half = (mine.Count + 1) / 2;
+            offer.Skins = (stage == 1 ? mine.Take(half) : mine.TakeLast(half)).Select(s => new PokelolSkinDto { Num = s.Num, Name = s.Name }).ToList();
+            return offer;
+        }
+
+        /// <summary>
+        /// Dresses an evolved champion in its base skin or in one it earned by evolving, as often as its owner likes.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="uid">Champion UID.</param>
+        /// <param name="skin">Skin number, 0 for the base skin.</param>
+        /// <returns>The outcome.</returns>
+        public static PokelolOutcome WearSkin(PokelolRunState run, string uid, int skin)
+        {
+            var c = GetChamp(run, uid) ?? Fail<PokelolChampion>("Champion introuvable.");
+            NotStolen(c);
+            if (c.Status != "alive" || c.EvolvedSkins.Count == 0)
+            {
+                Fail("Seul un champion évolué et en vie change de skin.");
+            }
+
+            var name = skin == 0 ? BaseSkinName : c.EvolvedSkins.FirstOrDefault(s => s.Num == skin)?.Name;
+            c.SkinName = name ?? Fail<string>($"{Short(c)} n’a pas obtenu ce skin en évoluant.");
+            c.SkinNum = skin;
+            return new PokelolOutcome();
+        }
+
+        /// <summary>
+        /// In how many games that count the PC opens next, at the earliest and at the latest.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <returns>The range: from rules version 5 the exact game is drawn and not told.</returns>
+        public static PokelolPcAccessDto PcAccess(PokelolRunState run)
+        {
+            if (run.Version < RulesV5)
+            {
+                var every = Math.Max(1, run.Rules.TeamChangeEvery);
+                var left = every - (run.ValidGames % every);
+                return new PokelolPcAccessDto { From = left, To = left };
+            }
+
+            var waited = run.ValidGames - run.LastPcAccess;
+            return new PokelolPcAccessDto { From = Math.Max(1, run.Rules.PcAccessMin - waited), To = Math.Max(1, run.Rules.PcAccessMax - waited) };
+        }
+
+        /// <summary>
+        /// Opens a chest: the item it holds is drawn now and goes to the bag.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="lootId">Chest ID.</param>
+        /// <param name="ctx">Engine context.</param>
+        /// <returns>The outcome.</returns>
+        public static PokelolOutcome OpenLoot(PokelolRunState run, string lootId, PokelolContext ctx)
+        {
+            var box = run.Loot.FirstOrDefault(x => x.Id == lootId) ?? Fail<PokelolLootBox>("Coffre introuvable.");
+            if (box.OpenedOn is not null)
+            {
+                Fail("Ce coffre est déjà ouvert.");
+            }
+
+            var roll = ctx.Rng.Next(PokelolRuleBook.Loot.Sum(x => x.Weight));
+            var item = PokelolRuleBook.Loot.First(x => (roll -= x.Weight) < 0).Item;
+            box.OpenedOn = ctx.Now;
+            box.Item = item.Id;
+            run.Inventory[item.Id] = Count(run.Inventory, item.Id) + 1;
+            Log(run, "loot", $"Coffre ouvert : {item.Name}", ctx.Now, box.GameNo);
+            return new PokelolOutcome { Toasts = { Toast("loot", item.Name, item.Description) } };
+        }
+
+        /// <summary>
+        /// The champion an armed Poké Ball is thrown at: the first one killed that is not in the run. The one seen first
+        /// during the game (live status) wins over the timeline, so the end of the game says the same.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="rec">The game's record.</param>
+        /// <param name="g">The game.</param>
+        /// <param name="held">Keys of the champions of the run.</param>
+        /// <returns>The champion's key, null without a ball or a target.</returns>
+        private static string? BallTarget(PokelolRunState run, PokelolGameRecord rec, PokelolNormalizedGame g, IReadOnlySet<string> held)
+        {
+            if (!run.BallArmed)
+            {
+                return null;
+            }
+
+            // A support's assists count as they do for the drops, after the kills.
+            var targets = g.Enemies.Where(e => !held.Contains(e.ChampionKey) && PokelolRuleBook.DropRolls(run.Rules, e.KillsByMe, e.AssistsByMe, rec.Position) > 0).ToList();
+            var seen = run.LiveSkins?.GameId == rec.GameId ? run.LiveSkins.BallKey : null;
+            return targets.OrderByDescending(e => e.ChampionKey == seen).ThenBy(e => e.FirstKillAt ?? int.MaxValue).FirstOrDefault()?.ChampionKey;
+        }
+
+        // The skin of a champion drawn by a wheel or an egg: from version 5 every champion arrives in its base skin, and
+        // earns the player's own by evolving.
+        private static (int Num, string Name, bool Pending) NewSkin(PokelolRunState run, DataDragonChampion? meta, bool shiny, PokelolContext ctx)
+            => run.Version >= RulesV5 ? ArrivalSkin(meta, shiny, ctx) : RollSkin(ctx.OwnedSkins, meta, ctx.Rng.NextDouble);
+
+        // A shiny wears its champion's dearest skin, the latest of them, owned or not; any other the base skin.
+        private static (int Num, string Name, bool Pending) ArrivalSkin(DataDragonChampion? meta, bool shiny, PokelolContext ctx)
+            => shiny && meta is not null && ctx.SkinValues.Sorted(meta).LastOrDefault() is { } best ? (best.Num, best.Name, false) : (0, BaseSkinName, false);
+
+        private static PokelolOutcome EvolveIntoSkin(PokelolRunState run, PokelolChampion c, PokelolContext ctx)
+        {
+            var offer = EvolutionOffer(run, c, ctx) ?? Fail<PokelolEvolutionOfferDto>(c.Shiny
+                ? "Un shiny n’évolue pas : il porte déjà son plus beau skin."
+                : c.EvolutionStage >= 2
+                    ? $"{Short(c)} a atteint sa forme finale."
+                    : $"L’évolution se débloque au niveau {(c.EvolutionStage == 0 ? FirstEvolutionLevel : run.Rules.MaxLevel)}.");
+            if (offer.Problem is not null)
+            {
+                Fail(offer.Problem);
+            }
+
+            var skin = offer.Skins[ctx.Rng.Next(offer.Skins.Count)];
+            c.SkinNum = skin.Num;
+            c.SkinName = skin.Name;
+            c.SkinPending = false;
+            c.EvolutionStage = offer.Stage;
+            c.EvolvedSkins.Add(skin);
+            c.RenameOpen = true;
+            Log(run, "evolve", $"{Short(c)} évolue{(offer.Stage == 2 ? " en sa forme finale" : string.Empty)} : {skin.Name}", ctx.Now, champ: c.Uid);
+            return new PokelolOutcome { Toasts = { Toast("level", $"{Short(c)} a évolué !", skin.Name, c.ChampionId, c.Uid) } };
+        }
+
+        // The PC opens for one team change: from version 5 at a game drawn between the two bounds of the rules, else every
+        // TeamChangeEvery games.
+        private static bool PcOpens(PokelolRunState run)
+        {
+            if (run.Version < RulesV5)
+            {
+                return run.ValidGames % Math.Max(1, run.Rules.TeamChangeEvery) == 0;
+            }
+
+            var (min, max) = (run.Rules.PcAccessMin, run.Rules.PcAccessMax);
+            var wait = min + (int)(PokelolRandom.Hash01($"pc:{run.Id}:{run.LastPcAccess}") * (max - min + 1));
+            return run.ValidGames - run.LastPcAccess >= wait;
+        }
+
+        private static string NoTeamChange(PokelolRunState run)
+        {
+            var when = run.Version >= RulesV5
+                ? $"le PC s’ouvre toutes les {run.Rules.PcAccessMin} à {run.Rules.PcAccessMax} games, ou avec une Clé du PC (coffres)"
+                : $"1 toutes les {run.Rules.TeamChangeEvery} games";
+            return $"Pas de changement d’équipe disponible : {when}, ou un Ticket d’équipe en boutique.";
+        }
+
+        // The item an objective asks for is part of the build in its game: neither judged nor recorded. One already in the
+        // champion's build stays there.
+        private static List<int> WithoutObjectiveItem(List<int> items, PokelolChampion c, PokelolGameEvent? ev)
+            => ev?.Item is not int asked || c.Kit.Items.Contains(asked) || c.Kit2?.Items.Contains(asked) == true || c.ExtraItems.Contains(asked)
+                ? items
+                : items.Where(id => id != asked).ToList();
+
+        private static void EarnLoot(PokelolRunState run, PokelolGameEvent ev, PokelolGameRecord rec, PokelolChampion played, DateTime now, List<PokelolToast> toasts)
+        {
+            run.Loot.Add(new PokelolLootBox { Id = $"l{++run.Seq}", GameNo = rec.No, Label = ev.Label });
+            Log(run, "objective", $"Objectif réussi : {ev.Label} (un coffre à ouvrir)", now, rec.No, played.Uid);
+            toasts.Add(Toast("loot", "Objectif réussi !", $"{ev.Label} · un coffre t’attend", played.ChampionId));
+        }
+
+        // ───────────────────────── Team Rocket ─────────────────────────
+        private static void NotStolen(PokelolChampion c)
+        {
+            if (c.Status == "stolen")
+            {
+                Fail($"{Short(c)} est aux mains de la Team Rocket.");
+            }
+        }
+
+        // Rare, on the way to a game that is worth nothing special, one theft at a time. It never takes the last champion
+        // that can be played.
+        private static void RocketStrikes(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        {
+            if (run.Version < RulesV5 || run.Status is not "active" and not "paused" || run.Rocket is not null || run.NextEvent is not null
+                || run.ValidGames - (run.LastRocketGame ?? 0) < RocketTruce
+                || PokelolRandom.Hash01($"rocket:{run.Id}:{run.ValidGames}") * 100 >= run.Rules.RocketChance)
+            {
+                return;
+            }
+
+            var team = TeamChamps(run).Where(c => c.Status == "alive").ToList();
+            if (team.Count(c => !PokelolRuleBook.IsResting(c)) < 2)
+            {
+                return;
+            }
+
+            // Two at most, and someone fit to play is always left: the one kept is drawn first.
+            double Roll(string what) => PokelolRandom.Hash01($"rocket-{what}:{run.Id}:{run.ValidGames}");
+            var fit = team.Where(c => !PokelolRuleBook.IsResting(c)).ToList();
+            var kept = fit[(int)(Roll("kept") * fit.Count)];
+            var stolen = team.Where(c => c != kept).OrderBy(c => Roll(c.Uid)).Take(team.Count > 3 && Roll("two") < 0.5 ? 2 : 1).ToList();
+            foreach (var c in stolen)
+            {
+                c.Status = "stolen";
+                c.RenameOpen = false;
+            }
+
+            run.Rocket = new PokelolRocket { Uids = stolen.Select(c => c.Uid).ToList(), Since = run.ValidGames, GameNo = rec.No, On = now };
+            run.LastRocketGame = run.ValidGames;
+            rec.Rocket = "theft";
+            var names = Names(stolen);
+            Log(run, "rocket", $"La Team Rocket attaque et vole {names} !", now, rec.No, stolen[0].Uid);
+            toasts.Add(Toast("rocket", "La Team Rocket attaque !", $"{names} : volé{(stolen.Count > 1 ? "s" : string.Empty)}. Gagne ta prochaine game pour tout récupérer, sinon il faudra attendre.", stolen[0].ChampionId));
+        }
+
+        // Won back by the first game after the theft; lost, they come back once the time drawn is up.
+        private static void RocketEnds(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        {
+            if (run.Rocket is not { } theft)
+            {
+                return;
+            }
+
+            var games = run.ValidGames - theft.Since;
+            if (games == 1 && rec.Win)
+            {
+                ReturnStolen(run, "repris à la Team Rocket", rec, now, toasts);
+            }
+            else if (games >= RocketMin + (int)(PokelolRandom.Hash01($"rocket-length:{run.Id}:{theft.Since}") * (RocketMax - RocketMin + 1)))
+            {
+                ReturnStolen(run, "relâché par la Team Rocket", rec, now, toasts);
+            }
+        }
+
+        private static void ReturnStolen(PokelolRunState run, string how, PokelolGameRecord? rec, DateTime now, List<PokelolToast> toasts)
+        {
+            var back = run.Champions.Where(c => c.Status == "stolen").ToList();
+            foreach (var c in back)
+            {
+                c.Status = "alive";
+            }
+
+            run.Rocket = null;
+            if (rec is not null)
+            {
+                rec.Rocket = "rescue";
+            }
+
+            if (back.Count > 0)
+            {
+                Log(run, "rocket", $"{Names(back)} : {how}", now, rec?.No, back[0].Uid);
+                toasts.Add(Toast("capture", back.Count > 1 ? "Ils sont de retour !" : $"{Short(back[0])} est de retour !", $"{Names(back)} : {how}", back[0].ChampionId));
+            }
+        }
+
+        private static string Names(IEnumerable<PokelolChampion> champions) => string.Join(" et ", champions.Select(Short));
+    }
+}

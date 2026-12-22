@@ -197,14 +197,14 @@ Persistence`.
     recalculé : `PokelolRandom.Hash01` et une graine textuelle (`shiny:{gameId}:{clé}`). La même game donne le même
     tirage dans tous les onglets et pendant/après la partie.
   - **Une action ponctuelle du joueur dont le résultat est enregistré aussitôt, sous le verrou de la run**
-    (starters, tour ou relance de roue, objectifs et éclosion d'un œuf, skins en attente) : `ctx.Rng`
+    (starters, tour ou relance de roue, objectifs et éclosion d'un œuf, évolution, ouverture d'un coffre) : `ctx.Rng`
     (`PokelolContext`), jamais un `new Random()` dans le moteur (un test peut y mettre une graine fixe). Pas de
     `Hash01` ici : une graine connue (ID de roue, numéro de game) rendrait le tirage prévisible depuis un front.
 - **Règles versionnées** : une règle de la v2 se teste contre la constante `PokelolEngine.RulesV2`, **jamais**
   contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run n'est marquée « ancienne version »
   (`Outdated`, `PokelolEngine.IsOutdated`) que sous `LatestMajorVersion` : une version **mineure** (v3 : des valeurs
   retouchées) bumpe `CurrentVersion` seul ; ne déplacer `LatestMajorVersion` que pour une version qui change la
-  façon de jouer une run (la v2). Une run existante ne doit jamais casser :
+  façon de jouer une run (la v2, puis la v5). Une run existante ne doit jamais casser :
   les réparations (`UpgradeRun`, `Repair…`, `EnsureKits`) sont **idempotentes** et s'appliquent à la lecture.
 - **Une règle peut aussi vivre dans les valeurs** : les règles sont stockées entières dans chaque run. Une
   nouvelle mécanique est un champ **nullable** de `PokelolRules` (null = comportement d'avant), rempli pour les
@@ -215,6 +215,31 @@ Persistence`.
   défaut changée dans `PokelolRules` ne touche que les runs neuves. La v4 (2026-12-13, mineure) : `AffinityStart` à 0
   (1 avant) ; les défauts qu'un admin a enregistrés sont remontés une fois par `FillNewRules` (`Revision` <
   `PokelolRuleBook.RulesRevision`), puis gardés tels qu'il les règle.
+- **La v5** (2026-12-22, majeure) vit dans `Engine/PokelolEngine.Adventure.cs` et ne touche aucune run plus ancienne :
+  - **Skins** : un champion arrive avec son skin de base (`NewSkin`), un shiny avec le plus cher de tous, possédé ou
+    non, le plus récent à prix égal. Un drop garde le skin de la victime si le joueur le possède (`CapturedSkin`,
+    inchangé).
+  - **Évolutions** : `EvolutionOffer` (niveau `FirstEvolutionLevel`, puis le dernier niveau) liste les skins tirables — la moitié
+    la moins chère des skins possédés, puis la plus chère, sans celui qu'il porte — ou dit pourquoi elle attend
+    (`Problem`) : sans skin possédé du champion, pas d'évolution. Le tirage est un **secret pour les
+    joueurs** : aucun texte ne parle de prix et la liste n'est pas envoyée au front. Les skins gagnés restent dans
+    `EvolvedSkins` ; l'action `skin` (`WearSkin`) l'habille du skin de base ou d'un de ceux-là, jamais d'un autre. Un shiny n'évolue pas. Plus de 2e vie : `PreEvolution` et `Devolve` ne servent qu'aux runs d'avant.
+  - **Prix des skins** : Data Dragon n'en donne pas. `Services/PokelolSkinValues.json` (livré, régénéré par
+    `scripts/generate_pokelol_skin_values.cs` : prix boutique de Meraki, sinon la rareté de CommunityDragon), complété à
+    l'exécution par la rareté pour les skins sortis depuis. Data Dragon liste aussi les **chromas**, sans image : passer
+    par `DataDragonChampion.RealSkins`, jamais par `Skins`, pour choisir un skin.
+  - **Accès au PC** : un changement d'équipe toutes les `PcAccessMin` à `PcAccessMax` games (8 à 14, tiré sur
+    `LastPcAccess`) ; la run n'en dit que la fourchette (`PcAccess`).
+  - **Coffres** : un objectif réussi ajoute un `PokelolLootBox` ; l'action `loot-open` tire son objet
+    (`PokelolRuleBook.Loot`, jamais vendu) : boisson (repos), baie (négligence), clé du PC, Poké Ball, parfum de capture.
+  - **Poké Ball** : armée (`BallArmed`), elle capture le premier champion tué absent de la run. L'ordre vient de la
+    timeline (`FirstKillAt`) ; celui que le statut live a vu en premier (`LiveSkins.BallKey`) l'emporte, pour que la fin
+    de game dise la même chose que l'overlay.
+  - **Team Rocket** : `RocketStrikes`, rare (`RocketChance`), sur une case sans événement, une attaque à la fois et
+    `RocketTruce` games d'écart. Les champions volés gardent leur place dans l'équipe avec le statut `stolen` et
+    perdent de l'affinité sans jamais partir. Il reste toujours quelqu'un à jouer. Une victoire à la 1re game les ramène,
+    sinon la durée tirée, que **rien ne sert au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
+    `stolen`.
 - **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les
   juge plus, et la méta ne les sert plus (`SummonerSpells`, `ExtraSpellSlots`, l'action `spell` retirés). Un ancien
   document qui en porte se lit encore : les champs inconnus sont ignorés.
@@ -222,15 +247,24 @@ Persistence`.
   l'équipe ne peut être pris, chacun au repos ou non possédé dans League (`HasOtherPlayable`, avec la liste de
   `ctx.OwnedChampions` quand l'app l'a envoyée) : il joue alors normalement, et la run le dit
   (`ChampionStatus.RestWaived`). La même règle dit quand un repos commence.
+- **LP d'une game** : une game classée compte dès qu'elle est importée (victoire, niveaux, MVP, or, drops, capture) ;
+  sans les LP de Riot (`RankChange`), elle est marquée `LpPending` et `PokelolEngine.SettleLp` lui rend ensuite son
+  rang, les LP du champion, les rounds tous les `RoundEveryLP`, les badges et Challenger. Les games en attente se
+  règlent dans leur ordre (`PokelolRunService.SettlePendingLp`, au début de chaque synchro), une game arrivée derrière
+  attend derrière ; passé `LpWait` (20 min), la dernière game classée prend le rang relu après elle, les autres
+  aucun. La synchro de fond reprend une heure les runs finies pour régler leur dernière game. Une run Normale ou
+  simulée n'attend jamais : ses points sont ceux du moteur.
 - **Ordre de l'équipe et du PC** : `order` (`OrderChampions`, gratuit, gardé dans l'annulation) prend la liste
   entière dans son nouvel ordre ; une liste qui n'a pas exactement les mêmes champions est refusée.
-- **Événements** : une game est une game de capture, un double XP, un objectif payé en or, ou rien. Depuis le
-  2026-12-13 le double XP et les objectifs sont rares, pour toutes les runs : `PokelolRuleBook.DrawEvent` en tire un
-  dans `EventChance` % des games (10), dont `DoubleXpShare` % de double XP (30) ; le tirage est déterministe
+- **Événements** : une game est une game de capture, un double XP, un objectif, ou rien. Un objectif paie un coffre dès
+  la v5 (`Reward` = `loot`, sans avoir à gagner), de l'or avant. `PokelolRuleBook.DrawEvent` en tire un dans
+  `EventChance` % des games (25 sur une run neuve, 10 avant la v5), dont `DoubleXpShare` % de double XP (30) ; le tirage est déterministe
   (`DrawEventFor`, sur l'id de la run et le nombre de games valides), donc `Upcoming` annonce les mêmes que ceux
   que la game portera. `UpgradeRun` en planifie un sur une run qui n'en a pas. Ces règles ne sont pas nommées
-  `DoubleXpChance` : les anciens documents portent ce nom avec une autre valeur. Un système d'événements plus
-  large, l'utilisateur le conçoit lui-même : n'en construire aucun sans qu'il le demande.
+  `DoubleXpChance` : les anciens documents portent ce nom avec une autre valeur. L'objet qu'un objectif `item`
+  demande fait partie du build pendant sa game (`WithoutObjectiveItem`, le build live) ; `ObjectiveItems` nomme ces
+  objets en dur : le relire quand une saison en renomme ou en retire. La liste des événements est celle de
+  l'utilisateur : n'en ajouter aucun sans qu'il le demande.
 - **Échanges** : un champion contre un champion entre deux runs en cours (actives ou en pause) de deux personnes
   différentes, dans la même file, de l'or en plus d'un côté ou de l'autre. Une offre est une ligne de
   `PokelolTrade` (`pending`, puis `accepted` / `refused` / `cancelled`), pas un morceau du document : rien ne bouge

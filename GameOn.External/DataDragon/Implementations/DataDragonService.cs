@@ -113,6 +113,7 @@ namespace GameOn.External.DataDragon.Implementations
                         {
                             Num = (int?)s["num"] ?? 0,
                             Name = (string?)s["name"] == "default" ? "Skin de base" : (string?)s["name"] ?? string.Empty,
+                            Parent = (int?)s["parentSkin"],
                         })
                         .ToList(),
                 })
