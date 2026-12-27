@@ -98,11 +98,40 @@ namespace GameOn.Domain
         public int TimeCcOthersSeconds { get; set; }
 
         /// <summary>
-        /// Gets or sets the overall performance rating, out of 10. Blends KDA, kill participation,
-        /// damage share, gold/min and survival into a single stable score, recomputed on every
-        /// (re)sync and never changing otherwise.
+        /// Gets or sets the overall performance rating, out of 10. Combines five role-aware pillars
+        /// (combat, role impact, lane matchup, economy, and macro) into a single score.
         /// </summary>
         public double Rating { get; set; }
+
+        /// <summary>
+        /// Gets or sets the combat pillar score, out of 10 (smoothed KDA, kill participation, and team-relative death discipline).
+        /// Null on games computed before pillar sub-scores were introduced.
+        /// </summary>
+        public double? CombatScore { get; set; }
+
+        /// <summary>
+        /// Gets or sets the role impact pillar score, out of 10 (best-matching channel among offense, frontline/engage, and enchanter/peel for the role).
+        /// Null on games computed before pillar sub-scores were introduced.
+        /// </summary>
+        public double? ImpactScore { get; set; }
+
+        /// <summary>
+        /// Gets or sets the direct lane matchup pillar score at 14 minutes, out of 10.
+        /// Null when no direct lane opponent or early timeline frame is available (e.g. ARAM, short games, or timeline-less customs).
+        /// </summary>
+        public double? LaneScore { get; set; }
+
+        /// <summary>
+        /// Gets or sets the economy pillar score, out of 10 (role-calibrated gold and CS per minute).
+        /// Null on games computed before pillar sub-scores were introduced.
+        /// </summary>
+        public double? EconomyScore { get; set; }
+
+        /// <summary>
+        /// Gets or sets the macro pillar score, out of 10 (turrets, epic objectives, and vision calibrated by role).
+        /// Null when neither objective nor vision signals are available (e.g. ARAM without tower events) or on legacy rows.
+        /// </summary>
+        public double? MacroScore { get; set; }
 
         /// <summary>
         /// Gets or sets the date these stats were last computed.

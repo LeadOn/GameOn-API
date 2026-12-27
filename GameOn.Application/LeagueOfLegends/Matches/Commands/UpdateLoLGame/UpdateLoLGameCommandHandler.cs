@@ -1,4 +1,4 @@
-﻿// <copyright file="UpdateLoLGameCommandHandler.cs" company="LeadOn's Corp'">
+// <copyright file="UpdateLoLGameCommandHandler.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -260,8 +260,6 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
             // matchInDb.MvpParticipantId/AceParticipantId (plain int FKs, no navigation-based fixup).
             await this.context.SaveChangesAsync(cancellationToken);
 
-            ComputeParticipantStats(participantsInDb, framesInDb);
-
             // Updating game
             matchInDb.GameId = matchFromRiot.Info.GameId;
             matchInDb.EndOfGameResult = matchFromRiot.Info.EndOfGameResult;
@@ -273,8 +271,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
             matchInDb.GameStart = DateTime.UnixEpoch.AddMilliseconds(matchFromRiot.Info.GameStartTimeStamp);
             matchInDb.GameEnd = DateTime.UnixEpoch.AddMilliseconds((double)matchFromRiot.Info.GameEndTimestamp);
 
-            var queueExists = await this.context.LeagueOfLegendsQueues.AnyAsync(x => x.Id == matchFromRiot.Info.QueueId, cancellationToken);
-            matchInDb.QueueId = queueExists ? matchFromRiot.Info.QueueId : null;
+            var queue = await this.context.LeagueOfLegendsQueues
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == matchFromRiot.Info.QueueId, cancellationToken);
+            matchInDb.QueueId = queue?.Id;
+
+            LoLGameParticipantStatCalculator.ComputeAll(participantsInDb, framesInDb, queue?.Map);
 
             matchInDb.IsRemake = matchFromRiot.Info.Participants.All(x => x.GameEndedInEarlySurrender);
 
@@ -325,51 +327,6 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
             }
 
             return matchInDb;
-        }
-
-        private static void ComputeParticipantStats(List<LoLGameParticipant> participants, List<LoLGameTimelineFrame> frames)
-        {
-            var lastFrameTimestampMs = frames.Count > 0 ? frames.Max(f => f.Timestamp) : 0;
-
-            var lastFrameParticipants = frames
-                .Where(f => f.Timestamp == lastFrameTimestampMs)
-                .SelectMany(f => f.LoLGameTimelineFrameParticipants)
-                .GroupBy(p => p.ParticipantPUUID)
-                .ToDictionary(g => g.Key, g => g.First());
-
-            var events = frames.SelectMany(f => f.LoLGameTimelineEvents).ToList();
-
-            var wardsPlacedByPuuid = events
-                .Where(e => e.EventType == "WARD_PLACED" && e.CreatorPUUID is not null)
-                .GroupBy(e => e.CreatorPUUID!)
-                .ToDictionary(g => g.Key, g => g.Count());
-
-            var wardsKilledByPuuid = events
-                .Where(e => e.EventType == "WARD_KILL" && e.KillerPUUID is not null)
-                .GroupBy(e => e.KillerPUUID!)
-                .ToDictionary(g => g.Key, g => g.Count());
-
-            foreach (var teamParticipants in participants.GroupBy(p => p.TeamId))
-            {
-                var teamKills = teamParticipants.Sum(p => p.Kills);
-                var teamDamage = teamParticipants.Sum(p =>
-                    lastFrameParticipants.TryGetValue(p.Puuid, out var frame) ? frame.TotalDamageDoneToChampions : 0);
-
-                foreach (var participant in teamParticipants)
-                {
-                    lastFrameParticipants.TryGetValue(participant.Puuid, out var lastFrame);
-
-                    participant.Stats = LoLGameParticipantStatCalculator.Compute(
-                        participant,
-                        teamKills,
-                        teamDamage,
-                        lastFrame,
-                        lastFrameTimestampMs,
-                        wardsPlacedByPuuid.GetValueOrDefault(participant.Puuid),
-                        wardsKilledByPuuid.GetValueOrDefault(participant.Puuid),
-                        participant.Stats);
-                }
-            }
         }
 
         private static LoLGameTeam MapTeam(string matchId, TeamDto dto)

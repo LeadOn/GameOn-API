@@ -1,4 +1,4 @@
-﻿// <copyright file="MatchController.cs" company="LeadOn's Corp'">
+// <copyright file="MatchController.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -8,6 +8,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGame;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRankChanges;
+    using GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameStats;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClientRank;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame;
     using GameOn.Application.LeagueOfLegends.Matches.Queries.GetGameById;
@@ -327,6 +328,33 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         public async Task<IActionResult> RecomputeRankChanges(int? playerId = null)
         {
             return this.Ok(await this.mediator.Send(new RecomputeLoLGameRankChangesCommand { PlayerId = playerId }));
+        }
+
+        /// <summary>
+        /// Recompute derived stats, rating pillars, overall rating, MVP and ACE for stored matches
+        /// from the database alone. Reads nothing from Riot.
+        /// </summary>
+        /// <param name="since">Only recompute matches starting on or after this date (UTC). Every match when omitted.</param>
+        /// <param name="playerId">Only recompute matches played by this player. Every match when omitted.</param>
+        /// <param name="matchId">Only recompute this single match ID when provided.</param>
+        /// <returns>200 OK with what the run changed.</returns>
+        [HttpPost]
+        [Authorize(Roles = "gameon_admin")]
+        [Route("stats/recompute")]
+        [Produces("application/json")]
+        [SwaggerOperation(Summary = "Recompute League of Legends match stats, ratings, and MVP/ACE from the database.")]
+        [SwaggerResponse(200, "Recomputation summary.", typeof(RecomputeLoLGameStatsResultDto))]
+        [SwaggerResponse(401, "Unauthorized.")]
+        [SwaggerResponse(403, "Not enough roles.")]
+        [SwaggerResponse(500, "Unknown error happened.")]
+        public async Task<IActionResult> RecomputeStats(DateTime? since = null, int? playerId = null, string? matchId = null)
+        {
+            return this.Ok(await this.mediator.Send(new RecomputeLoLGameStatsCommand
+            {
+                Since = since,
+                PlayerId = playerId,
+                MatchId = matchId,
+            }));
         }
 
         private IActionResult CustomImportResult(ImportCustomLoLGameOutcome outcome)

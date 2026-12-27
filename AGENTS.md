@@ -170,6 +170,14 @@ Persistence`.
   `itemId` du titre (hypothèse : c'est ce que `preferences.title` de challenges-v1 renvoie ; un titre inconnu
   reste sans nom plutôt qu'avec un autre). La collection (`collection`) ne relit que `PokelolProfile` : aucune
   donnée en double.
+- **Notation des parties et MVP/ACE** (`LoLGameParticipantStatCalculator`, v2 depuis la 8.17.0) : 5 piliers
+  orthogonaux sur 10 (`CombatScore`, `ImpactScore` multi-canal Offensif/Frontline/Enchanteur, `LaneScore` à
+  14 min face au vis-à-vis, `EconomyScore`, `MacroScore` objectifs + vision) pondérés par rôle (+ profil ARAM /
+  sans rôle), normalisés par sigmoïdes sans plafonnement brutal, et départagés de façon déterministe
+  (`Rating` → `KillParticipationPercent` → `Kda` → `GoldEarned`). Dégradation propre sans `Challenges` ni
+  timeline (customs) : les totaux bruts déjà stockés sont préservés et les piliers absents (`LaneScore`,
+  `MacroScore`) restent `null` avec redistribution de leur poids. Recalcul hors ligne sans appel Riot via
+  `POST lol/Match/stats/recompute` (`since`, `playerId`, `matchId`, admin).
 
 ### Valorant (HenrikDev)
 

@@ -1329,6 +1329,21 @@ namespace GameOn.Persistence
                 entity.Property(e => e.Rating)
                     .HasColumnName("rating");
 
+                entity.Property(e => e.CombatScore)
+                    .HasColumnName("combat_score");
+
+                entity.Property(e => e.ImpactScore)
+                    .HasColumnName("impact_score");
+
+                entity.Property(e => e.LaneScore)
+                    .HasColumnName("lane_score");
+
+                entity.Property(e => e.EconomyScore)
+                    .HasColumnName("economy_score");
+
+                entity.Property(e => e.MacroScore)
+                    .HasColumnName("macro_score");
+
                 entity.Property(e => e.ComputedOn)
                     .HasColumnName("computed_on");
 

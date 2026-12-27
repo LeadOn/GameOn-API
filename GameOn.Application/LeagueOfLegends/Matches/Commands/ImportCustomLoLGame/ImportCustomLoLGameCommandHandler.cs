@@ -1,4 +1,4 @@
-﻿// <copyright file="ImportCustomLoLGameCommandHandler.cs" company="LeadOn's Corp'">
+// <copyright file="ImportCustomLoLGameCommandHandler.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -285,8 +285,6 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             // Flushing now assigns the participants' identity IDs, which DetermineMvpAndAce needs below.
             await this.context.SaveChangesAsync(cancellationToken);
 
-            ComputeParticipantStats(participantsInDb, game);
-
             matchInDb.GameId = game.GameId;
 
             // The payload comes from a League client: what does not fit its column is cut, not refused.
@@ -297,8 +295,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             matchInDb.FrameInterval = DetermineFrameInterval(framesInDb);
             matchInDb.IsRemake = game.Participants.All(x => x.Stats?.GameEndedInEarlySurrender ?? false);
 
-            var queueExists = await this.context.LeagueOfLegendsQueues.AnyAsync(x => x.Id == game.QueueId, cancellationToken);
-            matchInDb.QueueId = queueExists ? game.QueueId : null;
+            var queue = await this.context.LeagueOfLegendsQueues
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == game.QueueId, cancellationToken);
+            matchInDb.QueueId = queue?.Id;
+
+            ComputeParticipantStats(participantsInDb, framesInDb, game, queue?.Map);
 
             matchInDb.WinningTeamId = matchInDb.IsRemake
                 ? null
@@ -347,13 +349,20 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
             => new ImportCustomLoLGameOutcome { Status = status, Message = message };
 
         /// <summary>
-        /// Computes each participant's derived stats from their end of game totals. The Riot import
-        /// path reads those from the last timeline frame instead, which the client's timeline doesn't
-        /// carry: a throwaway frame is built here to feed the shared calculator the very same values.
+        /// Computes each participant's derived stats from their end of game totals alongside any client
+        /// timeline frames (used for the 14-minute lane comparison and objective events). The Riot import
+        /// path reads end-of-game totals from the last timeline frame instead, which a timeline-less custom
+        /// doesn't carry: throwaway snapshots are built here to feed the shared calculator the exact same values.
         /// </summary>
         /// <param name="participants">The participants, already persisted (their IDs are needed).</param>
+        /// <param name="frames">The client timeline frames, if any.</param>
         /// <param name="game">The client payload they were built from.</param>
-        private static void ComputeParticipantStats(List<LoLGameParticipant> participants, LcuGameDto game)
+        /// <param name="queueMap">Optional map name from <see cref="LoLQueue.Map"/>.</param>
+        private static void ComputeParticipantStats(
+            List<LoLGameParticipant> participants,
+            List<LoLGameTimelineFrame> frames,
+            LcuGameDto game,
+            string? queueMap)
         {
             var statsByParticipantId = game.Participants
                 .GroupBy(x => x.ParticipantId)
@@ -365,41 +374,37 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
                 .ToDictionary(x => x.Entity, x => statsByParticipantId[x.Payload.ParticipantId]);
 
             var durationMs = (int)Math.Min(int.MaxValue, game.GameDuration * 1000);
+            var endOfGameFrames = new Dictionary<string, LoLGameTimelineFrameParticipant>(StringComparer.Ordinal);
+            var fallbackWards = new Dictionary<string, (int WardsPlaced, int WardsKilled)>(StringComparer.Ordinal);
 
-            foreach (var team in participants.GroupBy(x => x.TeamId))
+            foreach (var participant in participants)
             {
-                var teamKills = team.Sum(x => x.Kills);
-                var teamDamage = team.Sum(x => payloadByEntity[x].TotalDamageDealtToChampions);
+                var stats = payloadByEntity[participant];
 
-                foreach (var participant in team)
+                endOfGameFrames[participant.Puuid] = new LoLGameTimelineFrameParticipant
                 {
-                    var stats = payloadByEntity[participant];
+                    ParticipantPUUID = participant.Puuid,
+                    MinionsKilled = stats.TotalMinionsKilled,
+                    JungleMinionsKilled = stats.NeutralMinionsKilled,
+                    TotalGold = stats.GoldEarned,
+                    TotalDamageDoneToChampions = stats.TotalDamageDealtToChampions,
+                    PhysicalDamageDoneToChampions = stats.PhysicalDamageDealtToChampions,
+                    MagicDamageDoneToChampions = stats.MagicDamageDealtToChampions,
+                    TrueDamageDoneToChampions = stats.TrueDamageDealtToChampions,
+                    TotalDamageTaken = stats.TotalDamageTaken,
+                    TimeEnemySpentControlled = stats.TimeCCingOthers * 1000,
+                };
 
-                    var lastFrame = new LoLGameTimelineFrameParticipant
-                    {
-                        ParticipantPUUID = participant.Puuid,
-                        MinionsKilled = stats.TotalMinionsKilled,
-                        JungleMinionsKilled = stats.NeutralMinionsKilled,
-                        TotalGold = stats.GoldEarned,
-                        TotalDamageDoneToChampions = stats.TotalDamageDealtToChampions,
-                        PhysicalDamageDoneToChampions = stats.PhysicalDamageDealtToChampions,
-                        MagicDamageDoneToChampions = stats.MagicDamageDealtToChampions,
-                        TrueDamageDoneToChampions = stats.TrueDamageDealtToChampions,
-                        TotalDamageTaken = stats.TotalDamageTaken,
-                        TimeEnemySpentControlled = stats.TimeCCingOthers * 1000,
-                    };
-
-                    participant.Stats = LoLGameParticipantStatCalculator.Compute(
-                        participant,
-                        teamKills,
-                        teamDamage,
-                        lastFrame,
-                        durationMs,
-                        stats.WardsPlaced,
-                        stats.WardsKilled,
-                        participant.Stats);
-                }
+                fallbackWards[participant.Puuid] = (stats.WardsPlaced, stats.WardsKilled);
             }
+
+            LoLGameParticipantStatCalculator.ComputeAll(
+                participants,
+                frames,
+                queueMap,
+                endOfGameFrames,
+                durationMs,
+                fallbackWards);
         }
 
         /// <summary>

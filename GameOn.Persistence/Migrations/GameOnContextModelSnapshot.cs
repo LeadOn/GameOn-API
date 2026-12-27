@@ -1377,6 +1377,10 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("int")
                         .HasColumnName("lol_game_participant_id");
 
+                    b.Property<double?>("CombatScore")
+                        .HasColumnType("float")
+                        .HasColumnName("combat_score");
+
                     b.Property<DateTime>("ComputedOn")
                         .HasColumnType("datetime2")
                         .HasColumnName("computed_on");
@@ -1401,6 +1405,10 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("int")
                         .HasColumnName("damage_taken");
 
+                    b.Property<double?>("EconomyScore")
+                        .HasColumnType("float")
+                        .HasColumnName("economy_score");
+
                     b.Property<int>("GameDurationSeconds")
                         .HasColumnType("int")
                         .HasColumnName("game_duration_seconds");
@@ -1413,6 +1421,10 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("float")
                         .HasColumnName("gold_per_minute");
 
+                    b.Property<double?>("ImpactScore")
+                        .HasColumnType("float")
+                        .HasColumnName("impact_score");
+
                     b.Property<double>("Kda")
                         .HasColumnType("float")
                         .HasColumnName("kda");
@@ -1420,6 +1432,14 @@ namespace GameOn.Persistence.Migrations
                     b.Property<double>("KillParticipationPercent")
                         .HasColumnType("float")
                         .HasColumnName("kill_participation_percent");
+
+                    b.Property<double?>("LaneScore")
+                        .HasColumnType("float")
+                        .HasColumnName("lane_score");
+
+                    b.Property<double?>("MacroScore")
+                        .HasColumnType("float")
+                        .HasColumnName("macro_score");
 
                     b.Property<int>("MagicDamageToChampions")
                         .HasColumnType("int")
