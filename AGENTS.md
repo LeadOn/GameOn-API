@@ -224,7 +224,7 @@ Persistence`.
   contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run n'est marquée « ancienne version »
   (`Outdated`, `PokelolEngine.IsOutdated`) que sous `LatestMajorVersion` : une version **mineure** (v3 : des valeurs
   retouchées) bumpe `CurrentVersion` seul ; ne déplacer `LatestMajorVersion` que pour une version qui change la
-  façon de jouer une run (la v2, puis la v5). Une run existante ne doit jamais casser :
+  façon de jouer une run (la v2, la v5, puis la v6). Une run existante ne doit jamais casser :
   les réparations (`UpgradeRun`, `Repair…`, `EnsureKits`) sont **idempotentes** et s'appliquent à la lecture.
 - **Une règle peut aussi vivre dans les valeurs** : les règles sont stockées entières dans chaque run. Une
   nouvelle mécanique est un champ **nullable** de `PokelolRules` (null = comportement d'avant), rempli pour les
@@ -248,7 +248,7 @@ Persistence`.
     `scripts/generate_pokelol_skin_values.cs` : prix boutique de Meraki, sinon la rareté de CommunityDragon), complété à
     l'exécution par la rareté pour les skins sortis depuis. Data Dragon liste aussi les **chromas**, sans image : passer
     par `DataDragonChampion.RealSkins`, jamais par `Skins`, pour choisir un skin.
-  - **Accès au PC** : un changement d'équipe toutes les `PcAccessMin` à `PcAccessMax` games (8 à 14, tiré sur
+  - **Accès au PC** : un changement d'équipe toutes les `PcAccessMin` à `PcAccessMax` games (8 à 14, 10 à 25 depuis la v6, tiré sur
     `LastPcAccess`) ; la run n'en dit que la fourchette (`PcAccess`).
   - **Coffres** : un objectif réussi ajoute un `PokelolLootBox` ; l'action `loot-open` tire son objet
     (`PokelolRuleBook.Loot`, jamais vendu) : boisson (repos), baie (négligence), clé du PC, Poké Ball, parfum de capture.
@@ -262,10 +262,52 @@ Persistence`.
     volés reviennent. Une victoire à la 1re game les ramène,
     sinon la durée tirée, que **rien ne sert au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
+- **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
+  - **Points de vie** : 50 par champion (`ChampionHp`), 2 perdus par mort, le double sur un critique (5 %), rien sur une
+    esquive (5 %), le tout × 3 dans une défaite (`DefeatHpFactor`), × 5 dans un abandon (`SurrenderHpFactor`, lu
+    dans `GameEndedInSurrender` du participant, faux sur une game importée avant le 2026-12-29). Une défaite ne tue plus d'elle-même ; à 0 PV le
+    champion est mort, même dans une victoire (`DeathCause` = `hp`). `rec.Wounds` dit ce que la game a coûté. `Hp` est
+    `null` sur une run plus ancienne. `DefeatKills` et `AffinityShiny` ne servent plus qu'aux runs d'avant.
+  - **Statuts** (`Ailment`, un seul à la fois) : mourir contre un champion de `PokelolRuleBook.Ailing` peut empoisonner
+    ou brûler (20 % par mort : 1 PV par tranche de 5 minutes jouées, pendant 3 à 5 games **jouées avec lui** ; le poison ne tue jamais, il laisse 1 PV, la brûlure peut tuer) ou geler (20 % :
+    impossible à jouer à la prochaine game qui compte). Gelé et au repos se testent ensemble par `IsOut` / `IsBlocked`.
+  - **Soins** : Potion (20 PV, boutique et coffres, `LootOf`), Antidote, Anti-brûle, Antigel, au PC aussi. Le **Rappel** est le
+    seul retour possible : niveau gardé, affinité à 0, la moitié des PV. Le **Centre Pokémon** est sur le chemin toutes
+    les 12 à 18 games (`CenterIn`, annoncé) : il soigne toute l'équipe, PV et statuts, pas le PC. Rare exprès : toutes les
+    8 à 12 games, il effaçait les trois quarts des statuts et les soins ne servaient à rien.
+  - **PC piégé** : 5 % des ouvertures (`PcIsTrapped`, jamais avec un PC vide) échangent l'équipe au hasard avec le PC au
+    lieu de donner un changement d'équipe ; il reste toujours quelqu'un à jouer.
+  - **Changements d'équipe** : à utiliser avant la prochaine game, sinon perdus (`LoseTeamChanges`), ticket et clé compris.
+    Tout ce qui en donne passe par `GiveTeamChanges`.
+  - **Météo** (`Engine/PokelolEngine.Weather.cs`, `dto.weather`) : tirée entre deux games (`WeatherChances`, plus l'effet pèse,
+    plus elle est rare), elle dure 1 à 3 games ; jamais avant une capture, un objectif, un double XP ou après un vol. Soleil et
+    pluie soignent l'équipe avant chaque game, orage = critique à 15 %, neige = 5 % de geler par mort, blizzard = 1 PV par
+    5 minutes, brouillard = game en Remplissage, esquive à 10 %. Le front dit `Autofill` sur `me/live` quand le client l'a
+    vu ; `false` seul prive la game de ses récompenses (`IgnoredFog`), `null` fait confiance.
+  - **Annoncé avant d'agir** : une game lancée avant l'annonce (`Follows`, 5 minutes de marge pour la file et la sélection)
+    ne subit pas la météo, ne l'use pas, et ne fait pas perdre un changement d'équipe.
+  - **Pension** (`Engine/PokelolEngine.Daycare.cs`) : sur le chemin toutes les 15 à 25 games (`DaycareIn`), ouverte jusqu'à la
+    prochaine game. L'action `daycare` y laisse deux champions sans maladie (`Parents`), statut `daycare` : ils gardent leur place, ne jouent
+    pas, ne perdent rien, et reviennent après 3 à 5 games avec un œuf pondu au dépôt (les `Traits` n'existent que là). `AwayText`
+    dit pourquoi un champion de l'équipe est absent (`stolen`, `daycare`) : un nouveau statut d'absence s'y ajoute.
+  - **Œufs** : une game avec chaque parent (`ParentGoals`, `ParentGames`), gagnée ou perdue, puis l'œuf éclot. Un parent perdu
+    (`Lost`), ou parti avant sa game, sort de `Roles`, `Regions` et `Pool` ; sans parent, tout champion peut éclore. Les
+    champions de chaque parent sont relevés à la ponte (`PokelolEggParent.Pool`) : une synchro n'a pas les `Traits`.
+  - **Classement** : `GetPokelolLeaderboardQueryHandler.Rank` met les runs d'anciennes règles après les autres, sans place
+    (`Position` nul).
+  - **Or** : une victoire vaut 50, rien d'autre que le MVP (10) et la série de 3 (20) ; les prix se lisent en victoires (2 la
+    potion, 10 le Rappel). Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
+  - **Builds** : le 2e build arrive au niveau 5 et le changement du 1er au niveau 8 (`BuildPerkLevel`). Une game se joue avec
+    un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
+    plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
+    de la victime, même aucun ; ses places vides se fixent en jouant, jamais avec un build trouvé en ligne.
+  - **Shiny** : 1 sur 250. Il suit les règles de tous (build, affinité, repos) mais ses kills capturent deux fois plus
+    souvent (`ShinyDropFactor`) et il porte n'importe quel skin de son champion (`FreeSkins`). Les anciens passe-droits se
+    testent par `IsPrivileged`, jamais par `Shiny` seul.
 - **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les
   juge plus, et la méta ne les sert plus (`SummonerSpells`, `ExtraSpellSlots`, l'action `spell` retirés). Un ancien
   document qui en porte se lit encore : les champs inconnus sont ignorés.
-- **Repos** : un champion à la limite d'affinité se repose (`BlockedByRest`) — sauf si aucun autre champion de
+- **Repos** : un champion à la limite d'affinité se repose (`IsBlocked`, 3 games depuis la v6, 2 avant : `RestGames`) — sauf si aucun autre champion de
   l'équipe ne peut être pris, chacun au repos ou non possédé dans League (`HasOtherPlayable`, avec la liste de
   `ctx.OwnedChampions` quand l'app l'a envoyée) : il joue alors normalement, et la run le dit
   (`ChampionStatus.RestWaived`). La même règle dit quand un repos commence.

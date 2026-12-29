@@ -94,7 +94,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public PokelolRules? Rules { get; set; }
 
         /// <summary>
-        /// Gets or sets the parents chosen for an egg, by champion UID (one for a rare egg, two for a legendary one).
+        /// Gets or sets the parents chosen for an egg, by champion UID (one for a rare egg, two for a legendary one or the daycare).
         /// </summary>
         public List<string>? Parents { get; set; }
 

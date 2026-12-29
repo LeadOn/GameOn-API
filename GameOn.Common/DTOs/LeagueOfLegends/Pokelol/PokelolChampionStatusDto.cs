@@ -18,8 +18,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Resting { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether the champion rests but plays normally all the same: nobody else of the
-        /// team can be played (resting too, or not owned in League). Its rest only runs down on games played without it.
+        /// Gets or sets a value indicating whether the champion rests or is frozen but plays normally all the same: nobody else of the
+        /// team can be played (resting or frozen too, or not owned in League). Its rest only runs down on games played without it.
         /// </summary>
         public bool RestWaived { get; set; }
 
@@ -48,5 +48,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the evolution its level allows and it has not had yet (from rules version 5), null without one.
         /// </summary>
         public PokelolEvolutionOfferDto? Evolution { get; set; }
+
+        /// <summary>
+        /// Gets or sets the skins its owner may dress it in whenever they like: a shiny's, every one of its champion (from rules version 6);
+        /// null for any other.
+        /// </summary>
+        public List<PokelolSkinDto>? Skins { get; set; }
     }
 }

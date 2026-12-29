@@ -27,35 +27,59 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="PokelolRules.Revision"/>).
         /// </summary>
-        public const int RulesRevision = 5;
+        public const int RulesRevision = 6;
+
+        /// <summary>
+        /// The health points a potion gives back.
+        /// </summary>
+        public const int PotionHp = 20;
+
+        /// <summary>
+        /// The chance, in percent, that a death is dodged under the fog.
+        /// </summary>
+        public const int FogDodgeChance = 10;
+
+        /// <summary>
+        /// The chance, in percent, that a death is a critical hit in a storm.
+        /// </summary>
+        public const int StormCriticalChance = 15;
+
+        /// <summary>
+        /// The chance, in percent, that a death freezes the champion under the snow, whoever killed it.
+        /// </summary>
+        public const int SnowFreezeChance = 5;
 
         /// <summary>
         /// The shop.
         /// </summary>
         public static readonly IReadOnlyList<PokelolShopItem> ShopItems = new List<PokelolShopItem>
         {
-            new PokelolShopItem { Id = "revive", Name = "Rappel", Price = 2000, Description = "Ramène un champion mort au combat. Il revient au PC, niveau conservé.", Target = "dead" },
-            new PokelolShopItem { Id = "treat", Name = "Friandise", Price = 150, Description = "Un champion de l’équipe n’est plus triste : affinité à 2, oubli remis à zéro.", Target = "team" },
-            new PokelolShopItem { Id = "bond", Name = "Lien d’amitié", Price = 350, Description = "Un champion de l’équipe gagne 3 d’affinité (sans aller jusqu’au repos), oubli remis à zéro.", Target = "team" },
-            new PokelolShopItem { Id = "obey", Name = "Potion de calme", Price = 200, Description = "Un champion au repos (affinité au maximum) se remet sur pied : il peut rejouer tout de suite.", Target = "team" },
-            new PokelolShopItem { Id = "teamTicket", Name = "Ticket d’équipe", Price = 250, Description = "+1 changement d’équipe, sans attendre que le PC s’ouvre.", Instant = true },
-            new PokelolShopItem { Id = "reroll", Name = "Relance de roue", Price = 300, Description = "Relance une roue de capture déjà tournée, avant de valider." },
-            new PokelolShopItem { Id = "slot", Name = "Place en plus", Price = 1200, Description = "Ajoute une place dans l’équipe (jusqu’à 8).", Instant = true, Max = 2 },
-            new PokelolShopItem { Id = "egg_common", Name = "Œuf mystère", Price = 300, Description = "Deux de tes champions tirés au sort fusionnent : il en sortira un champion du poste ou de la région de l’un d’eux.", Instant = true, Egg = "common", ChosenParents = 0 },
-            new PokelolShopItem { Id = "egg_rare", Name = "Œuf croisé", Price = 700, Description = "Tu choisis un parent, l’autre est tiré au sort parmi tes champions.", Instant = true, Egg = "rare", ChosenParents = 1 },
-            new PokelolShopItem { Id = "egg_legend", Name = "Œuf sur mesure", Price = 1500, Description = "Tu choisis les deux parents.", Instant = true, Egg = "legend", ChosenParents = 2 },
+            new PokelolShopItem { Id = "potion", Category = "care", Name = "Potion", Price = 100, Description = $"Rend {PotionHp} PV à un champion, dans l’équipe comme au PC.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
+            new PokelolShopItem { Id = "antidote", Category = "care", Name = "Antidote", Price = 50, Description = "Soigne un champion empoisonné.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
+            new PokelolShopItem { Id = "burnHeal", Category = "care", Name = "Anti-brûle", Price = 50, Description = "Soigne un champion brûlé.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
+            new PokelolShopItem { Id = "iceHeal", Category = "care", Name = "Antigel", Price = 50, Description = "Dégèle un champion : il peut jouer dès la prochaine game.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
+            new PokelolShopItem { Id = "revive", Category = "care", Name = "Rappel", Price = 500, Description = "Le seul moyen de ramener un champion mort au combat. Il garde son niveau et revient au PC sans affinité, avec la moitié de ses PV.", Target = "dead" },
+            new PokelolShopItem { Id = "treat", Category = "bond", Name = "Friandise", Price = 75, Description = "Un champion de l’équipe n’est plus triste : affinité à 2, oubli remis à zéro.", Target = "team" },
+            new PokelolShopItem { Id = "bond", Category = "bond", Name = "Lien d’amitié", Price = 150, Description = "Un champion de l’équipe gagne 3 d’affinité (sans aller jusqu’au repos), oubli remis à zéro.", Target = "team" },
+            new PokelolShopItem { Id = "obey", Category = "bond", Name = "Potion de calme", Price = 100, Description = "Un champion au repos (affinité au maximum) se remet sur pied : il peut rejouer tout de suite.", Target = "team" },
+            new PokelolShopItem { Id = "teamTicket", Category = "team", Name = "Ticket d’équipe", Price = 200, Description = "+1 changement d’équipe, sans attendre que le PC s’ouvre. À utiliser avant ta prochaine game.", Instant = true },
+            new PokelolShopItem { Id = "reroll", Category = "capture", Name = "Relance de roue", Price = 150, Description = "Relance une roue de capture déjà tournée, avant de valider." },
+            new PokelolShopItem { Id = "slot", Category = "team", Name = "Place en plus", Price = 750, Description = "Ajoute une place dans l’équipe (jusqu’à 8).", Instant = true, Max = 2 },
+            new PokelolShopItem { Id = "egg_common", Category = "capture", Name = "Œuf mystère", Price = 400, Description = "Deux de tes champions tirés au sort fusionnent : il en sortira un champion du poste ou de la région de l’un d’eux.", Instant = true, Egg = "common", ChosenParents = 0 },
+            new PokelolShopItem { Id = "egg_rare", Category = "capture", Name = "Œuf croisé", Price = 700, Description = "Tu choisis un parent, l’autre est tiré au sort parmi tes champions.", Instant = true, Egg = "rare", ChosenParents = 1 },
+            new PokelolShopItem { Id = "egg_legend", Category = "capture", Name = "Œuf sur mesure", Price = 1000, Description = "Tu choisis les deux parents.", Instant = true, Egg = "legend", ChosenParents = 2 },
         };
 
         /// <summary>
-        /// The items a chest may hold (rules version 5), with the chance of each, never sold.
+        /// The items only a chest may hold (rules version 5), with the weight of each, never sold. See <see cref="LootOf"/>.
         /// </summary>
         public static readonly IReadOnlyList<(PokelolShopItem Item, int Weight)> Loot = new List<(PokelolShopItem Item, int Weight)>
         {
-            (new PokelolShopItem { Id = "drink", Name = "Boisson fraîche", Description = "Un champion au repos (affinité au maximum) perd un cran de fatigue : il peut rejouer tout de suite.", Target = "team", Rarity = "common" }, 30),
-            (new PokelolShopItem { Id = "berry", Name = "Baie du souvenir", Description = "Un champion négligé (à 0 d’affinité) oublie une game sans lui.", Target = "team", Rarity = "common" }, 30),
-            (new PokelolShopItem { Id = "pcKey", Name = "Clé du PC", Description = "Ouvre le PC tout de suite : +1 changement d’équipe.", Target = "run", Rarity = "rare" }, 18),
-            (new PokelolShopItem { Id = "ball", Name = "Poké Ball", Description = "Ton premier kill sur un champion que tu n’as pas dans la run le capture à coup sûr. Elle attend l’occasion.", Target = "run", Rarity = "epic" }, 12),
-            (new PokelolShopItem { Id = "lure", Name = "Parfum de capture", Description = "Ta prochaine game est une game de capture.", Target = "run", Rarity = "legendary" }, 10),
+            (new PokelolShopItem { Id = "drink", Category = "bond", Name = "Boisson fraîche", Description = "Un champion au repos (affinité au maximum) perd un cran de fatigue : il peut rejouer tout de suite.", Target = "team", Rarity = "common" }, 30),
+            (new PokelolShopItem { Id = "berry", Category = "bond", Name = "Baie du souvenir", Description = "Un champion négligé (à 0 d’affinité) oublie une game sans lui.", Target = "team", Rarity = "common" }, 30),
+            (new PokelolShopItem { Id = "pcKey", Category = "team", Name = "Clé du PC", Description = "Ouvre le PC tout de suite : +1 changement d’équipe, à utiliser avant ta prochaine game.", Target = "run", Rarity = "rare" }, 18),
+            (new PokelolShopItem { Id = "ball", Category = "capture", Name = "Poké Ball", Description = "Ton premier kill sur un champion que tu n’as pas dans la run le capture à coup sûr. Elle attend l’occasion.", Target = "run", Rarity = "epic" }, 12),
+            (new PokelolShopItem { Id = "lure", Category = "capture", Name = "Parfum de capture", Description = "Ta prochaine game est une game de capture.", Target = "run", Rarity = "legendary" }, 10),
         };
 
         /// <summary>
@@ -65,6 +89,32 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         {
             [400] = "Normale (draft)", [420] = "Classée Solo/Duo", [430] = "Normale (aveugle)", [440] = "Classée Flex", [480] = "Swiftplay", [490] = "Normale (partie rapide)",
         };
+
+        /// <summary>
+        /// The weathers (from rules version 6): their name, what they do. Each lasts 1 to 3 games; their odds are the rules' (<see cref="PokelolRules.WeatherChances"/>).
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, (string Name, string Effect)> Weathers = new Dictionary<string, (string, string)>
+        {
+            ["sun"] = ("Grand soleil", "Il dégèle ton équipe avant chaque game."),
+            ["rain"] = ("Pluie", "Elle éteint les brûlures de ton équipe avant chaque game."),
+            ["fog"] = ("Brouillard", $"Joue en Remplissage (autofill). Chaque mort a {FogDodgeChance} % de chance d’être esquivée."),
+            ["storm"] = ("Orage", $"Chaque mort a {StormCriticalChance} % de chance d’être un coup critique."),
+            ["snow"] = ("Neige", $"Chaque mort a {SnowFreezeChance} % de chance de geler ton champion, face à n’importe quel adversaire."),
+            ["blizzard"] = ("Blizzard", "Le champion joué perd 1 PV toutes les 5 minutes de jeu."),
+        };
+
+        /// <summary>
+        /// The champions who poison, burn or freeze whoever they kill (from rules version 6), by Data Dragon ID.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> Ailing = new[]
+        {
+            (Kind: "poison", Ids: "Teemo Singed Twitch Cassiopeia KogMaw Elise Zyra Renata"),
+            (Kind: "burn", Ids: "Brand Annie Smolder Rumble Shyvana Ornn Milio AurelionSol"),
+            (Kind: "freeze", Ids: "Anivia Lissandra Ashe Sejuani Braum Nunu Trundle"),
+        }.SelectMany(x => x.Ids.Split(' ').Select(id => (id, x.Kind))).ToDictionary(x => x.id, x => x.Kind);
+
+        // A potion's weight in a chest, beside the items of Loot (100 in all): about one chest in three.
+        private const int PotionWeight = 45;
 
         // What each level unlocks, evolutions aside (LevelPerksOf).
         private static readonly IReadOnlyDictionary<int, string> LevelPerks = new Dictionary<int, string>
@@ -131,6 +181,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public static Dictionary<int, string> LevelPerksOf(int version)
         {
             var perks = LevelPerks.ToDictionary(x => x.Key, x => x.Value);
+            if (version >= PokelolEngine.RulesV6)
+            {
+                perks[5] = "Un 2e build, et ses objets en plus à rechoisir · 4 objets en plus";
+                perks[8] = "Changer son build, pas ses runes (1 fois) · 7 objets en plus";
+            }
+
             if (version >= PokelolEngine.RulesV5)
             {
                 perks[PokelolEngine.FirstEvolutionLevel] = $"Évolution : il prend un de tes skins · {perks[PokelolEngine.FirstEvolutionLevel]}";
@@ -145,19 +201,28 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
+        /// The level that unlocks a second build or the change of the first: the two swapped with rules version 6.
+        /// </summary>
+        /// <param name="version">The run's version of the rules.</param>
+        /// <param name="second">Whether the second build is asked for.</param>
+        /// <returns>The level.</returns>
+        public static int BuildPerkLevel(int version, bool second) => second == version >= PokelolEngine.RulesV6 ? 5 : 8;
+
+        /// <summary>
+        /// The items a chest may hold, with the weight of each: a potion too from rules version 6.
+        /// </summary>
+        /// <param name="version">The run's version of the rules.</param>
+        /// <returns>The items.</returns>
+        public static IReadOnlyList<(PokelolShopItem Item, int Weight)> LootOf(int version)
+            => version >= PokelolEngine.RulesV6 ? Loot.Prepend((ShopItems.First(i => i.Id == "potion"), PotionWeight)).ToList() : Loot;
+
+        /// <summary>
         /// The default rules, prices included.
         /// </summary>
         /// <returns>A fresh copy.</returns>
         public static PokelolRules DefaultRules()
         {
-            var rules = new PokelolRules();
-            FillNewRules(rules);
-            foreach (var item in ShopItems)
-            {
-                rules.Prices[item.Id] = item.Price;
-            }
-
-            return rules;
+            return FillNewRules(new PokelolRules());
         }
 
         /// <summary>
@@ -165,7 +230,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// to that day's: affinity up to 3, sad from 6 games at 0 affinity, a growing chance to leave from the 7th, drops
         /// more likely on each takedown and on a support's assists, half the affinity lost for a champion the player does
         /// not own. Rules saved before 2026-12-13 (no <see cref="PokelolRules.Revision"/>) also get a new champion at 0
-        /// affinity; before 2026-12-22 (revision 4), events on one game in four. Only for a run about to start: a run's own rules are
+        /// affinity; before 2026-12-22 (revision 4), events on one game in four; before 2026-12-29 (revision 5), the gold, the
+        /// prices, the shiny odds, the PC and the rest of rules version 6. Only for a run about to start: a run's own rules are
         /// never touched, a run started before keeps playing as it did. Idempotent.
         /// </summary>
         /// <param name="rules">Rules about to start a run.</param>
@@ -192,7 +258,18 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 }
 
                 // Revision 5: events pay chests, no longer gold, and come between the captures.
-                rules.EventChance = 25;
+                if ((rules.Revision ?? 0) < 5)
+                {
+                    rules.EventChance = 25;
+                }
+
+                // Revision 6: little gold (a win, one price unit: two for a potion, ten for a revive), shinies less rare, and a PC
+                // that opens less often, and a longer rest.
+                (rules.WinGold, rules.LossGold, rules.KillGold, rules.MvpGold) = (defaults.WinGold, defaults.LossGold, defaults.KillGold, defaults.MvpGold);
+                rules.ShinyOdds = defaults.ShinyOdds;
+                (rules.PcAccessMin, rules.PcAccessMax) = (defaults.PcAccessMin, defaults.PcAccessMax);
+                rules.RestGames = defaults.RestGames;
+                rules.Prices = ShopItems.ToDictionary(item => item.Id, item => item.Price);
                 rules.Revision = RulesRevision;
             }
 
@@ -248,9 +325,28 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         /// <param name="rules">Rules.</param>
         /// <param name="n">Takedown number on that champion, from 1.</param>
+        /// <param name="factor">What the chance is multiplied by (<see cref="DropFactor"/>).</param>
         /// <returns>The chance, at most 100.</returns>
-        public static double KillDropChanceAt(PokelolRules rules, int n)
-            => Math.Min(100, rules.KillDropChance + ((Math.Max(1, n) - 1) * Math.Max(0, rules.KillDropStep ?? 0)));
+        public static double KillDropChanceAt(PokelolRules rules, int n, int factor = 1)
+            => Math.Min(100, factor * (rules.KillDropChance + ((Math.Max(1, n) - 1) * Math.Max(0, rules.KillDropStep ?? 0))));
+
+        /// <summary>
+        /// What the chance of a kill drop is multiplied by with the champion played: a shiny's advantage from rules version 6.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="played">Champion played.</param>
+        /// <returns>The factor.</returns>
+        public static int DropFactor(PokelolRunState run, PokelolChampion? played)
+            => played?.Shiny == true && run.Version >= PokelolEngine.RulesV6 ? run.Rules.ShinyDropFactor : 1;
+
+        /// <summary>
+        /// Whether a champion has a shiny's former privileges: any build, and an affinity that does not count (before rules
+        /// version 6).
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="shiny">Whether the champion is a shiny.</param>
+        /// <returns>True when it has.</returns>
+        public static bool IsPrivileged(PokelolRunState run, bool shiny) => shiny && run.Version < PokelolEngine.RulesV6;
 
         /// <summary>
         /// How many takedowns on one champion roll for its drop: the kills, and in a game played support the assists too
@@ -276,9 +372,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="gameId">Riot game ID, the seed.</param>
         /// <param name="championKey">Champion killed.</param>
         /// <param name="rolls">How many takedowns roll (<see cref="DropRolls"/>).</param>
+        /// <param name="factor">What the chance is multiplied by (<see cref="DropFactor"/>).</param>
         /// <returns>The takedown number, from 1; 0 without a drop.</returns>
-        public static int DropHit(PokelolRules rules, string gameId, string championKey, int rolls)
-            => rules.KillDropChance <= 0 ? 0 : Enumerable.Range(1, Math.Max(0, rolls)).FirstOrDefault(n => PokelolRandom.KillDropRoll(gameId, championKey, n, KillDropChanceAt(rules, n)));
+        public static int DropHit(PokelolRules rules, string gameId, string championKey, int rolls, int factor = 1)
+            => rules.KillDropChance <= 0 ? 0 : Enumerable.Range(1, Math.Max(0, rolls)).FirstOrDefault(n => PokelolRandom.KillDropRoll(gameId, championKey, n, KillDropChanceAt(rules, n, factor)));
 
         /// <summary>
         /// The chance, in percent, that a sad champion leaves at the game that brings it to `idle` games at 0 affinity,
@@ -343,6 +440,22 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             r.PcAccessMin = Clamp(r.PcAccessMin, 1, 50);
             r.PcAccessMax = Clamp(r.PcAccessMax, r.PcAccessMin, 50);
             r.RocketChance = Clamp(r.RocketChance, 0, 100);
+            r.ChampionHp = Clamp(r.ChampionHp, 1, 1000);
+            r.DeathHp = Clamp(r.DeathHp, 0, 100);
+            r.DefeatHpFactor = Clamp(r.DefeatHpFactor, 1, 20);
+            r.SurrenderHpFactor = Clamp(r.SurrenderHpFactor, 1, 20);
+            r.DodgeChance = Clamp(r.DodgeChance, 0, 100);
+            r.CriticalChance = Clamp(r.CriticalChance, 0, 100 - r.DodgeChance);
+            r.AilmentChance = Clamp(r.AilmentChance, 0, 100);
+            r.FreezeChance = Clamp(r.FreezeChance, 0, 100);
+            r.CenterMin = Clamp(r.CenterMin, 1, 50);
+            r.CenterMax = Clamp(r.CenterMax, r.CenterMin, 50);
+            r.DaycareMin = Clamp(r.DaycareMin, 1, 100);
+            r.DaycareMax = Clamp(r.DaycareMax, r.DaycareMin, 100);
+            r.PcTrapChance = Clamp(r.PcTrapChance, 0, 100);
+            r.ShinyDropFactor = Clamp(r.ShinyDropFactor, 1, 20);
+            var chances = r.WeatherChances ?? new Dictionary<string, int>();
+            r.WeatherChances = new PokelolRules().WeatherChances.ToDictionary(x => x.Key, x => Clamp(chances.GetValueOrDefault(x.Key, x.Value), 0, 100));
             r.NormalPoints = r.NormalPoints == "flat" ? "flat" : "mmr";
             r.WinGold = Clamp(r.WinGold, 0, 5000);
             r.LossGold = Clamp(r.LossGold, 0, 5000);
@@ -520,27 +633,45 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         /// <summary>
         /// Whether a champion rests: its affinity reached the limit, so it cannot be played until the games of its
-        /// rest are done (never a shiny). A game played with it does not count.
+        /// rest are done (never a shiny before rules version 6). A game played with it does not count.
         /// </summary>
         /// <param name="champion">Champion.</param>
         /// <returns>True when resting.</returns>
         public static bool IsResting(PokelolChampion? champion)
-            => champion is not null && !champion.Shiny && champion.Status == "alive" && champion.RestLeft > 0;
+            => champion is not null && champion.Status == "alive" && champion.RestLeft > 0;
 
         /// <summary>
-        /// Whether a resting champion cannot be played: only while another champion of the team can. When nobody
-        /// else can (a lone champion, every other one resting too or not owned in League), it plays and the game counts —
+        /// Whether a champion is out for its next game: resting, or frozen (from rules version 6).
+        /// </summary>
+        /// <param name="champion">Champion.</param>
+        /// <returns>True when it is.</returns>
+        public static bool IsOut(PokelolChampion? champion)
+            => IsResting(champion) || (champion is not null && champion.Status == "alive" && champion.Ailment?.Kind == "freeze");
+
+        /// <summary>
+        /// Whether a champion can be played at the next game: living, neither resting nor frozen, and owned in League when the
+        /// owned champions are known.
+        /// </summary>
+        /// <param name="champion">Champion.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
+        /// <returns>True when it can.</returns>
+        public static bool IsPlayable(PokelolChampion champion, ISet<string>? ownedChampions)
+            => champion.Status == "alive" && !IsOut(champion) && CanPick(champion, ownedChampions);
+
+        /// <summary>
+        /// Whether a champion resting or frozen cannot be played: only while another champion of the team can. When nobody
+        /// else can (a lone champion, every other one out too or not owned in League), it plays and the game counts —
         /// otherwise no game would count any more, and a rest only ends on games that count.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="champion">Champion.</param>
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
         /// <returns>True when a game played with it does not count.</returns>
-        public static bool BlockedByRest(PokelolRunState run, PokelolChampion? champion, ISet<string>? ownedChampions = null)
-            => IsResting(champion) && HasOtherPlayable(run, champion!, ownedChampions);
+        public static bool IsBlocked(PokelolRunState run, PokelolChampion? champion, ISet<string>? ownedChampions = null)
+            => IsOut(champion) && HasOtherPlayable(run, champion!, ownedChampions);
 
         /// <summary>
-        /// Whether the team has another living champion that can be played: not resting, and owned in League when the
+        /// Whether the team has another living champion that can be played: neither resting nor frozen, and owned in League when the
         /// owned champions are known (since 2026-12-13: a champion the player cannot pick is no fallback). Without one,
         /// a resting champion plays normally.
         /// </summary>
@@ -549,7 +680,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown (then every champion counts).</param>
         /// <returns>True when someone else can be played.</returns>
         public static bool HasOtherPlayable(PokelolRunState run, PokelolChampion champion, ISet<string>? ownedChampions = null)
-            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && c.Status == "alive" && !IsResting(c) && CanPick(c, ownedChampions));
+            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && IsPlayable(c, ownedChampions));
 
         /// <summary>
         /// Whether the player can pick a champion in League.
@@ -691,13 +822,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         {
             var risks = new List<PokelolLeaveRisk>();
             var r = run.Rules;
-            if (champion.Status == "alive" && !champion.Shiny && run.Pc.Contains(champion.Uid))
+            if (champion.Status == "alive" && !IsPrivileged(run, champion.Shiny) && run.Pc.Contains(champion.Uid))
             {
                 // On the PC a champion never leaves: its affinity only drops to 0.
                 return risks;
             }
 
-            if (champion.Status != "alive" || champion.Shiny || !run.Team.Contains(champion.Uid) || champion.Affinity > 0)
+            if (champion.Status != "alive" || IsPrivileged(run, champion.Shiny) || !run.Team.Contains(champion.Uid) || champion.Affinity > 0)
             {
                 return risks;
             }
@@ -770,9 +901,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// The bonus a win streak earns, if any.
         /// </summary>
         /// <param name="streak">Streak length.</param>
+        /// <param name="version">The run's version of the rules: less gold from version 6.</param>
         /// <returns>Gold, team changes, egg rarity and text, or null.</returns>
-        public static (int Gold, int TeamChanges, string? Egg, string Text)? StreakBonus(int streak) => streak switch
+        public static (int Gold, int TeamChanges, string? Egg, string Text)? StreakBonus(int streak, int version) => streak switch
         {
+            3 when version >= PokelolEngine.RulesV6 => (20, 0, null, "+20 or"),
+            5 when version >= PokelolEngine.RulesV6 => (0, 1, null, "1 changement d’équipe"),
             3 => (50, 0, null, "+50 or"),
             5 => (100, 1, null, "+100 or et 1 changement d’équipe"),
             7 => (0, 0, "egg_common", "un bon pour un œuf mystère"),

@@ -193,6 +193,13 @@ namespace GameOn.External.RiotGames.Models.DTOs
         public bool GameEndedInEarlySurrender { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the game ended in a surrender, whichever team gave up; false on
+        /// a game stored before 2026-12-29.
+        /// </summary>
+        [JsonProperty("gameEndedInSurrender")]
+        public bool GameEndedInSurrender { get; set; }
+
+        /// <summary>
         /// Gets or sets Item 0.
         /// </summary>
         [JsonProperty("item0")]

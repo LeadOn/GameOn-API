@@ -46,7 +46,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 AvgAbs = normal ? null : avgAbs,
                 AvgElo = normal ? "Normale" : avgAbs is not null ? PokelolRanks.ShortLabel(PokelolRanks.FromAbs(avgAbs.Value)) : "—",
                 PeakElo = peak is null ? "—" : normal ? $"{peak} pts" : PokelolRanks.ShortLabel(PokelolRanks.FromAbs(peak.Value)),
-                Alive = run.Champions.Count(c => c.Status is "alive" or "stolen"),
+                Alive = run.Champions.Count(c => c.Status is "alive" or "stolen" or "daycare"),
                 Fallen = run.Champions.Count(c => c.Status is "dead" or "gone"),
                 Champions = run.Champions.Count,
                 Captures = How("wheel"),
@@ -99,6 +99,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 StartedOn = run.StartedOn,
                 EndedOn = run.EndedOn,
                 Rank = run.Rank,
+                Weather = PokelolEngine.Weather(run),
                 Summary = Summary(run, now),
                 Team = team,
                 Starter = run.Champions.FirstOrDefault(c => c.ObtainedHow == "starter"),
@@ -125,12 +126,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 status[c.Uid] = new PokelolChampionStatusDto
                 {
                     Resting = PokelolRuleBook.IsResting(c),
-                    RestWaived = PokelolRuleBook.IsResting(c) && run.Team.Contains(c.Uid) && !PokelolRuleBook.HasOtherPlayable(run, c, ctx?.OwnedChampions),
+                    RestWaived = PokelolRuleBook.IsOut(c) && run.Team.Contains(c.Uid) && !PokelolRuleBook.HasOtherPlayable(run, c, ctx?.OwnedChampions),
                     Risks = PokelolRuleBook.LeaveRisks(run, c),
                     ExtraItemSlots = PokelolRuleBook.ExtraSlotsAt(c.Level),
                     EggWait = PokelolRuleBook.EggWait(run, c),
                     EggParent = PokelolRuleBook.CanParentEgg(run, c),
                     Evolution = ctx is null ? null : PokelolEngine.EvolutionOffer(run, c, ctx),
+                    Skins = ctx is null ? null : PokelolEngine.FreeSkins(run, c, ctx.Catalog),
                 };
             }
 
@@ -152,6 +154,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 TradeWait = PokelolEngine.TradeWait(run),
                 LevelPerks = PokelolRuleBook.LevelPerksOf(run.Version),
                 PcAccess = PokelolEngine.PcAccess(run),
+                CenterIn = PokelolEngine.CenterIn(run),
+                DaycareIn = PokelolEngine.DaycareIn(run),
+                Weather = PokelolEngine.Weather(run),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,
             };

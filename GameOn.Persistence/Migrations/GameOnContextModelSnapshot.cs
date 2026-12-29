@@ -683,6 +683,9 @@ namespace GameOn.Persistence.Migrations
                     b.Property<bool>("GameEndedInEarlySurrender")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("GameEndedInSurrender")
+                        .HasColumnType("bit");
+
                     b.Property<int>("HoldPings")
                         .HasColumnType("int");
 

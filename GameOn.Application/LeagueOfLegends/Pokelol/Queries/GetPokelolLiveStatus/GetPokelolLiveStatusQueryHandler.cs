@@ -73,14 +73,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
             // The champion an armed Poké Ball is thrown at: the first one not in the run seen killed, in a game that counts.
             var held = run.Champions.Select(c => c.Key).ToHashSet();
             int Rolls(PokelolLiveEnemyDto enemy) => PokelolRuleBook.DropRolls(run.Rules, enemy.KillsByMe, enemy.AssistsByMe, live.Position);
-            var ballKey = run.LiveSkins?.GameId == live.GameId ? run.LiveSkins?.BallKey : null;
+            var told = run.LiveSkins?.GameId == live.GameId ? run.LiveSkins : null;
+            var ballKey = told?.BallKey;
             if (run.BallArmed && ballKey is null && played is not null)
             {
                 ballKey = enemies.Where(e => Rolls(e) > 0).OrderByDescending(e => e.KillsByMe > 0).Select(e => catalog.ChampionById(e.ChampionId)?.Key).FirstOrDefault(key => key is not null && !held.Contains(key));
             }
 
-            // The skins the enemies wear: a kill drop takes the one of the champion killed, and only the client
-            // knows it. Remembered on the run until the game is applied.
+            // The skins the enemies wear (a kill drop takes the one of the champion killed) and the autofill asked by the fog:
+            // only the client knows them. Remembered on the run until the game is applied.
             if (!string.IsNullOrWhiteSpace(live.GameId))
             {
                 var skins = new Dictionary<string, int>();
@@ -93,9 +94,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                     }
                 }
 
-                if (skins.Count > 0 || ballKey is not null)
+                var autofill = run.Weather?.Kind == "fog" ? live.Autofill ?? told?.Autofill : null;
+                if (skins.Count > 0 || ballKey is not null || autofill is not null)
                 {
-                    await this.runs.RememberLiveSkins(entity.Id, live.GameId, skins, ballKey, cancellationToken);
+                    await this.runs.RememberLiveSkins(entity.Id, new PokelolLiveSkins { GameId = live.GameId, Skins = skins, BallKey = ballKey, Autofill = autofill }, cancellationToken);
                 }
             }
 
@@ -105,17 +107,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 return new PokelolLiveStatusDto { Reason = "Cette partie n’est pas dans la file de ta run : elle ne comptera pas." };
             }
 
-            // A resting champion plays all the same when nobody else could be: resting too, or not owned in League.
-            var ownedInLeague = played is not null && PokelolRuleBook.IsResting(played)
+            // A champion resting or frozen plays all the same when nobody else could be: out too, or not owned in League.
+            var ownedInLeague = played is not null && PokelolRuleBook.IsOut(played)
                 ? (await this.runs.CreateContext(player.Id, run.Account?.Puuid, cancellationToken)).OwnedChampions
                 : null;
-            if (played is not null && PokelolRuleBook.BlockedByRest(run, played, ownedInLeague))
+            if (played is not null && PokelolRuleBook.IsBlocked(run, played, ownedInLeague))
             {
-                var games = $"{played.RestLeft} game{(played.RestLeft > 1 ? "s" : string.Empty)}";
-                return new PokelolLiveStatusDto { Reason = $"{PokelolEngine.Display(played)} se repose (encore {games} sans lui) : la game ne comptera pas." };
+                return new PokelolLiveStatusDto { Reason = $"{PokelolEngine.OutText(played)} : la game ne comptera pas." };
             }
 
-            if (played is not null && run.Rules.CheckBuild && !played.Shiny && !played.Kit.Recorded)
+            if (played is not null && run.Rules.CheckBuild && !PokelolRuleBook.IsPrivileged(run, played.Shiny) && !played.Kit.Recorded)
             {
                 return new PokelolLiveStatusDto { Reason = $"Le build de {PokelolEngine.Display(played)} n’est pas encore fixé : la game ne comptera pas." };
             }
@@ -134,7 +135,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 Capture = PokelolEngine.NextIsCapture(run),
                 DropOnDefeat = run.Rules.DropOnDefeat,
                 Event = PokelolEngine.NextIsCapture(run) ? PokelolRuleBook.CaptureEvent() : run.NextEvent,
-                Build = LiveBuild(played, PokelolEngine.NextIsCapture(run) ? null : run.NextEvent?.Item),
+                Build = LiveBuild(run, played, PokelolEngine.NextIsCapture(run) ? null : run.NextEvent?.Item),
                 Version = catalog.Version,
             };
 
@@ -159,7 +160,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                     continue;
                 }
 
-                if (meta.Key == ballKey || PokelolRuleBook.DropHit(run.Rules, live.GameId, meta.Key, Rolls(enemy)) > 0)
+                if (meta.Key == ballKey || PokelolRuleBook.DropHit(run.Rules, live.GameId, meta.Key, Rolls(enemy), PokelolRuleBook.DropFactor(run, played)) > 0)
                 {
                     status.Drops.Add(new PokelolChampionRef { Key = meta.Key, Id = meta.Id, Name = meta.Name });
                 }
@@ -170,13 +171,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
 
         // The run read here is never saved: its kits can be handed over as they are. The item the game's objective asks for
         // is part of the build in this game.
-        private static PokelolLiveBuild LiveBuild(PokelolChampion played, int? objectiveItem) => new PokelolLiveBuild
+        private static PokelolLiveBuild LiveBuild(PokelolRunState run, PokelolChampion played, int? objectiveItem) => new PokelolLiveBuild
         {
             Uid = played.Uid,
             ChampionId = played.ChampionId,
             Name = PokelolEngine.Display(played),
             Level = played.Level,
-            Shiny = played.Shiny,
+            Shiny = PokelolRuleBook.IsPrivileged(run, played.Shiny),
             Archetype = played.Build,
             Kit = played.Kit,
             Kit2 = played.Kit2,

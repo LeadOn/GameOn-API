@@ -36,7 +36,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <summary>
         /// Champion statuses.
         /// </summary>
-        public static readonly IReadOnlySet<string> ChampionStatuses = new HashSet<string> { "alive", "dead", "gone", "traded", "stolen" };
+        public static readonly IReadOnlySet<string> ChampionStatuses = new HashSet<string> { "alive", "dead", "gone", "traded", "stolen", "daycare" };
+
+        private static readonly IReadOnlySet<string> AilmentKinds = PokelolRuleBook.Ailing.Values.ToHashSet();
 
         /// <summary>
         /// The fingerprint of a stored document. Not the run's `UpdatedOn`: a synchronisation writes an active run
@@ -103,6 +105,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
             CheckPlaces(edited);
             SettleTheft(edited);
+            SettleDaycare(edited);
+            CheckWeather(edited);
 
             if (edited.Gold < 0 || edited.TeamChanges < 0 || edited.SlotsBought < 0 || edited.Inventory.Values.Any(x => x < 0))
             {
@@ -251,10 +255,33 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     throw new PokelolEngineException($"{name} : affinité, repos et inactivité ne sont jamais négatifs.");
                 }
 
+                if (run.Version >= PokelolEngine.RulesV6)
+                {
+                    c.Hp ??= run.Rules.ChampionHp;
+                    if (c.Hp < (c.Status == "alive" ? 1 : 0) || c.Hp > run.Rules.ChampionHp)
+                    {
+                        throw new PokelolEngineException($"{name} : PV hors limites (1 à {run.Rules.ChampionHp}, 0 pour un mort).");
+                    }
+                }
+
+                if (c.Ailment is not null && (c.Ailment.Left < 1 || !AilmentKinds.Contains(c.Ailment.Kind)))
+                {
+                    throw new PokelolEngineException($"{name} : statut de santé inconnu ou déjà passé.");
+                }
+
                 if (c.Kit is null)
                 {
                     throw new PokelolEngineException($"{name} n’a pas de kit.");
                 }
+            }
+        }
+
+        // A weather by hand is one the engine knows, with games left; a run before rules version 6 has none.
+        private static void CheckWeather(PokelolRunState run)
+        {
+            if (run.Weather is { } sky && (run.Version < PokelolEngine.RulesV6 || sky.Left < 1 || !PokelolRuleBook.Weathers.ContainsKey(sky.Kind)))
+            {
+                throw new PokelolEngineException("Météo inconnue, déjà passée ou absente des règles de cette run (weather).");
             }
         }
 
@@ -272,6 +299,22 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             {
                 run.Rocket = stolen.Count == 0 ? null : run.Rocket;
                 run.Rocket?.Uids = stolen;
+            }
+        }
+
+        // The same for the champions left at the daycare: taken back by hand, both, the stay and its egg are dropped.
+        private static void SettleDaycare(PokelolRunState run)
+        {
+            var kept = run.Champions.Where(c => c.Status == "daycare").Select(c => c.Uid).ToList();
+            if (kept.Any(uid => run.Daycare?.Egg is null || run.Daycare.Left < 1 || !run.Team.Contains(uid)))
+            {
+                throw new PokelolEngineException("Un champion « à la Pension » reste dans l’équipe, pendant un séjour (daycare) en cours.");
+            }
+
+            if (run.Daycare?.Egg is not null)
+            {
+                run.Daycare = kept.Count == 0 ? null : run.Daycare;
+                run.Daycare?.Uids = kept;
             }
         }
 

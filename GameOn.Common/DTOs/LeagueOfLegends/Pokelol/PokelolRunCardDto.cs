@@ -58,6 +58,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public PokelolRank? Rank { get; set; }
 
         /// <summary>
+        /// Gets or sets the weather over its next games; null under a clear sky.
+        /// </summary>
+        public PokelolWeatherDto? Weather { get; set; }
+
+        /// <summary>
         /// Gets or sets the report.
         /// </summary>
         public PokelolRunSummaryDto Summary { get; set; } = new PokelolRunSummaryDto();

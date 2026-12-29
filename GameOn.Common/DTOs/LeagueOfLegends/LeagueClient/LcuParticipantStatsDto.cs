@@ -175,5 +175,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.LeagueClient
         /// Gets or sets a value indicating whether the game ended in an early surrender (remake).
         /// </summary>
         public bool GameEndedInEarlySurrender { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the game ended in a surrender, whichever team gave up.
+        /// </summary>
+        public bool GameEndedInSurrender { get; set; }
     }
 }

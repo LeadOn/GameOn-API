@@ -149,6 +149,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int TeamChanges { get; set; }
 
         /// <summary>
+        /// Gets or sets when the last team change was given: from rules version 6 the next game launched after it loses them.
+        /// </summary>
+        public DateTime TeamChangesOn { get; set; }
+
+        /// <summary>
         /// Gets or sets the current win streak.
         /// </summary>
         public int Streak { get; set; }
@@ -286,5 +291,25 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the valid game count at Team Rocket's last attack; null before any.
         /// </summary>
         public int? LastRocketGame { get; set; }
+
+        /// <summary>
+        /// Gets or sets the valid game count at the last Pokémon Center (from rules version 6).
+        /// </summary>
+        public int LastCenter { get; set; }
+
+        /// <summary>
+        /// Gets or sets the daycare reached, open or keeping champions; null without one (from rules version 6).
+        /// </summary>
+        public PokelolDaycare? Daycare { get; set; }
+
+        /// <summary>
+        /// Gets or sets the valid game count at the last daycare (from rules version 6).
+        /// </summary>
+        public int LastDaycare { get; set; }
+
+        /// <summary>
+        /// Gets or sets the weather over the next games (from rules version 6); null under a clear sky.
+        /// </summary>
+        public PokelolWeather? Weather { get; set; }
     }
 }

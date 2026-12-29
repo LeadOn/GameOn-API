@@ -227,7 +227,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         }
 
         /// <inheritdoc/>
-        public async Task RememberLiveSkins(int runId, string gameId, Dictionary<string, int> skins, string? ballKey, CancellationToken cancellationToken)
+        public async Task RememberLiveSkins(int runId, PokelolLiveSkins seen, CancellationToken cancellationToken)
         {
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
@@ -238,14 +238,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 }
 
                 var run = Read(entity);
-                var seen = run.LiveSkins;
-                if (seen is not null && seen.GameId == gameId && seen.BallKey == ballKey && seen.Skins.Count == skins.Count && skins.All(x => seen.Skins.TryGetValue(x.Key, out var n) && n == x.Value))
+                if (PokelolJson.Write(run.LiveSkins) == PokelolJson.Write(seen))
                 {
                     return;
                 }
 
                 // Only the document changes: the columns, the undo point and the sync time stay as they are.
-                run.LiveSkins = new PokelolLiveSkins { GameId = gameId, Skins = skins, BallKey = ballKey };
+                run.LiveSkins = seen;
                 entity.State = PokelolJson.Write(run);
                 await this.context.SaveChangesAsync(cancellationToken);
             }
@@ -333,7 +332,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 var now = DateTime.UtcNow;
                 PokelolContext? ctx = null;
 
-                if (run.Status is "active" or "paused")
+                if (PokelolEngine.IsLive(run))
                 {
                     var player = entity.Player;
                     run.Account ??= new PokelolAccount();
@@ -607,7 +606,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
             foreach (var candidate in candidates)
             {
-                if (run.Status is not "active" and not "paused")
+                if (!PokelolEngine.IsLive(run))
                 {
                     break;
                 }

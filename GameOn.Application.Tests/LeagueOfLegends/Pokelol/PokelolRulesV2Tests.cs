@@ -30,24 +30,25 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         };
 
         /// <summary>
-        /// At the affinity limit a champion rests: a game with it does not count, and after two games without it,
+        /// At the affinity limit a champion rests: a game with it does not count, and after three games without it,
         /// it is back one point under the limit.
         /// </summary>
         [Fact]
-        public void TheLimitMeansTwoGamesOfRest()
+        public void TheLimitMeansThreeGamesOfRest()
         {
             var (run, annie, garen) = Run();
             annie.Affinity = run.Rules.ObedienceLimit - 1;
 
             Play(run, PokelolTestData.Annie, win: true);
             Assert.Equal(run.Rules.ObedienceLimit, annie.Affinity);
-            Assert.Equal(2, annie.RestLeft);
+            Assert.Equal(3, annie.RestLeft);
 
             var refused = Play(run, PokelolTestData.Annie, win: true);
             Assert.False(refused.Valid);
             Assert.Contains("se repose", refused.InvalidReason);
-            Assert.Equal(2, annie.RestLeft);
+            Assert.Equal(3, annie.RestLeft);
 
+            Play(run, Garen, win: true);
             Play(run, Garen, win: true);
             Assert.Equal(1, annie.RestLeft);
             Assert.Equal(run.Rules.ObedienceLimit, annie.Affinity);
@@ -55,7 +56,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(0, annie.RestLeft);
             Assert.Equal(run.Rules.ObedienceLimit - 1, annie.Affinity);
             Assert.True(Play(run, PokelolTestData.Annie, win: true).Valid);
-            Assert.Equal(2, garen.Stats.Games);
+            Assert.Equal(3, garen.Stats.Games);
         }
 
         /// <summary>
@@ -78,7 +79,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             run.Pc.Remove(garen.Uid);
             run.Team.Add(garen.Uid);
             Assert.True(Play(run, PokelolTestData.Annie, win: true).Valid);
-            Assert.Equal(2, annie.RestLeft);
+            Assert.Equal(3, annie.RestLeft);
         }
 
         /// <summary>
@@ -129,15 +130,15 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// Only a run created before the last major version is outdated: that is the v5, whose evolutions and
-        /// chests change how a run is played.
+        /// Only a run created before the last major version is outdated: that is the v6, whose health points
+        /// change how a run is played.
         /// </summary>
         /// <param name="version">Engine version of the run.</param>
         /// <param name="outdated">Whether the run shows as outdated.</param>
         [Theory]
         [InlineData(0, true)]
-        [InlineData(PokelolEngine.RulesV4, true)]
-        [InlineData(PokelolEngine.RulesV5, false)]
+        [InlineData(PokelolEngine.RulesV5, true)]
+        [InlineData(PokelolEngine.RulesV6, false)]
         public void OnlyAMajorVersionOutdatesARun(int version, bool outdated)
         {
             var (run, _, _) = Run(version);
@@ -244,13 +245,13 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.False(Play(run, PokelolTestData.Annie, win: true).Valid);
 
             var ownsAnnieOnly = new HashSet<string> { PokelolTestData.Annie };
-            Assert.False(PokelolRuleBook.BlockedByRest(run, annie, ownsAnnieOnly));
+            Assert.False(PokelolRuleBook.IsBlocked(run, annie, ownsAnnieOnly));
             var rec = Play(run, PokelolTestData.Annie, win: true, owned: ownsAnnieOnly);
             Assert.True(rec.Valid);
             Assert.Equal(2, annie.RestLeft);
 
             garen.RestLeft = 1;
-            Assert.False(PokelolRuleBook.BlockedByRest(run, annie));
+            Assert.False(PokelolRuleBook.IsBlocked(run, annie));
         }
 
         /// <summary>
@@ -588,7 +589,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         [Fact]
         public void ADevolutionClearsTheSecondPage()
         {
-            var (run, annie, _) = Run();
+            var (run, annie, _) = Run(PokelolEngine.RulesV4);
             annie.Level = 10;
             annie.ExtraPage = new PokelolRunePage { Keystone = 8214, Primary = 8200, Sub = 8100, Perks = new List<int> { 8214, 8226, 8210, 8237, 8126, 8140 }, Shards = new List<int> { 5008, 5008, 5001 } };
             annie.ExtraKeystone = 8214;

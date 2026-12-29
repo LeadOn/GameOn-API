@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 {
+    using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.Domain;
 
@@ -20,7 +21,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <param name="run">Run.</param>
         /// <returns>True when refreshing its account serves it.</returns>
         public static bool NeedsRiot(PokelolRunState run)
-            => run.Status is "active" or "paused" || run.Games.Any(g => g.LpPending);
+            => PokelolEngine.IsLive(run) || run.Games.Any(g => g.LpPending);
 
         /// <summary>
         /// The rank a game left, when Riot's LP were never pinned on it: the last reading taken after it and before the

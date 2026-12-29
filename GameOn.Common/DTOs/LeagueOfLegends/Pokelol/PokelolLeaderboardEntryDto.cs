@@ -13,9 +13,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
     public class PokelolLeaderboardEntryDto
     {
         /// <summary>
-        /// Gets or sets the place, from 1.
+        /// Gets or sets the place, from 1; null for a player whose runs were all played under earlier rules, listed after the others.
         /// </summary>
-        public int Position { get; set; }
+        public int? Position { get; set; }
 
         /// <summary>
         /// Gets or sets the player.
@@ -23,7 +23,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public PokelolPlayerRefDto Player { get; set; } = new PokelolPlayerRefDto();
 
         /// <summary>
-        /// Gets or sets the run that survived the longest.
+        /// Gets or sets the best run: under the current rules when the player has one, else under earlier ones.
         /// </summary>
         public PokelolRunCardDto BestRun { get; set; } = new PokelolRunCardDto();
 

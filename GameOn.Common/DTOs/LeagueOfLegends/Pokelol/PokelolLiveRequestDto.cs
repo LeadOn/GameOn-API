@@ -45,6 +45,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public string? Position { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the player queued in autofill, or was autofilled, as the desktop app read it
+        /// from the lobby and the champion select; null unless it saw both for sure.
+        /// </summary>
+        public bool? Autofill { get; set; }
+
+        /// <summary>
         /// Gets or sets the enemies.
         /// </summary>
         public List<PokelolLiveEnemyDto> Enemies { get; set; } = new List<PokelolLiveEnemyDto>();

@@ -28,5 +28,15 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets where it stands in its run: team or pc, traded once a trade gave it away.
         /// </summary>
         public string Place { get; set; } = "team";
+
+        /// <summary>
+        /// Gets or sets its health points, which follow it; null before rules version 6.
+        /// </summary>
+        public int? Hp { get; set; }
+
+        /// <summary>
+        /// Gets or sets the poison, burn or freeze it suffers from, which follows it too; null without one.
+        /// </summary>
+        public PokelolAilment? Ailment { get; set; }
     }
 }

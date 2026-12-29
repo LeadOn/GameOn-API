@@ -60,7 +60,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
             }
 
             // An egg fuses on positions and regions read from outside: loaded before the run's lock is taken.
-            var traits = request.Action == "buy" && p.Item is not null && p.Item.StartsWith("egg_", StringComparison.Ordinal)
+            var traits = request.Action == "daycare" || (request.Action == "buy" && p.Item is not null && p.Item.StartsWith("egg_", StringComparison.Ordinal))
                 ? await this.traits.Get(cancellationToken)
                 : null;
 
@@ -88,11 +88,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                 "extra-keystone" => (run, ctx) => PokelolEngine.SetExtraKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),
                 "build-perk" => (run, ctx) => PokelolEngine.UseBuildPerk(run, Required(p.Uid, "Champion"), Required(p.Perk, "Avantage"), ctx.Now),
                 "evolve" => (run, ctx) => PokelolEngine.Evolve(run, Required(p.Uid, "Champion"), p.Skin ?? 0, ctx),
-                "skin" => (run, ctx) => PokelolEngine.WearSkin(run, Required(p.Uid, "Champion"), p.Skin ?? 0),
+                "skin" => (run, ctx) => PokelolEngine.WearSkin(run, Required(p.Uid, "Champion"), p.Skin ?? 0, ctx.Catalog),
                 "buy" => (run, ctx) =>
                 {
                     ctx.Traits = traits;
                     return PokelolEngine.BuyItem(run, Required(p.Item, "Objet"), p.Parents, ctx);
+                },
+                "daycare" => (run, ctx) =>
+                {
+                    ctx.Traits = traits;
+                    return PokelolEngine.LeaveAtDaycare(run, p.Parents ?? new List<string>(), ctx);
                 },
                 "loot-open" => (run, ctx) => PokelolEngine.OpenLoot(run, Required(p.LootId, "Coffre"), ctx),
                 "use" => (run, ctx) => PokelolEngine.UseItem(run, Required(p.Item, "Objet"), p.Target, ctx.Now),

@@ -155,6 +155,175 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(drop.Shiny, run.Champions.Single(c => c.Uid == drop.Uid).Shiny);
         }
 
+        /// <summary>
+        /// From version 6 an egg hatches after one game with each parent, won or lost: a lost one only takes that parent's
+        /// position and region out of what may hatch, and two lost ones open it to every champion.
+        /// </summary>
+        /// <param name="withAnnie">Whether the game with Annie (mid) is won.</param>
+        /// <param name="withGaren">Whether the game with Garen (top, Demacia) is won.</param>
+        /// <param name="mayHatch">Keys that may hatch.</param>
+        [Theory]
+        [InlineData(true, true, new[] { "99", "103", "122" })]
+        [InlineData(true, false, new[] { "99", "103" })]
+        [InlineData(false, true, new[] { "99", "122" })]
+        [InlineData(false, false, new[] { "99", "103", "122", "201" })]
+        public void AnEggKeepsTheParentsWonWith(bool withAnnie, bool withGaren, string[] mayHatch)
+        {
+            var hatched = new HashSet<string>();
+            for (var seed = 0; seed < 60; seed++)
+            {
+                var run = EggRun();
+                run.Rules.PlacementGames = 0;
+                var ctx = new PokelolContext { Catalog = Catalog(), Traits = Traits(), Now = Now, Rng = new Random(seed) };
+                PokelolEngine.BuyItem(run, "egg_legend", new[] { "c1", "c2" }, ctx);
+                var egg = run.Eggs.Single();
+                Assert.Equal(new[] { "Gagne une game avec Annie", "Gagne une game avec Garen" }, egg.Goals.Select(g => g.Label));
+
+                // Already going on when the egg was laid.
+                Play(run, PokelolTestData.Annie, !withAnnie, Now.AddMinutes(10), ctx);
+                Assert.DoesNotContain(egg.Goals, g => g.Done || g.Lost);
+
+                Play(run, PokelolTestData.Annie, withAnnie, Now.AddMinutes(60), ctx);
+                Assert.Equal((withAnnie, !withAnnie), (egg.Goals[0].Done, egg.Goals[0].Lost));
+                Assert.Equal("incubating", egg.Status);
+                Play(run, "86", withGaren, Now.AddMinutes(120), ctx);
+
+                Assert.Equal("hatched", egg.Status);
+                hatched.Add(run.Champions.Single(c => c.Uid == egg.ResultUid).Key);
+            }
+
+            Assert.Equal(mayHatch.OrderBy(k => k), hatched.OrderBy(k => k));
+        }
+
+        /// <summary>
+        /// A parent gone before its game counts as a game lost: the egg still hatches.
+        /// </summary>
+        [Fact]
+        public void AnEggHatchesWithoutAFallenParent()
+        {
+            var run = EggRun();
+            run.Rules.PlacementGames = 0;
+            var ctx = new PokelolContext { Catalog = Catalog(), Traits = Traits(), Now = Now };
+            PokelolEngine.BuyItem(run, "egg_legend", new[] { "c1", "c2" }, ctx);
+            run.Champions[1].Status = "dead";
+            run.Team.Remove("c2");
+
+            Play(run, PokelolTestData.Annie, true, Now.AddMinutes(60), ctx);
+
+            var egg = run.Eggs.Single();
+            Assert.Equal((true, true, "hatched"), (egg.Goals[0].Done, egg.Goals[1].Lost, egg.Status));
+        }
+
+        /// <summary>
+        /// The daycare takes two healthy champions until the next game, keeps them for a few games that count, then gives them back with
+        /// an egg of theirs. Meanwhile they cannot be played.
+        /// </summary>
+        [Fact]
+        public void TheDaycareGivesAnEgg()
+        {
+            var run = DaycareRun();
+            var ctx = new PokelolContext { Catalog = Catalog(), Traits = Traits(), Now = Now };
+            Play(run, PokelolTestData.Annie, true, Now, ctx);
+            Assert.Equal(("open", true), (run.Games.Last().Daycare, run.Daycare is { Uids.Count: 0 }));
+
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.LeaveAtDaycare(run, new[] { "c1" }, ctx));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.LeaveAtDaycare(run, new[] { "c1", "c3" }, ctx));
+            run.Champions[1].Ailment = new PokelolAilment { Kind = "poison", Left = 2, From = "Teemo" };
+            var sick = Assert.Throws<PokelolEngineException>(() => PokelolEngine.LeaveAtDaycare(run, new[] { "c1", "c2" }, ctx));
+            Assert.StartsWith("Garen est malade", sick.Message);
+            run.Champions[1].Ailment = null;
+            PokelolEngine.LeaveAtDaycare(run, new[] { "c1", "c2" }, ctx);
+            Assert.All(run.Champions.Take(2), c => Assert.Equal("daycare", c.Status));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.LeaveAtDaycare(run, new[] { "c1", "c2" }, ctx));
+            var stay = run.Daycare!.Left;
+            Assert.InRange(stay, 3, 5);
+
+            Play(run, "86", true, Now.AddHours(1), ctx);
+            Assert.Equal("Garen est à la Pension", run.Games.Last().InvalidReason);
+            for (var n = 1; n <= stay; n++)
+            {
+                Assert.Empty(run.Eggs);
+                Play(run, "99", true, Now.AddHours(1 + n), ctx);
+            }
+
+            Assert.Equal(("back", null), (run.Games.Last().Daycare, run.Daycare));
+            Assert.All(run.Champions.Take(2), c => Assert.Equal("alive", c.Status));
+            var egg = run.Eggs.Single();
+            Assert.Equal(("daycare", "incubating"), (egg.Rarity, egg.Status));
+            Assert.Equal(new[] { "c1", "c2" }, egg.Parents.Select(p => p.Uid));
+        }
+
+        /// <summary>
+        /// Nobody left there before the next game launched: the daycare is gone. A game already going on does not close it.
+        /// </summary>
+        [Fact]
+        public void TheDaycareDoesNotWait()
+        {
+            var run = DaycareRun();
+            var ctx = new PokelolContext { Catalog = Catalog(), Traits = Traits(), Now = Now };
+            Play(run, PokelolTestData.Annie, true, Now, ctx);
+            Play(run, PokelolTestData.Annie, true, Now.AddMinutes(20), ctx);
+            Assert.NotNull(run.Daycare);
+
+            Play(run, PokelolTestData.Annie, true, Now.AddMinutes(60), ctx);
+            Assert.Null(run.Daycare);
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.LeaveAtDaycare(run, new[] { "c1", "c2" }, ctx));
+        }
+
+        /// <summary>
+        /// A champion left at the daycare while its game was going on still plays that game, which does not shorten its stay.
+        /// </summary>
+        [Fact]
+        public void TheDaycareDoesNotUndoAGameGoingOn()
+        {
+            var run = DaycareRun();
+            var ctx = new PokelolContext { Catalog = Catalog(), Traits = Traits(), Now = Now };
+            Play(run, PokelolTestData.Annie, true, Now, ctx);
+            PokelolEngine.LeaveAtDaycare(run, new[] { "c1", "c2" }, ctx);
+            var stay = run.Daycare!.Left;
+
+            Play(run, PokelolTestData.Annie, false, Now.AddMinutes(20), ctx, deaths: 5);
+
+            Assert.True(run.Games.Last().Valid);
+            Assert.Equal((20, "daycare", stay), (run.Champions[0].Hp, run.Champions[0].Status, run.Daycare!.Left));
+        }
+
+        /// <summary>
+        /// Both champions left are back at once when nobody else can be played: the run goes on.
+        /// </summary>
+        [Fact]
+        public void TheDaycareNeverEndsARun()
+        {
+            var run = DaycareRun();
+            var ctx = new PokelolContext { Catalog = Catalog(), Traits = Traits(), Now = Now };
+            Play(run, PokelolTestData.Annie, true, Now, ctx);
+            PokelolEngine.LeaveAtDaycare(run, new[] { "c1", "c2" }, ctx);
+            run.Champions.Single(c => c.Uid == "c4").Hp = 1;
+
+            Play(run, "99", false, Now.AddHours(1), ctx, deaths: 9);
+
+            Assert.Equal("dead", run.Champions.Single(c => c.Uid == "c4").Status);
+            Assert.Equal(("active", 1), (run.Status, run.Eggs.Count));
+            Assert.All(run.Champions.Take(2), c => Assert.Equal("alive", c.Status));
+        }
+
+        // Annie, Garen and Lux in the team, the daycare after the next game, and nothing else on the way.
+        private static PokelolRunState DaycareRun()
+        {
+            var run = EggRun();
+            run.Champions.Add(new PokelolChampion { Uid = "c4", ChampionId = "Lux", Key = "99", Name = "Lux", Status = "alive", Level = 1, Hp = 50 });
+            run.Team.Add("c4");
+            run.Champions.ForEach(c => c.Hp = 50);
+            var r = run.Rules;
+            (r.PlacementGames, r.EventChance, r.RocketChance, r.PcTrapChance, r.CriticalChance, r.DodgeChance) = (0, 0, 0, 0, 0, 0);
+            (r.DaycareMin, r.DaycareMax, run.LastDaycare) = (13, 13, 0);
+            r.WeatherChances = r.WeatherChances!.ToDictionary(x => x.Key, _ => 0);
+            return run;
+        }
+
+        private static void Play(PokelolRunState run, string key, bool win, DateTime endedOn, PokelolContext ctx, int deaths = 0)
+            => PokelolEngine.ApplyGame(run, new PokelolNormalizedGame { GameId = $"{endedOn.Ticks}", MatchId = $"EUW1_{endedOn.Ticks}", QueueId = 420, EndedOn = endedOn, Duration = 1800, Me = new PokelolNormalizedPlayer { ChampionKey = key, Win = win, Deaths = deaths } }, ctx);
+
         // Annie and Garen alive, Lux fallen; the shop open and gold enough for any egg.
         private static PokelolRunState EggRun()
         {

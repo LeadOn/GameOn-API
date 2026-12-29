@@ -32,6 +32,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 Item5 = 3072,
                 Item6 = 3363,
                 RoleBoundItem = 3006,
+                GameEndedInSurrender = true,
             };
             var game = new LoLGame
             {
@@ -46,6 +47,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var normalized = PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!;
 
             Assert.Equal(new List<int> { 3031, 3032, 6675, 3036, 3046, 3072, 3363, 3006 }, normalized.Me.Items);
+            Assert.True(normalized.Surrender);
+            me.Win = true;
+            Assert.False(PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!.Surrender);
         }
     }
 }

@@ -4,6 +4,8 @@
 
 namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
 {
+    using System.Collections.Generic;
+
     /// <summary>
     /// One of the two champions of the run an egg fuses.
     /// </summary>
@@ -48,5 +50,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets how it was picked: random or chosen.
         /// </summary>
         public string How { get; set; } = "random";
+
+        /// <summary>
+        /// Gets or sets the numeric keys of the champions sharing its position or region when the egg was laid (rules
+        /// version 6): what the egg may hatch into once the other parent's game is lost.
+        /// </summary>
+        public List<string> Pool { get; set; } = new List<string>();
     }
 }

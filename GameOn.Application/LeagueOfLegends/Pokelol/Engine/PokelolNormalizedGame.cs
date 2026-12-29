@@ -34,6 +34,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public bool Remake { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the player's team lost by surrendering.
+        /// </summary>
+        public bool Surrender { get; set; }
+
+        /// <summary>
         /// Gets or sets when the game ended.
         /// </summary>
         public DateTime EndedOn { get; set; }
