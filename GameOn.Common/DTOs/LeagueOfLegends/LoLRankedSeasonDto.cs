@@ -45,6 +45,36 @@ namespace GameOn.Common.DTOs.LeagueOfLegends
         public LoLSeasonRankDto? Lowest { get; set; }
 
         /// <summary>
+        /// Gets or sets ranked wins in this season, when known.
+        /// </summary>
+        public int? Wins { get; set; }
+
+        /// <summary>
+        /// Gets or sets ranked losses in this season, when known.
+        /// </summary>
+        public int? Losses { get; set; }
+
+        /// <summary>
+        /// Gets or sets Riot's numeric champion ID of the most played ranked champion in this season, when known.
+        /// </summary>
+        public int? MainChampionId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the name of the most played ranked champion in this season, when known.
+        /// </summary>
+        public string? MainChampionName { get; set; }
+
+        /// <summary>
+        /// Gets or sets games played on <see cref="MainChampionName"/> in this season, when known.
+        /// </summary>
+        public int? MainChampionGames { get; set; }
+
+        /// <summary>
+        /// Gets or sets wins on <see cref="MainChampionName"/> in this season, when known.
+        /// </summary>
+        public int? MainChampionWins { get; set; }
+
+        /// <summary>
         /// Gets or sets its splits with something known, the latest first.
         /// </summary>
         public List<LoLSeasonSplitDto> Splits { get; set; } = new List<LoLSeasonSplitDto>();

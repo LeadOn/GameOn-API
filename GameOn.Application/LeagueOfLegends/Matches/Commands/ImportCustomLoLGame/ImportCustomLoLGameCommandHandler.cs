@@ -236,6 +236,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportCustomLoLGam
                     Summoner2Id = participant.Spell2Id,
                     VisionScore = stats.VisionScore,
                     GameEndedInEarlySurrender = stats.GameEndedInEarlySurrender,
+                    GameEndedInSurrender = stats.GameEndedInSurrender,
                     TeamPosition = positions.GetValueOrDefault(participant.ParticipantId, string.Empty),
                     IndividualPosition = positions.GetValueOrDefault(participant.ParticipantId, string.Empty),
                     PlayerId = resolved.PlayerId,

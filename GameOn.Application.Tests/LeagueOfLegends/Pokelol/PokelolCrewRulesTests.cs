@@ -5,6 +5,7 @@
 namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 {
     using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboard;
     using GameOn.Application.LeagueOfLegends.Pokelol.Services;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using Xunit;
@@ -49,6 +50,35 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Null(stored.UnownedHalfDecay);
             Assert.Equal(2, PokelolRuleBook.KillDropChanceAt(stored, 5));
             Assert.Equal(0, PokelolRuleBook.LeaveChanceAt(stored, 8));
+        }
+
+        /// <summary>
+        /// A run played under earlier rules never stands before a current one, whatever its score, and has no place; a player's
+        /// current run is ranked rather than a better one played before.
+        /// </summary>
+        [Fact]
+        public void RunsOfEarlierRulesAreListedLast()
+        {
+            static PokelolRunCardDto Card(int id, int player, double score, bool outdated, string status = "over") => new PokelolRunCardDto
+            {
+                Id = id,
+                Player = new PokelolPlayerRefDto { Id = player },
+                Outdated = outdated,
+                Status = status,
+                Summary = new PokelolRunSummaryDto { Score = score },
+            };
+
+            var board = GetPokelolLeaderboardQueryHandler.Rank(new[]
+            {
+                Card(1, player: 1, score: 900, outdated: true),
+                Card(2, player: 2, score: 5, outdated: false),
+                Card(3, player: 3, score: 12, outdated: false),
+                Card(4, player: 3, score: 700, outdated: true, status: "active"),
+                Card(5, player: 4, score: 950, outdated: true),
+            });
+
+            Assert.Equal(new[] { (3, (int?)1), (2, 2), (5, null), (1, null) }, board.Select(e => (e.BestRun.Id, e.Position)));
+            Assert.Equal((4, 2), (board[0].CurrentRun!.Id, board[0].Runs));
         }
 
         /// <summary>

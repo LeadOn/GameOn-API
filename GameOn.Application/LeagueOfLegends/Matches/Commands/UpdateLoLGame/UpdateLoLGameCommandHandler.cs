@@ -105,6 +105,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
                     ChampionName = participant.ChampionName,
                     TeamId = participant.TeamId,
                     Win = participant.Win,
+                    GameEndedInSurrender = participant.GameEndedInSurrender,
                     ChampLevel = participant.ChampLevel,
                     ChampExperience = participant.ChampExperience,
                     ChampionTransform = participant.ChampionTransform,

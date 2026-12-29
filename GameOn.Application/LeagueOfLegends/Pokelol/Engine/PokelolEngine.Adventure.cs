@@ -70,23 +70,26 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
-        /// Dresses an evolved champion in its base skin or in one it earned by evolving, as often as its owner likes.
+        /// Dresses a champion as often as its owner likes: an evolved one in its base skin or in one it earned by evolving, a
+        /// shiny in any skin of its champion (from rules version 6).
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="uid">Champion UID.</param>
         /// <param name="skin">Skin number, 0 for the base skin.</param>
+        /// <param name="catalog">Data Dragon catalog.</param>
         /// <returns>The outcome.</returns>
-        public static PokelolOutcome WearSkin(PokelolRunState run, string uid, int skin)
+        public static PokelolOutcome WearSkin(PokelolRunState run, string uid, int skin, DataDragonCatalog catalog)
         {
             var c = GetChamp(run, uid) ?? Fail<PokelolChampion>("Champion introuvable.");
-            NotStolen(c);
-            if (c.Status != "alive" || c.EvolvedSkins.Count == 0)
+            NotAway(c);
+            var free = FreeSkins(run, c, catalog);
+            if (c.Status != "alive" || (free ?? c.EvolvedSkins).Count == 0)
             {
                 Fail("Seul un champion évolué et en vie change de skin.");
             }
 
-            var name = skin == 0 ? BaseSkinName : c.EvolvedSkins.FirstOrDefault(s => s.Num == skin)?.Name;
-            c.SkinName = name ?? Fail<string>($"{Short(c)} n’a pas obtenu ce skin en évoluant.");
+            var name = skin == 0 ? BaseSkinName : (free ?? c.EvolvedSkins).FirstOrDefault(s => s.Num == skin)?.Name;
+            c.SkinName = name ?? Fail<string>(free is null ? $"{Short(c)} n’a pas obtenu ce skin en évoluant." : $"Ce skin de {c.Name} n’existe pas.");
             c.SkinNum = skin;
             return new PokelolOutcome();
         }
@@ -124,8 +127,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 Fail("Ce coffre est déjà ouvert.");
             }
 
-            var roll = ctx.Rng.Next(PokelolRuleBook.Loot.Sum(x => x.Weight));
-            var item = PokelolRuleBook.Loot.First(x => (roll -= x.Weight) < 0).Item;
+            var loot = PokelolRuleBook.LootOf(run.Version);
+            var roll = ctx.Rng.Next(loot.Sum(x => x.Weight));
+            var item = loot.First(x => (roll -= x.Weight) < 0).Item;
             box.OpenedOn = ctx.Now;
             box.Item = item.Id;
             run.Inventory[item.Id] = Count(run.Inventory, item.Id) + 1;
@@ -196,10 +200,51 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return run.ValidGames % Math.Max(1, run.Rules.TeamChangeEvery) == 0;
             }
 
-            var (min, max) = (run.Rules.PcAccessMin, run.Rules.PcAccessMax);
-            var wait = min + (int)(PokelolRandom.Hash01($"pc:{run.Id}:{run.LastPcAccess}") * (max - min + 1));
-            return run.ValidGames - run.LastPcAccess >= wait;
+            return GamesLeft(run, "pc", run.Rules.PcAccessMin, run.Rules.PcAccessMax, run.LastPcAccess) <= 0;
         }
+
+        // The games left before something that comes every so many of them, drawn between two bounds since the last time; 0 or
+        // less when it is reached.
+        private static int GamesLeft(PokelolRunState run, string what, int min, int max, int last)
+            => Between(min, max, $"{what}:{run.Id}:{last}") - (run.ValidGames - last);
+
+        // A number between two bounds, both included, drawn from a seed.
+        private static int Between(int min, int max, string seed) => min + (int)(PokelolRandom.Hash01(seed) * (max - min + 1));
+
+        private static void OpenPc(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        {
+            var waited = run.ValidGames - run.LastPcAccess;
+            run.LastPcAccess = run.ValidGames;
+            GiveTeamChanges(run, 1, now);
+            var plural = run.TeamChanges > 1 ? "s" : string.Empty;
+            Log(run, "team_change", $"{(run.Version >= RulesV5 ? $"Le PC s’ouvre après {waited} games" : $"{Math.Max(1, run.Rules.TeamChangeEvery)} games")} : +1 changement d’équipe ({run.TeamChanges} disponible{plural})", now, rec.No);
+            toasts.Add(Toast("info", "Changement d’équipe", $"+1 ({run.TeamChanges} disponible{plural}){(run.Version >= RulesV6 ? ", à utiliser avant ta prochaine game" : string.Empty)}"));
+        }
+
+        private static void GiveTeamChanges(PokelolRunState run, int count, DateTime now)
+        {
+            if (count > 0)
+            {
+                run.TeamChanges += count;
+                run.TeamChangesOn = now;
+            }
+        }
+
+        // From rules version 6 a team change is used before the next game, or lost: it is never kept for later.
+        private static void LoseTeamChanges(PokelolRunState run, PokelolNormalizedGame g, int gameNo, DateTime now)
+        {
+            if (run.Version >= RulesV6 && run.TeamChanges > 0 && Follows(g, run.TeamChangesOn))
+            {
+                run.TeamChanges = 0;
+                Log(run, "team_change", "Le PC se referme : changement d’équipe perdu, il fallait l’utiliser avant la game", now, gameNo);
+            }
+        }
+
+        // Whether a game was launched after something was announced: one already going on could not take it into account. The
+        // queue and the champion select come before the game starts, which the margin covers.
+        private static bool Follows(PokelolNormalizedGame g, DateTime announced) => LaunchedOn(g) >= announced.AddMinutes(5);
+
+        private static DateTime LaunchedOn(PokelolNormalizedGame g) => g.EndedOn.AddSeconds(-g.Duration);
 
         private static string NoTeamChange(PokelolRunState run)
         {
@@ -224,19 +269,27 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         // ───────────────────────── Team Rocket ─────────────────────────
-        private static void NotStolen(PokelolChampion c)
+        // Why a champion of the team is away for a while, held by Team Rocket or at the daycare; null when it is here.
+        private static string? AwayText(PokelolChampion c) => c.Status switch
         {
-            if (c.Status == "stolen")
+            "stolen" => "est aux mains de la Team Rocket",
+            "daycare" => "est à la Pension",
+            _ => null,
+        };
+
+        private static void NotAway(PokelolChampion c)
+        {
+            if (AwayText(c) is { } away)
             {
-                Fail($"{Short(c)} est aux mains de la Team Rocket.");
+                Fail($"{Short(c)} {away}.");
             }
         }
 
         // Rare, on the way to a game that is worth nothing special, one theft at a time. It never takes the last champion
-        // that can be played: neither resting nor, when the owned champions are known, missing from the player's League.
+        // that can be played: neither resting, frozen nor, when the owned champions are known, missing from the player's League.
         private static void RocketStrikes(PokelolRunState run, PokelolGameRecord rec, ISet<string>? ownedChampions, DateTime now, List<PokelolToast> toasts)
         {
-            if (run.Version < RulesV5 || run.Status is not "active" and not "paused" || run.Rocket is not null || run.NextEvent is not null
+            if (run.Version < RulesV5 || !IsLive(run) || run.Rocket is not null || run.NextEvent is not null
                 || run.ValidGames - (run.LastRocketGame ?? 0) < RocketTruce
                 || PokelolRandom.Hash01($"rocket:{run.Id}:{run.ValidGames}") * 100 >= run.Rules.RocketChance)
             {
@@ -244,14 +297,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             var team = TeamChamps(run).Where(c => c.Status == "alive").ToList();
-            if (team.Count(c => !PokelolRuleBook.IsResting(c)) < 2)
+            if (team.Count(c => !PokelolRuleBook.IsOut(c)) < 2)
             {
                 return;
             }
 
             // Two at most, and someone fit to play is always left: the one kept is drawn first.
             double Roll(string what) => PokelolRandom.Hash01($"rocket-{what}:{run.Id}:{run.ValidGames}");
-            var fit = team.Where(c => !PokelolRuleBook.IsResting(c) && PokelolRuleBook.CanPick(c, ownedChampions)).ToList();
+            var fit = team.Where(c => PokelolRuleBook.IsPlayable(c, ownedChampions)).ToList();
             if (fit.Count == 0)
             {
                 return;
@@ -286,7 +339,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             {
                 ReturnStolen(run, "repris à la Team Rocket", rec, now, toasts);
             }
-            else if (games >= RocketMin + (int)(PokelolRandom.Hash01($"rocket-length:{run.Id}:{theft.Since}") * (RocketMax - RocketMin + 1)))
+            else if (games >= Between(RocketMin, RocketMax, $"rocket-length:{run.Id}:{theft.Since}"))
             {
                 ReturnStolen(run, "relâché par la Team Rocket", rec, now, toasts);
             }

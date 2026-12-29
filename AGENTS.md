@@ -127,7 +127,8 @@ Persistence`.
   client se retrouvent par Riot ID (`LoLClientAccountResolver`), puis on stocke le PUUID de la base.
 - **Les LP par partie n'existent pas chez Riot** : déduits de deux snapshots de rang consécutifs
   (`LoLGameRankChangeCalculator`), ou du relevé exact envoyé par l'appli desktop (`LoLGameClientRankReport`,
-  plafonné à 100 LP). `RankChange == null` veut dire « inconnu », jamais 0.
+  plafonné à 500 LP sur une victoire pour les sauts de divisions Ranked Rush, 100 LP sur une défaite).
+  `RankChange == null` veut dire « inconnu », jamais 0.
 - **Garde-fou « zéro donnée »** : un award ou un brief ne s'appuie jamais sur une valeur à 0 (champ Riot mort
   comme `BountyLevel`, donnée absente d'une custom) — sinon on sacre un joueur au hasard.
 - Les **customs** ne sont pas sur l'API Riot : elles viennent du client (`custom/client`, `custom/import`,
@@ -149,12 +150,17 @@ Persistence`.
   handlers ne le posent jamais. `GET lol/match/player/{id}` importe les dernières games de Riot avant de lire, au
   plus une fois par 2 min et par compte, sous sa propre clé (`LoLGames`) : ouvrir un profil ne doit pas bloquer
   son bouton de rafraîchissement.
-- **Saisons classées** : la clé est le `seasonId` de Riot, qui numérote les **splits** (`LoLSeason`, 1 à 24 semés
-  par la migration d'après le client ; 23 = 2026 split 3). Les remises à zéro ont varié : par split en 2023 et
-  2024, par an en 2025 et 2026. `LoLSeason.RankedSeason` regroupe les splits d'une même saison classée — écrit à
-  la main, jamais déduit. Un split que le catalogue ignore est ajouté depuis le rapport du client
-  (`LoLSeasonCatalog.FromClient` : un split 1 ouvre une saison, un suivant rejoint celle d'avant) ; un admin
-  corrige si Riot change de rythme.
+- **Saisons classées et reset des rangs** : la clé est le `seasonId` de Riot, qui numérote les **splits**
+  (`LoLSeason`, 1 à 24 semés par la migration d'après le client ; 23 = 2026 split 3, 24 = 2027 split 1). Les remises
+  à zéro ont varié : par split en 2023 et 2024, par an en 2025, 2026 et 2027. `LoLSeason.RankedSeason` regroupe les
+  splits d'une même saison classée — écrit à la main, jamais déduit. Un split que le catalogue ignore est ajouté
+  depuis le rapport du client (`LoLSeasonCatalog.FromClient` : un split 1 ouvre une saison, un suivant rejoint celle
+  d'avant) et les admins peuvent gérer le catalogue via `GET`/`PUT lol/Ranked/seasons/catalog`. Chaque snapshot de
+  `LeagueOfLegendsRankHistory` porte son `SeasonId` (`LoLSeasonResolver`, backfill SQL sur `StartsOn <= CreatedOn`,
+  donc le trou de 12 h inter-splits reste sur le split qui finit). Le rang courant (`LeagueOfLegendsSoloRank`/Flex,
+  PokeLoL) est filtré sur la `RankedSeason` active (basculée au `StartsOn` de la nouvelle saison : renvoie `null`
+  avant placement sans ligne fictive `UNRANKED`) et tous les deltas LP (Home via `LoLHomeLpCalculator`, 7 j ladder,
+  `EmotionalElevator`, `FillGaps`, PokeLoL) coupent aux frontières de `RankedSeason` (et sur baisse de `Wins`/`Losses`).
 - **Ce que le client dit d'un compte** (`POST lol/Summoner/client-profile`) : l'honneur et, par file, le pic du
   split en cours, la fin et le pic du split précédent (« previous » du client = le split d'avant, pas la
   saison). `LoLClientProfilePolicy` refuse avant l'enregistrement tout ce qui ne tiendrait pas en base (400,
@@ -164,7 +170,18 @@ Persistence`.
   dès Master), affichée nulle.
 - **`GET lol/Summoner/{id}/seasons` calcule, il ne stocke pas** : le pic d'un split est le plus haut de sa
   ligne et des snapshots de rang pris dans ses dates ; le plus bas d'une saison ne vient que des snapshots.
+  JungleDiff (`LeagueOfLegendsRankHistory` et matchs classés `420`/`440`) prime sur `opgg` dès qu'il est au
+  moins aussi récent ou complet (égalité de pic, fin plus récente, V/D Riot en direct, champion principal par
+  file quand ≥ 90 % des games ou plus de parties) ; `admin` et `client` restent prioritaires au-dessus.
   Chaque valeur dit sa source (`client`, `admin`, `opgg`, `snapshots`) : les fronts ne recalculent rien.
+- **Import historique OP.GG** (`POST lol/Ranked/seasons/import-opgg`, admin) : passe par le serveur MCP public
+  d'OP.GG (`https://mcp-api.op.gg/mcp`, `IOpggSummonerService`, `OPGG_REGION` = `EUW` par défaut ; réponse en
+  notation compacte `class …` parsée par `OpggMcpNotationParser`). Remplit les saisons manquantes
+  (`LoLRankedSeason`, avec W/L et champion le plus joué) sans jamais écraser `admin`, ni `client` (complète
+  seulement les champs manquants), ni (par défaut) les fins de split déjà couvertes par les snapshots
+  JungleDiff (`LoLOpggSeasonMapper`). Complète aussi les `SeasonId` nuls de `LeagueOfLegendsRankHistory` par
+  défaut (`backfillRankHistorySeasons=true`). Un scope DI isolé par joueur pour qu'un échec n'empoisonne pas
+  la suite.
 - **Maîtrise et défis** : `RefreshLeaguePlayerExtrasJob` (6 h) remplace les lignes de maîtrise d'un compte et
   pose ses défis sur `Player`. Le nom du titre vient du `challenges.json` français de CommunityDragon, clé
   `itemId` du titre (hypothèse : c'est ce que `preferences.title` de challenges-v1 renvoie ; un titre inconnu
@@ -224,7 +241,7 @@ Persistence`.
   contre `CurrentVersion` (qui ne sert qu'à tamponner une run neuve). Une run n'est marquée « ancienne version »
   (`Outdated`, `PokelolEngine.IsOutdated`) que sous `LatestMajorVersion` : une version **mineure** (v3 : des valeurs
   retouchées) bumpe `CurrentVersion` seul ; ne déplacer `LatestMajorVersion` que pour une version qui change la
-  façon de jouer une run (la v2, puis la v5). Une run existante ne doit jamais casser :
+  façon de jouer une run (la v2, la v5, puis la v6). Une run existante ne doit jamais casser :
   les réparations (`UpgradeRun`, `Repair…`, `EnsureKits`) sont **idempotentes** et s'appliquent à la lecture.
 - **Une règle peut aussi vivre dans les valeurs** : les règles sont stockées entières dans chaque run. Une
   nouvelle mécanique est un champ **nullable** de `PokelolRules` (null = comportement d'avant), rempli pour les
@@ -248,7 +265,7 @@ Persistence`.
     `scripts/generate_pokelol_skin_values.cs` : prix boutique de Meraki, sinon la rareté de CommunityDragon), complété à
     l'exécution par la rareté pour les skins sortis depuis. Data Dragon liste aussi les **chromas**, sans image : passer
     par `DataDragonChampion.RealSkins`, jamais par `Skins`, pour choisir un skin.
-  - **Accès au PC** : un changement d'équipe toutes les `PcAccessMin` à `PcAccessMax` games (8 à 14, tiré sur
+  - **Accès au PC** : un changement d'équipe toutes les `PcAccessMin` à `PcAccessMax` games (8 à 14, 10 à 25 depuis la v6, tiré sur
     `LastPcAccess`) ; la run n'en dit que la fourchette (`PcAccess`).
   - **Coffres** : un objectif réussi ajoute un `PokelolLootBox` ; l'action `loot-open` tire son objet
     (`PokelolRuleBook.Loot`, jamais vendu) : boisson (repos), baie (négligence), clé du PC, Poké Ball, parfum de capture.
@@ -262,10 +279,52 @@ Persistence`.
     volés reviennent. Une victoire à la 1re game les ramène,
     sinon la durée tirée, que **rien ne sert au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
+- **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
+  - **Points de vie** : 50 par champion (`ChampionHp`), 2 perdus par mort, le double sur un critique (5 %), rien sur une
+    esquive (5 %), le tout × 3 dans une défaite (`DefeatHpFactor`), × 5 dans un abandon (`SurrenderHpFactor`, lu
+    dans `GameEndedInSurrender` du participant, faux sur une game importée avant le 2026-12-29). Une défaite ne tue plus d'elle-même ; à 0 PV le
+    champion est mort, même dans une victoire (`DeathCause` = `hp`). `rec.Wounds` dit ce que la game a coûté. `Hp` est
+    `null` sur une run plus ancienne. `DefeatKills` et `AffinityShiny` ne servent plus qu'aux runs d'avant.
+  - **Statuts** (`Ailment`, un seul à la fois) : mourir contre un champion de `PokelolRuleBook.Ailing` peut empoisonner
+    ou brûler (20 % par mort : 1 PV par tranche de 5 minutes jouées, pendant 3 à 5 games **jouées avec lui** ; le poison ne tue jamais, il laisse 1 PV, la brûlure peut tuer) ou geler (20 % :
+    impossible à jouer à la prochaine game qui compte). Gelé et au repos se testent ensemble par `IsOut` / `IsBlocked`.
+  - **Soins** : Potion (20 PV, boutique et coffres, `LootOf`), Antidote, Anti-brûle, Antigel, au PC aussi. Le **Rappel** est le
+    seul retour possible : niveau gardé, affinité à 0, la moitié des PV. Le **Centre Pokémon** est sur le chemin toutes
+    les 12 à 18 games (`CenterIn`, annoncé) : il soigne toute l'équipe, PV et statuts, pas le PC. Rare exprès : toutes les
+    8 à 12 games, il effaçait les trois quarts des statuts et les soins ne servaient à rien.
+  - **PC piégé** : 5 % des ouvertures (`PcIsTrapped`, jamais avec un PC vide) échangent l'équipe au hasard avec le PC au
+    lieu de donner un changement d'équipe ; il reste toujours quelqu'un à jouer.
+  - **Changements d'équipe** : à utiliser avant la prochaine game, sinon perdus (`LoseTeamChanges`), ticket et clé compris.
+    Tout ce qui en donne passe par `GiveTeamChanges`.
+  - **Météo** (`Engine/PokelolEngine.Weather.cs`, `dto.weather`) : tirée entre deux games (`WeatherChances`, plus l'effet pèse,
+    plus elle est rare), elle dure 1 à 3 games ; jamais avant une capture, un objectif, un double XP ou après un vol. Soleil et
+    pluie soignent l'équipe avant chaque game, orage = critique à 15 %, neige = 5 % de geler par mort, blizzard = 1 PV par
+    5 minutes, brouillard = game en Remplissage, esquive à 10 %. Le front dit `Autofill` sur `me/live` quand le client l'a
+    vu ; `false` seul prive la game de ses récompenses (`IgnoredFog`), `null` fait confiance.
+  - **Annoncé avant d'agir** : une game lancée avant l'annonce (`Follows`, 5 minutes de marge pour la file et la sélection)
+    ne subit pas la météo, ne l'use pas, et ne fait pas perdre un changement d'équipe.
+  - **Pension** (`Engine/PokelolEngine.Daycare.cs`) : sur le chemin toutes les 15 à 25 games (`DaycareIn`), ouverte jusqu'à la
+    prochaine game. L'action `daycare` y laisse deux champions sans maladie (`Parents`), statut `daycare` : ils gardent leur place, ne jouent
+    pas, ne perdent rien, et reviennent après 3 à 5 games avec un œuf pondu au dépôt (les `Traits` n'existent que là). `AwayText`
+    dit pourquoi un champion de l'équipe est absent (`stolen`, `daycare`) : un nouveau statut d'absence s'y ajoute.
+  - **Œufs** : une game avec chaque parent (`ParentGoals`, `ParentGames`), gagnée ou perdue, puis l'œuf éclot. Un parent perdu
+    (`Lost`), ou parti avant sa game, sort de `Roles`, `Regions` et `Pool` ; sans parent, tout champion peut éclore. Les
+    champions de chaque parent sont relevés à la ponte (`PokelolEggParent.Pool`) : une synchro n'a pas les `Traits`.
+  - **Classement** : `GetPokelolLeaderboardQueryHandler.Rank` met les runs d'anciennes règles après les autres, sans place
+    (`Position` nul).
+  - **Or** : une victoire vaut 50, rien d'autre que le MVP (10) et la série de 3 (20) ; les prix se lisent en victoires (2 la
+    potion, 10 le Rappel). Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
+  - **Builds** : le 2e build arrive au niveau 5 et le changement du 1er au niveau 8 (`BuildPerkLevel`). Une game se joue avec
+    un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
+    plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
+    de la victime, même aucun ; ses places vides se fixent en jouant, jamais avec un build trouvé en ligne.
+  - **Shiny** : 1 sur 250. Il suit les règles de tous (build, affinité, repos) mais ses kills capturent deux fois plus
+    souvent (`ShinyDropFactor`) et il porte n'importe quel skin de son champion (`FreeSkins`). Les anciens passe-droits se
+    testent par `IsPrivileged`, jamais par `Shiny` seul.
 - **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les
   juge plus, et la méta ne les sert plus (`SummonerSpells`, `ExtraSpellSlots`, l'action `spell` retirés). Un ancien
   document qui en porte se lit encore : les champs inconnus sont ignorés.
-- **Repos** : un champion à la limite d'affinité se repose (`BlockedByRest`) — sauf si aucun autre champion de
+- **Repos** : un champion à la limite d'affinité se repose (`IsBlocked`, 3 games depuis la v6, 2 avant : `RestGames`) — sauf si aucun autre champion de
   l'équipe ne peut être pris, chacun au repos ou non possédé dans League (`HasOtherPlayable`, avec la liste de
   `ctx.OwnedChampions` quand l'app l'a envoyée) : il joue alors normalement, et la run le dit
   (`ChampionStatus.RestWaived`). La même règle dit quand un repos commence.
@@ -315,13 +374,18 @@ Persistence`.
   smurf compris. Les `Mates` d'une run restent calculés à part.
 - **Administration** : `lol/pokelol/admin/runs` (`gameon_admin`) liste les runs, sert le document entier et le
   remplace (`PUT`) pour les cas que les règles n'ont pas prévus. `PokelolAdminEdits.Settle` vérifie seulement ce
-  qui garde le document lisible par le moteur (identité, numéro et mode gardés, statuts connus, équipe et PC cohérents,
+  qui garde le document lisible par le moteur (identité, numéro, mode et version gardés, statuts connus, équipe et PC cohérents,
   niveaux bornés, rien de négatif) et règle ce qui en découle (compteur d'IDs, date de fin, ligne « admin » au
   journal) ; les règles du jeu ne sont pas rejugées. La modification passe sous le verrou de la run, est refusée
   (409) si le document a changé depuis la lecture (`Revision`, une empreinte du document : pas `UpdatedOn`, qu'une
   synchro réécrit toutes les quelques minutes sur une run active) ou si deux runs se joueraient dans une file, et retire le point
   d'annulation (un undo ramènerait le document d'avant). Une page de runes que la modification change doit être
-  valide (`PokelolRunePages`) ; les autres ne sont pas rejugées.
+  valide (`PokelolRunePages`) ; les autres ne sont pas rejugées. Pour monter explicitement une run existante vers une
+  version de règles plus récente (`POST lol/pokelol/admin/runs/{id}/upgrade`), `PokelolEngine.UpgradeVersion`
+  (`Engine/PokelolEngine.Migration.cs`) aligne `Rules` (`FillNewRules`), recalcule `Gold` au prorata réel des games
+  comptées (repli sur le ratio `WinGold`), initialise les PV (50 vivants / 0 morts), recale `LastCenter`/`LastDaycare`/`LastPcAccess`,
+  convertit les œufs en couvaison aux objectifs parents v6, remplit les kits de base manquants (ex. shiny) et journalise
+  la migration ; la run rejoint alors le classement sous sa nouvelle version.
 - **Pages de runes** : `PokelolRunePages.Problem` dit ce que League refuserait (rune majeure et une rune par rangée
   de l'arbre principal, un autre arbre pour deux runes de deux rangées, un fragment par rangée, `ShardRows`) ; les
   rangées viennent de Data Dragon (`DataDragonRuneTree.Rows`, servies par la méta). Dès la v2, le changement de

@@ -12,5 +12,8 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Services
     /// <param name="Rank">The division.</param>
     /// <param name="LeaguePoints">The LP.</param>
     /// <param name="CreatedOn">When it was read (UTC).</param>
-    public record LoLRankSnapshot(string QueueType, string Tier, string Rank, int LeaguePoints, DateTime CreatedOn);
+    /// <param name="SeasonId">The split this reading belongs to, when stored.</param>
+    /// <param name="Wins">Cumulative ranked wins in the queue at the time of the reading.</param>
+    /// <param name="Losses">Cumulative ranked losses in the queue at the time of the reading.</param>
+    public record LoLRankSnapshot(string QueueType, string Tier, string Rank, int LeaguePoints, DateTime CreatedOn, int? SeasonId = null, int Wins = 0, int Losses = 0);
 }

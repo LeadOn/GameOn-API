@@ -253,5 +253,42 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// (the champions stolen came back); null otherwise.
         /// </summary>
         public string? Rocket { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the game cost the champion played in health points; null before rules version 6.
+        /// </summary>
+        public PokelolWounds? Wounds { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the game was lost by surrendering: its deaths cost more (from rules version 6).
+        /// </summary>
+        public bool Surrender { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the team reached a Pokémon Center after this game.
+        /// </summary>
+        public bool Center { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the daycare did after this game: open (the team reached one) or back (it gave its champions back,
+        /// with an egg); null without one.
+        /// </summary>
+        public string? Daycare { get; set; }
+
+        /// <summary>
+        /// Gets or sets the swaps a trapped PC made after this game, in French; null without a trap.
+        /// </summary>
+        public string? PcTrap { get; set; }
+
+        /// <summary>
+        /// Gets or sets the weather the game was played under; null under a clear sky.
+        /// </summary>
+        public string? Weather { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a game under the fog was played in autofill, as the desktop app read it from
+        /// the lobby; null when nobody could tell: the player is trusted.
+        /// </summary>
+        public bool? Autofill { get; set; }
     }
 }

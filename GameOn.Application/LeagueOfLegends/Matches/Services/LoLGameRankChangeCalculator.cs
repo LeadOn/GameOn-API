@@ -19,10 +19,15 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Services
     public static class LoLGameRankChangeCalculator
     {
         /// <summary>
-        /// The largest LP change a client reading may claim for one game. A game moves a few dozen LP,
-        /// a promotion included (the scale is continuous across divisions).
+        /// The largest LP loss a client reading may claim for one game.
         /// </summary>
         public const int MaxClientReportChange = 100;
+
+        /// <summary>
+        /// The largest LP gain a client reading may claim for one win: high enough to cover Ranked Rush /
+        /// high-MMR division or tier skips (up to 500 LP) while still refusing forged jumps.
+        /// </summary>
+        public const int MaxClientReportWinChange = 500;
 
         /// <summary>
         /// The two ranked queues, keyed by their match-v5 queue ID. league-v4 names the same queues with
@@ -122,7 +127,8 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Services
                 win);
 
             // The reading is the player's word: a change no single game can make is not taken from it.
-            return change is not null && Math.Abs(change.LeaguePointsChange) <= MaxClientReportChange ? change : null;
+            var maxChange = win ? MaxClientReportWinChange : MaxClientReportChange;
+            return change is not null && Math.Abs(change.LeaguePointsChange) <= maxChange ? change : null;
         }
 
         private static LoLGameParticipantRankChange? Pin(

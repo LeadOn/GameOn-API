@@ -7,7 +7,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
     using System.Collections.Generic;
 
     /// <summary>
-    /// The skins the enemies wore in the game in progress, as the local bridge read them: a kill drop takes its victim's.
+    /// What only the client tells of the game in progress: the skins the enemies wear (a kill drop takes its victim's), the
+    /// champion a ball was thrown at, and whether the player queued in autofill.
     /// </summary>
     public class PokelolLiveSkins
     {
@@ -25,5 +26,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the champion an armed Poké Ball captures in this game: the first one not in the run seen killed.
         /// </summary>
         public string? BallKey { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the game is played in autofill, asked under the fog only; null when unknown.
+        /// </summary>
+        public bool? Autofill { get; set; }
     }
 }

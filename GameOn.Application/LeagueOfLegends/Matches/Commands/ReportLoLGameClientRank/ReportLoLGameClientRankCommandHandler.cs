@@ -1,4 +1,4 @@
-﻿// <copyright file="ReportLoLGameClientRankCommandHandler.cs" company="LeadOn's Corp'">
+// <copyright file="ReportLoLGameClientRankCommandHandler.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -25,16 +25,16 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClien
     /// </remarks>
     public class ReportLoLGameClientRankCommandHandler : IRequestHandler<ReportLoLGameClientRankCommand, ReportLoLGameClientRankResult>
     {
-        // league-v4's tiers, and the client's word for an account not placed yet.
+        // league-v4's tiers, and the client's words for an account not placed yet (empty string included).
         private static readonly HashSet<string> ReadableTiers = new(StringComparer.OrdinalIgnoreCase)
         {
-            "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER", "UNRANKED", "NONE",
+            string.Empty, "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER", "UNRANKED", "NONE",
         };
 
-        // The client says "NA" (or nothing) where there is no division.
+        // The client says "NA", "NONE" (or nothing) where there is no division.
         private static readonly HashSet<string> ReadableDivisions = new(StringComparer.OrdinalIgnoreCase)
         {
-            string.Empty, "NA", "I", "II", "III", "IV",
+            string.Empty, "NA", "NONE", "I", "II", "III", "IV",
         };
 
         private readonly IApplicationDbContext context;
@@ -89,12 +89,12 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClien
             stored.PlayerId = account.Id;
             stored.ReportedByPlayerId = me.Id;
             stored.QueueType = report.QueueType;
-            stored.TierBefore = report.Before.Tier.Trim().ToUpperInvariant();
+            stored.TierBefore = NormalizeTier(report.Before.Tier);
             stored.RankBefore = Division(report.Before.Division);
             stored.LeaguePointsBefore = report.Before.LeaguePoints;
             stored.WinsBefore = report.Before.Wins;
             stored.LossesBefore = report.Before.Losses;
-            stored.TierAfter = report.After.Tier.Trim().ToUpperInvariant();
+            stored.TierAfter = NormalizeTier(report.After.Tier);
             stored.RankAfter = Division(report.After.Division);
             stored.LeaguePointsAfter = report.After.LeaguePoints;
             stored.WinsAfter = report.After.Wins;
@@ -140,12 +140,23 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ReportLoLGameClien
                 Result = new LoLClientRankReportResultDto { Status = status, LeaguePointsChange = change },
             };
 
-        // The client says "NA" where league-v4 says "I" (Master and above, which have no division): stored
-        // the league-v4 way so both sources read alike.
-        private static string Division(string division)
-            => string.IsNullOrWhiteSpace(division) || division.Equals("NA", StringComparison.OrdinalIgnoreCase)
-                ? "I"
-                : division.ToUpperInvariant();
+        // The client says "NA", "NONE" or empty where league-v4 says "I" (Master and above, which have no division):
+        // stored the league-v4 way so both sources read alike.
+        private static string Division(string? division)
+        {
+            var trimmed = division?.Trim();
+            if (string.IsNullOrEmpty(trimmed)
+                || trimmed.Equals("NA", StringComparison.OrdinalIgnoreCase)
+                || trimmed.Equals("NONE", StringComparison.OrdinalIgnoreCase))
+            {
+                return "I";
+            }
+
+            return trimmed.ToUpperInvariant();
+        }
+
+        private static string NormalizeTier(string? tier)
+            => string.IsNullOrWhiteSpace(tier) ? "UNRANKED" : tier.Trim().ToUpperInvariant();
 
         private static string? Validate(string matchId, LoLClientRankReportRequestDto report)
         {

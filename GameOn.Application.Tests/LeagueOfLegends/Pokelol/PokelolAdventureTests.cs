@@ -87,21 +87,21 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         {
             var (run, annie) = Run();
             var ctx = Context();
-            Assert.Throws<PokelolEngineException>(() => PokelolEngine.WearSkin(run, annie.Uid, 0));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.WearSkin(run, annie.Uid, 0, ctx.Catalog));
 
             annie.Level = 10;
             PokelolEngine.Evolve(run, annie.Uid, 0, ctx);
             var first = annie.SkinNum;
-            PokelolEngine.WearSkin(run, annie.Uid, 0);
+            PokelolEngine.WearSkin(run, annie.Uid, 0, ctx.Catalog);
             Assert.Equal((0, "Skin de base"), (annie.SkinNum, annie.SkinName));
             Assert.DoesNotContain(PokelolEngine.EvolutionOffer(run, annie, ctx)!.Skins, s => s.Num == first);
 
             PokelolEngine.Evolve(run, annie.Uid, 0, ctx);
             Assert.Equal(new[] { first, annie.SkinNum }, annie.EvolvedSkins.Select(s => s.Num));
-            PokelolEngine.WearSkin(run, annie.Uid, first);
+            PokelolEngine.WearSkin(run, annie.Uid, first, ctx.Catalog);
             Assert.Equal(first, annie.SkinNum);
             var other = new[] { 1, 2, 3, 4 }.First(n => annie.EvolvedSkins.All(s => s.Num != n));
-            Assert.Throws<PokelolEngineException>(() => PokelolEngine.WearSkin(run, annie.Uid, other));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.WearSkin(run, annie.Uid, other, ctx.Catalog));
         }
 
         /// <summary>
@@ -217,7 +217,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// The PC opens every 8 to 14 games that count, not always at the same pace, and the page only knows the range.
+        /// The PC opens every 10 to 25 games that count, not always at the same pace, and the page only knows the range.
         /// </summary>
         [Fact]
         public void ThePcOpensAtRandom()
@@ -228,7 +228,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             run.Rules.StreakBonus = false;
             var gaps = new List<int>();
             var last = run.LastPcAccess;
-            for (var i = 0; i < 200; i++)
+            for (var i = 0; i < 400; i++)
             {
                 var range = PokelolEngine.PcAccess(run);
                 Assert.InRange(range.From, 1, range.To);
@@ -240,7 +240,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 }
             }
 
-            Assert.All(gaps, gap => Assert.InRange(gap, 8, 14));
+            Assert.All(gaps, gap => Assert.InRange(gap, 10, 25));
             Assert.True(gaps.Distinct().Count() > 2);
             Assert.Equal(gaps.Count, run.TeamChanges);
         }
@@ -490,7 +490,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             return run;
         }
 
-        private static (PokelolRunState Run, PokelolChampion Annie) Run(int version = PokelolEngine.CurrentVersion)
+        private static (PokelolRunState Run, PokelolChampion Annie) Run(int version = PokelolEngine.RulesV5)
         {
             static PokelolChampion Champion(string uid, string key, string name) => new PokelolChampion
             {

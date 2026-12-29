@@ -91,17 +91,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         Task<PokelolRunDto> View(int runId, int? viewerId, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Remembers the skins the enemies wear in the game in progress: Riot's match data does not carry them,
-        /// and a kill drop takes the skin of the champion killed. The champion an armed Poké Ball captures too, so the end of
-        /// the game says the same. Written only when they changed.
+        /// Remembers what only the client tells of the game in progress, Riot's match data carrying none of it: the skins the
+        /// enemies wear (a kill drop takes its victim's), the champion an armed Poké Ball captures, so the end of the game says
+        /// the same, and whether it is played in autofill. Written only when it changed.
         /// </summary>
         /// <param name="runId">Run ID.</param>
-        /// <param name="gameId">Game in progress.</param>
-        /// <param name="skins">Skin number by champion key.</param>
-        /// <param name="ballKey">Champion the ball was thrown at, null when none yet.</param>
+        /// <param name="seen">What the client told.</param>
         /// <param name="cancellationToken">Cancellation token.</param>
         /// <returns>A task.</returns>
-        Task RememberLiveSkins(int runId, string gameId, Dictionary<string, int> skins, string? ballKey, CancellationToken cancellationToken);
+        Task RememberLiveSkins(int runId, PokelolLiveSkins seen, CancellationToken cancellationToken);
 
         /// <summary>
         /// Sets aside the run played in the same queue as a run set aside, before that one is taken back: one run

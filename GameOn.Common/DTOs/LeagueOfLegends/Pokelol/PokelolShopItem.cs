@@ -55,8 +55,18 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int ChosenParents { get; set; }
 
         /// <summary>
+        /// Gets or sets the shelf it stands on: care, bond (affinity and rest), capture or team.
+        /// </summary>
+        public string Category { get; set; } = string.Empty;
+
+        /// <summary>
         /// Gets or sets how rare a chest item is (common, rare, epic, legendary); null for an item sold in the shop.
         /// </summary>
         public string? Rarity { get; set; }
+
+        /// <summary>
+        /// Gets or sets the version of the rules it came with: a run created before does not sell it.
+        /// </summary>
+        public int MinVersion { get; set; } = 1;
     }
 }

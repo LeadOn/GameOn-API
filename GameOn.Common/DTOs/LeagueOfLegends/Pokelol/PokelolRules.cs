@@ -69,7 +69,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the shiny odds: one new champion in N (0 for never). Same odds everywhere.
         /// </summary>
-        public int ShinyOdds { get; set; } = 1000;
+        public int ShinyOdds { get; set; } = 250;
 
         /// <summary>
         /// Gets or sets the team size.
@@ -82,7 +82,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int TeamChangeEvery { get; set; } = 10;
 
         /// <summary>
-        /// Gets or sets a value indicating whether a defeat kills the champion played.
+        /// Gets or sets a value indicating whether a defeat kills the champion played (before rules version 6, where it dies at 0 health points).
         /// </summary>
         public bool DefeatKills { get; set; } = true;
 
@@ -99,7 +99,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets how many games that count a champion at its affinity limit sits out.
         /// </summary>
-        public int RestGames { get; set; } = 2;
+        public int RestGames { get; set; } = 3;
 
         /// <summary>
         /// Gets or sets the affinity of a new champion: 0 since 2026-12-13, 1 before (a run's stored rules keep theirs).
@@ -107,7 +107,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int AffinityStart { get; set; }
 
         /// <summary>
-        /// Gets or sets the affinity of a new shiny champion.
+        /// Gets or sets the affinity of a new shiny champion (before rules version 6, where it starts like any other).
         /// </summary>
         public int AffinityShiny { get; set; } = 3;
 
@@ -184,17 +184,17 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the gold earned on a win.
         /// </summary>
-        public int WinGold { get; set; } = 100;
+        public int WinGold { get; set; } = 50;
 
         /// <summary>
         /// Gets or sets the gold earned on a loss.
         /// </summary>
-        public int LossGold { get; set; } = 25;
+        public int LossGold { get; set; }
 
         /// <summary>
         /// Gets or sets the gold earned per kill.
         /// </summary>
-        public int KillGold { get; set; } = 10;
+        public int KillGold { get; set; }
 
         /// <summary>
         /// Gets or sets the shop prices, by shop item ID.
@@ -209,7 +209,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the gold earned on top for the game's MVP.
         /// </summary>
-        public int MvpGold { get; set; } = 50;
+        public int MvpGold { get; set; } = 10;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that a game which is not a capture game carries an event (a double XP or a
@@ -231,17 +231,96 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the fewest games that count between two accesses to the PC (from rules version 5: a draw between this
         /// and <see cref="PcAccessMax"/>, instead of <see cref="TeamChangeEvery"/>).
         /// </summary>
-        public int PcAccessMin { get; set; } = 8;
+        public int PcAccessMin { get; set; } = 10;
 
         /// <summary>
         /// Gets or sets the most games that count between two accesses to the PC (from rules version 5).
         /// </summary>
-        public int PcAccessMax { get; set; } = 14;
+        public int PcAccessMax { get; set; } = 25;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that Team Rocket attacks when the player arrives on a game that is not a
         /// capture game (from rules version 5; never during a theft, nor in the games after one).
         /// </summary>
         public int RocketChance { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets the health points of a champion (from rules version 6, as everything below): it dies for good at 0.
+        /// </summary>
+        public int ChampionHp { get; set; } = 50;
+
+        /// <summary>
+        /// Gets or sets the health points a death costs; a critical hit costs twice as much.
+        /// </summary>
+        public int DeathHp { get; set; } = 2;
+
+        /// <summary>
+        /// Gets or sets what the deaths of a lost game are multiplied by.
+        /// </summary>
+        public int DefeatHpFactor { get; set; } = 3;
+
+        /// <summary>
+        /// Gets or sets what the deaths of a game lost by surrendering are multiplied by.
+        /// </summary>
+        public int SurrenderHpFactor { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, that a death is a critical hit.
+        /// </summary>
+        public int CriticalChance { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, that a death is dodged and costs nothing.
+        /// </summary>
+        public int DodgeChance { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, to be poisoned or burnt by each death to a champion who does.
+        /// </summary>
+        public int AilmentChance { get; set; } = 20;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, to be frozen by each death to a champion who does.
+        /// </summary>
+        public int FreezeChance { get; set; } = 20;
+
+        /// <summary>
+        /// Gets or sets the fewest games that count between two Pokémon Centers.
+        /// </summary>
+        public int CenterMin { get; set; } = 12;
+
+        /// <summary>
+        /// Gets or sets the most games that count between two Pokémon Centers.
+        /// </summary>
+        public int CenterMax { get; set; } = 18;
+
+        /// <summary>
+        /// Gets or sets the fewest games that count between two daycares.
+        /// </summary>
+        public int DaycareMin { get; set; } = 15;
+
+        /// <summary>
+        /// Gets or sets the most games that count between two daycares.
+        /// </summary>
+        public int DaycareMax { get; set; } = 25;
+
+        /// <summary>
+        /// Gets or sets the chance, in percent, that the PC is trapped when it opens.
+        /// </summary>
+        public int PcTrapChance { get; set; } = 5;
+
+        /// <summary>
+        /// Gets or sets what the chance of a kill drop is multiplied by when a shiny is played.
+        /// </summary>
+        public int ShinyDropFactor { get; set; } = 2;
+
+        /// <summary>
+        /// Gets or sets the chance of each weather, in percent, after a game that leads to nothing special (from rules
+        /// version 6): the more it weighs on a game, the rarer.
+        /// </summary>
+        public Dictionary<string, int> WeatherChances { get; set; } = new Dictionary<string, int>
+        {
+            ["sun"] = 5, ["rain"] = 4, ["fog"] = 3, ["storm"] = 3, ["snow"] = 4, ["blizzard"] = 2,
+        };
     }
 }

@@ -38,6 +38,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Done { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the goal was missed for good (rules version 6): the game with that parent
+        /// was lost, or the parent fell before it.
+        /// </summary>
+        public bool Lost { get; set; }
+
+        /// <summary>
         /// Gets or sets the champions already won with (diff goals).
         /// </summary>
         public List<string> Seen { get; set; } = new List<string>();

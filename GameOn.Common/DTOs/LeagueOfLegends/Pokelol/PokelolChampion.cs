@@ -53,7 +53,8 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool SkinPending { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether the champion is shiny (1 in 400): every build allowed, affinity never moves it.
+        /// Gets or sets a value indicating whether the champion is shiny: a better chance of kill drops and the skin its
+        /// owner likes; before rules version 6, every build allowed and affinity never moves it.
         /// </summary>
         public bool Shiny { get; set; }
 
@@ -250,5 +251,21 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// one of them or in the base skin.
         /// </summary>
         public List<PokelolSkinDto> EvolvedSkins { get; set; } = new();
+
+        /// <summary>
+        /// Gets or sets the health points left (from rules version 6): null in an older run, which has none.
+        /// </summary>
+        public int? Hp { get; set; }
+
+        /// <summary>
+        /// Gets or sets the poison, burn or freeze it has, null without one.
+        /// </summary>
+        public PokelolAilment? Ailment { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether its extra items may be chosen again: from the game that records its second build to
+        /// its next one (from rules version 6).
+        /// </summary>
+        public bool ExtraItemsOpen { get; set; }
     }
 }

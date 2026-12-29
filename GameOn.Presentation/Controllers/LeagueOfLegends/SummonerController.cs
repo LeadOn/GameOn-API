@@ -1,4 +1,4 @@
-﻿// <copyright file="SummonerController.cs" company="LeadOn's Corp'">
+// <copyright file="SummonerController.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -119,6 +119,8 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// <param name="limit">Limit.</param>
         /// <param name="granularity">When set, only the last rank snapshot of each period (day/week/month) is returned, instead of every change.</param>
         /// <param name="days">How many days back to look when <paramref name="granularity"/> is set. Defaults to a sensible window for the chosen granularity.</param>
+        /// <param name="seasonId">Optional Riot season (split) ID to restrict snapshots to.</param>
+        /// <param name="rankedSeason">Optional ranked season name (e.g. « S2026 ») to restrict snapshots to.</param>
         /// <param name="cancellationToken">Aborted when the client goes away.</param>
         /// <returns>IActionResult object.</returns>
         [HttpGet]
@@ -128,10 +130,27 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerResponse(200, "List of rank history.", typeof(List<LeagueOfLegendsRankHistory>))]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(500, "Unknown error happened.")]
-        public async Task<IActionResult> GetRankHistory(int id, int? limit, LoLRankHistoryGranularity? granularity, int? days, CancellationToken cancellationToken)
+        public async Task<IActionResult> GetRankHistory(
+            int id,
+            int? limit,
+            LoLRankHistoryGranularity? granularity,
+            int? days,
+            int? seasonId = null,
+            string? rankedSeason = null,
+            CancellationToken cancellationToken = default)
         {
 #pragma warning disable CS8601 // Possible null reference assignment.
-            return this.Ok(await this.mediator.Send(new GetSummonerRankHistoryQuery { PlayerId = id, Limit = limit, Granularity = granularity, Days = days }, cancellationToken));
+            return this.Ok(await this.mediator.Send(
+                new GetSummonerRankHistoryQuery
+                {
+                    PlayerId = id,
+                    Limit = limit,
+                    Granularity = granularity,
+                    Days = days,
+                    SeasonId = seasonId,
+                    RankedSeason = rankedSeason,
+                },
+                cancellationToken));
 #pragma warning restore CS8601 // Possible null reference assignment.
         }
 

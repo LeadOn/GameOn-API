@@ -26,6 +26,34 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboa
             this.context = context;
         }
 
+        /// <summary>
+        /// Ranks the players by their best run. The rules changed how long a run lasts: one played under earlier rules never
+        /// stands before a current one, and has no place.
+        /// </summary>
+        /// <param name="cards">The runs of the crew.</param>
+        /// <returns>The players, in order.</returns>
+        public static List<PokelolLeaderboardEntryDto> Rank(IEnumerable<PokelolRunCardDto> cards)
+        {
+            var place = 0;
+            return Best(cards)
+                .GroupBy(c => c.Player.Id)
+                .Select(g =>
+                {
+                    // Already in order: the first is the best.
+                    var best = g.First();
+                    var current = g.FirstOrDefault(c => c.Status is "active" or "paused");
+                    return new PokelolLeaderboardEntryDto
+                    {
+                        Position = best.Outdated ? null : ++place,
+                        Player = best.Player,
+                        BestRun = best,
+                        CurrentRun = current is not null && current.Id != best.Id ? current : null,
+                        Runs = g.Count(),
+                    };
+                })
+                .ToList();
+        }
+
         /// <inheritdoc/>
         public async Task<List<PokelolLeaderboardEntryDto>> Handle(GetPokelolLeaderboardQuery request, CancellationToken cancellationToken)
         {
@@ -38,45 +66,21 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboa
                 .Where(x => x.Status != "starter")
                 .ToListAsync(cancellationToken);
 
-            var cards = runs.Select(x =>
+            return Rank(runs.Select(x =>
             {
                 var state = PokelolJson.ReadRun(x.State);
                 state.Id = x.Id;
                 return PokelolRunViews.Card(state, x.Player, now);
-            }).ToList();
-
-            return cards
-                .GroupBy(c => c.Player.Id)
-                .Select(g =>
-                {
-                    // The score first (survival weighed by queue and elo), then survival, the elo held along the way and
-                    // the wins: the order runs are compared in.
-                    var ordered = g
-                        .OrderByDescending(c => c.Summary.Score)
-                        .ThenByDescending(c => c.Summary.Survived)
-                        .ThenByDescending(c => c.Summary.AvgAbs ?? -1)
-                        .ThenByDescending(c => c.Summary.Wins)
-                        .ToList();
-                    var best = ordered[0];
-                    var current = g.FirstOrDefault(c => c.Status is "active" or "paused");
-                    return new PokelolLeaderboardEntryDto
-                    {
-                        Player = best.Player,
-                        BestRun = best,
-                        CurrentRun = current is not null && current.Id != best.Id ? current : null,
-                        Runs = g.Count(),
-                    };
-                })
-                .OrderByDescending(e => e.BestRun.Summary.Score)
-                .ThenByDescending(e => e.BestRun.Summary.Survived)
-                .ThenByDescending(e => e.BestRun.Summary.AvgAbs ?? -1)
-                .ThenByDescending(e => e.BestRun.Summary.Wins)
-                .Select((e, i) =>
-                {
-                    e.Position = i + 1;
-                    return e;
-                })
-                .ToList();
+            }));
         }
+
+        // The order runs are compared in: the current rules first, the score (survival weighed by queue and elo), then
+        // survival, the elo held along the way and the wins.
+        private static IEnumerable<PokelolRunCardDto> Best(IEnumerable<PokelolRunCardDto> cards) => cards
+            .OrderBy(c => c.Outdated)
+            .ThenByDescending(c => c.Summary.Score)
+            .ThenByDescending(c => c.Summary.Survived)
+            .ThenByDescending(c => c.Summary.AvgAbs ?? -1)
+            .ThenByDescending(c => c.Summary.Wins);
     }
 }

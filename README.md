@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-    <img alt="Version" src="https://img.shields.io/badge/version-8.17.0-2f6f5e" />
+    <img alt="Version" src="https://img.shields.io/badge/version-9.0.0-2f6f5e" />
     <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
     <img alt="SQL Server" src="https://img.shields.io/badge/SQL%20Server-EF%20Core%2010-CC2927?logo=microsoftsqlserver&logoColor=white" />
     <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak%20JWT-4D4D4D?logo=keycloak&logoColor=white" />
@@ -69,12 +69,15 @@ Data Dragon and CommunityDragon. Served to JungleDiff.
   player's own League client when the JungleDiff desktop app read it.
 - **What a profile shows beyond the games** (`lol/Summoner/{id}/…`, anonymous): `mastery` (champion-mastery-v4,
   read every six hours with the challenges of challenges-v1 — their points, level, percentile and the title
-  worn, named from CommunityDragon — which the player carries), `seasons` (the peak, end and lowest of every
-  ranked season and split, each value with its source: the League client, JungleDiff's rank readings or an
-  admin) and `collection` (the champions and skins the desktop app read). `POST lol/Summoner/client-profile`
-  takes what the player's client says of their own account and Riot's API does not serve: honor, and the
-  peaks and ends of the splits; `PUT lol/Ranked/seasons` lets an admin correct a season, and the client then
-  never overwrites it. `lol/Ranked/apex?queue=` says what Grandmaster and Challenger take (places, fewest LP).
+  worn, named from CommunityDragon — which the player carries), `seasons` (the peak, end, lowest, W/L and main
+  champion of every ranked season and split, each value with its source: the League client, JungleDiff's rank
+  readings, OP.GG or an admin) and `collection` (the champions and skins the desktop app read).
+  `POST lol/Summoner/client-profile` takes what the player's client says of their own account and Riot's API
+  does not serve: honor, and the peaks and ends of the splits; `PUT lol/Ranked/seasons` lets an admin correct
+  a season (never overwritten by the client or OP.GG), `GET`/`PUT lol/Ranked/seasons/catalog` manages the
+  split catalogue and re-links rank snapshots, and `POST lol/Ranked/seasons/import-opgg` (admin) imports
+  missing past-season history from OP.GG. `lol/Ranked/apex?queue=` says what Grandmaster and Challenger take
+  (places, fewest LP).
 - **Games** (`lol/Match`): a player's history and the crew's latest games (paginated, filterable,
   with or without smurfs), a game with its timeline, a resync from Riot, and the imports:
   `{id}/import` (a matchmade game, from match-v5), `custom/import` (admin) and `custom/client` (a
@@ -143,7 +146,7 @@ engine) lives in pure static services.
 - **Auth**: JWT bearer tokens issued by Keycloak (`JWT_AUTHORITY`, `JWT_AUDIENCE`). Admin routes require
   the `gameon_admin` realm role. Most reads are anonymous.
 - **Documentation**: Swagger UI at `/swagger`, the OpenAPI document at `/swagger/v1/swagger.json`
-  (version 8.17.0). A Postman collection lives in `GameOn.Documentation/`.
+  (version 9.0.0). A Postman collection lives in `GameOn.Documentation/`.
 
 ### Background jobs
 
@@ -190,7 +193,7 @@ Everything comes from environment variables (`appsettings` plays no part).
 | `DEFAULT_PLATFORM` | `1` | Platform of generated tournament games |
 | `BACKGROUND_JOBS_DISABLED` | off | `true` or `1`: start no background job |
 | `POKELOL_OPEN_SINCE` | — (closed) | Opens PokeLoL to the players an admin allowed (`PATCH /Player/{id}/pokelol?allowed=`): the date it opened, ISO 8601, UTC without an offset (`2027-01-10T18:00:00Z`). Without it the `lol/pokelol` routes answer 404 (`closed`) and no run takes a game. Runs never take a game ended before it, so set it to the day of the reopening, then leave it: an earlier date would give them the games played while it was closed |
-| `OPGG_REGION` | `EUW` | OP.GG region for PokeLoL builds |
+| `OPGG_REGION` | `EUW` | OP.GG region (PokeLoL builds and historical ranked season import) |
 | `HENRIKDEV_API_KEY` | — | HenrikDev key (Valorant) |
 | `HENRIKDEV_API_BASE_URL` | `https://api.henrikdev.xyz` | HenrikDev host |
 | `LLM_PROVIDER` | `groq` | Coach model provider: `groq`, `gemini` or `ollama` (any other value stops the start) |
@@ -252,6 +255,7 @@ played, in a custom lobby, without ever overwriting a matchmade game or a stored
 
 | Version | What changed |
 | --- | --- |
+| **9.0.0** (2026-12-29) | **PokeLoL, rules version 6** (new runs only; older ones keep their rules and show as outdated). Champions have 50 health points: a death costs 2, 4 on a critical hit, nothing when dodged, three times as much in a defeat and five in a surrender; a defeat no longer kills by itself; at 0 they are dead. Dying to some champions may poison (never kills, one health point is left), burn or freeze. Potions and cures in the shop, potions in the chests, a Pokémon Center every 12 to 18 games heals the team, statuses included; a daycare every 15 to 25 games takes two champions for 3 to 5 games and gives them back with an egg (action `daycare`), while the shop's eggs cost twice as many wins or so; the revive is the only way back, at half health. The PC may be trapped when it opens (5 %) and swap the team at random; it opens every 10 to 25 games, for a team change to use before the next game. A weather drawn between two games lasts 1 to 3 of them (sun, rain, snow, storm, blizzard, fog: the fog asks for an autofill, and a game the desktop app is sure was not one pays nothing). The leaderboard lists the runs of earlier rules last, without a place. An egg hatches after one game with each parent, won or lost: a lost one leaves that parent's position and region out of what may hatch. Shop items carry a `category`. Gold comes from wins alone (two for a potion, ten for a revive) and every price follows. The second build comes at level 5 and lets the extra items be chosen again; a game is judged on one build, never two mixed. A champion at its affinity limit rests 3 games instead of 2. A shiny (1 in 250) follows the rules but drops twice as often on its kills and wears any skin of its champion. New in the run: `hp`, `ailment`, `extraItemsOpen`, `wounds`, `center`, `pcTrap`, `centerIn`, `daycare`, `daycareIn`, `weather`, `surrender`; `autofill` on `POST lol/pokelol/me/live`; `POST lol/pokelol/admin/runs/{id}/upgrade` (admin) to migrate an individual run to a newer rules version (adapting rules, rescaling gold, initializing HP, anchoring pace counters, converting incubating eggs and ranking it under the new rules). **League of Legends, season-aware rank resets & OP.GG history**: rank history snapshots now carry `seasonId` (`LoLSeasonResolver`), current ranks (`LeagueOfLegendsSoloRank`/Flex, PokeLoL) filter to the active `rankedSeason` (returning `null` before placement), and all LP deltas (Home, 7-day ladder, `EmotionalElevator`, `FillGaps`, PokeLoL) stop at season reset boundaries; client rank reports allow up to 500 LP on wins for Ranked Rush skips. New routes: `GET`/`PUT lol/Ranked/seasons/catalog` (season catalogue admin + snapshot re-linking) and `POST lol/Ranked/seasons/import-opgg` (admin import of missing historical seasons, W/L, and main champion from OP.GG MCP without overwriting admin or client data). `GET lol/Summoner/{id}/rank` supports `seasonId` and `rankedSeason` filters. Migrations: `Added_LoLRankHistory_SeasonId`, `Added_LoLGameParticipantSurrender`, `Added_LoLRankedSeason_OpggExtras`. |
 | **8.17.0** (2026-12-27) | League of Legends. **Role-aware match rating v2** (`LoLGameParticipantStatCalculator`): replaces the flat five-term formula with five orthogonal pillars (`combatScore`, `impactScore`, `laneScore`, `economyScore`, `macroScore`, stored as nullable `0–10` columns on `LeagueOfLegendsGameParticipantStat`) weighted per role (`TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM`, `UTILITY`) plus an ARAM/roleless profile, multi-channel impact (offense, frontline/engage, enchanter/peel), 14-minute direct lane matchup diff, smooth logistic curves with soft ceiling above `9.2`, and deterministic MVP/ACE tie-breaking. Degrades cleanly on custom games without challenges or timeline. New admin route `POST lol/Match/stats/recompute` (`since`, `playerId`, `matchId`) to recompute stored match stats, ratings, and MVP/ACE offline without calling Riot. Migration: `Added_LoL_Rating_Pillar_Scores`. |
 | **8.16.0** (2026-12-22) | PokeLoL. **Breaking**: one name everywhere, PokeLoL — the routes are `lol/pokelol` (the former ones are gone: JungleDiff and its desktop app must follow), and so are the classes, the tables and the migrations that made them. A database that already has those tables must be renamed by the one-off script, API stopped, before anything else: never run `dotnet ef database update` on it first. **Access**: once open, PokeLoL answers only the players an admin allowed one by one (`PATCH /Player/{id}/pokelol?allowed=`, `pokelolAccess` on a player); nobody is at first, and everyone else, visitors included, gets a 404 (`no_access`). Migration: `Added_PlayerPokelolAccess`, after the script. Fixed: a ranked game waiting for its LP keeps being asked to Riot once its run is over or aside, and never takes the rank read after the next ranked game; a Challenger settled late wins the run whatever came after it; Team Rocket always leaves a champion the player owns in League; a trade received by a version 5 run brings no second life. |
 | **8.15.0** (2026-12-22) | PokeLoL. A ranked game counts as soon as it is imported (win, levels, MVP, gold, drops, capture) instead of waiting up to 20 minutes for its LP: it is marked `lpPending` and its LP, rank, rounds, badges and Challenger follow once Riot gives them, game after game in their order; the background sync keeps a run that ended for an hour to settle its last game. Version 5 of the rules, for new runs only (the others show as outdated and keep theirs): champions arrive in their base skin and evolve at levels 5 and 10 into another skin of their player's, without a second life, then wear the base skin or one earned that way (`skin`); a shiny wears its champion's dearest skin; objectives between two captures (soul, 8 kills, finishing with a given item…) pay a chest holding an item (`loot-open`); the PC opens every 8 to 14 games at random; Team Rocket may steal one or two champions for a while. New in the run: `levelPerks`, `pcAccess`, `championStatus[uid].evolution`, `loot`, `rocket`; in the meta: `lootItems`. No migration. |

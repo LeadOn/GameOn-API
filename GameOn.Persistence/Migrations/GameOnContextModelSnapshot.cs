@@ -255,10 +255,14 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("rank");
 
+                    b.Property<int?>("SeasonId")
+                        .HasColumnType("int")
+                        .HasColumnName("season_id");
+
                     b.Property<string>("Tier")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
                         .HasColumnName("tier");
 
                     b.Property<bool>("Veteran")
@@ -272,6 +276,8 @@ namespace GameOn.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PlayerId");
+
+                    b.HasIndex("SeasonId");
 
                     b.ToTable("LeagueOfLegendsRankHistory", (string)null);
                 });
@@ -681,6 +687,9 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<bool>("GameEndedInEarlySurrender")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("GameEndedInSurrender")
                         .HasColumnType("bit");
 
                     b.Property<int>("HoldPings")
@@ -2092,6 +2101,27 @@ namespace GameOn.Persistence.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasColumnName("highest_tier");
 
+                    b.Property<int?>("Losses")
+                        .HasColumnType("int")
+                        .HasColumnName("losses");
+
+                    b.Property<int?>("MainChampionGames")
+                        .HasColumnType("int")
+                        .HasColumnName("main_champion_games");
+
+                    b.Property<int?>("MainChampionId")
+                        .HasColumnType("int")
+                        .HasColumnName("main_champion_id");
+
+                    b.Property<string>("MainChampionName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("main_champion_name");
+
+                    b.Property<int?>("MainChampionWins")
+                        .HasColumnType("int")
+                        .HasColumnName("main_champion_wins");
+
                     b.Property<int>("PlayerId")
                         .HasColumnType("int")
                         .HasColumnName("player_id");
@@ -2115,6 +2145,10 @@ namespace GameOn.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)")
                         .HasColumnName("source");
+
+                    b.Property<int?>("Wins")
+                        .HasColumnType("int")
+                        .HasColumnName("wins");
 
                     b.HasKey("Id");
 
@@ -4744,7 +4778,15 @@ namespace GameOn.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_Player_LoLRankHistory");
 
+                    b.HasOne("GameOn.Domain.LoLSeason", "Season")
+                        .WithMany()
+                        .HasForeignKey("SeasonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_LoLSeason_LeagueOfLegendsRankHistory");
+
                     b.Navigation("Player");
+
+                    b.Navigation("Season");
                 });
 
             modelBuilder.Entity("GameOn.Domain.LoLChampionMastery", b =>

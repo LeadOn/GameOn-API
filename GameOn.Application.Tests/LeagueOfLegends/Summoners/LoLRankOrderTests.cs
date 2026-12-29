@@ -41,6 +41,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Summoners
             Assert.True(LoLRankOrder.IsReadableTier(null));
             Assert.False(LoLRankOrder.IsReadableTier("WOOD"));
             Assert.True(LoLRankOrder.IsReadableDivision("NA"));
+            Assert.True(LoLRankOrder.IsReadableDivision("NONE"));
             Assert.True(LoLRankOrder.IsReadableDivision("iv"));
             Assert.False(LoLRankOrder.IsReadableDivision("V"));
         }

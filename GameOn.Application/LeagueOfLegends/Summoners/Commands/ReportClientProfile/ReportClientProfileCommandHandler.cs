@@ -67,12 +67,25 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.ReportClientProf
             }
 
             // A split the catalogue lacks (a new one since the migration) is added from what the client says.
+            // Saved on its own so two clients reporting the same new split at once do not fail with a PK violation.
             var seasons = await this.context.LeagueOfLegendsSeasons.ToListAsync(cancellationToken);
             if (report.Season is { } season && seasons.All(x => x.Id != season.Id))
             {
                 var added = LoLSeasonCatalog.FromClient(season, seasons);
                 this.context.LeagueOfLegendsSeasons.Add(added);
-                seasons.Add(added);
+
+                try
+                {
+                    await this.context.SaveChangesAsync(cancellationToken);
+                    seasons.Add(added);
+                    await this.ReassignSnapshotsFrom(added.StartsOn, seasons, cancellationToken);
+                }
+                catch (DbUpdateException)
+                {
+                    // Another concurrent client report just inserted this season ID: detach ours and reload.
+                    this.context.LeagueOfLegendsSeasons.Remove(added);
+                    seasons = await this.context.LeagueOfLegendsSeasons.AsNoTracking().ToListAsync(cancellationToken);
+                }
             }
 
             var rows = await this.context.LeagueOfLegendsRankedSeasons
@@ -88,6 +101,22 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.ReportClientProf
                 Status = ReportClientProfileStatus.Recorded,
                 Result = new LoLClientProfileResultDto { PlayerId = account.Id, SeasonsWritten = changed },
             };
+        }
+
+        private async Task ReassignSnapshotsFrom(DateTime startsOn, List<GameOn.Domain.LoLSeason> seasons, CancellationToken cancellationToken)
+        {
+            var affected = await this.context.LeagueOfLegendsRankHistory
+                .Where(x => x.CreatedOn >= startsOn)
+                .ToListAsync(cancellationToken);
+
+            foreach (var snapshot in affected)
+            {
+                var resolved = LoLSeasonResolver.ResolveSeason(seasons, snapshot.CreatedOn)?.Id;
+                if (resolved != snapshot.SeasonId)
+                {
+                    snapshot.SeasonId = resolved;
+                }
+            }
         }
     }
 }

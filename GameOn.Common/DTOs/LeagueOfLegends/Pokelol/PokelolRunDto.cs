@@ -112,5 +112,20 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// then those answered in the last three days.
         /// </summary>
         public List<PokelolTradeDto> Trades { get; set; } = new List<PokelolTradeDto>();
+
+        /// <summary>
+        /// Gets or sets in how many games that count the team reaches the next Pokémon Center; null before rules version 6.
+        /// </summary>
+        public int? CenterIn { get; set; }
+
+        /// <summary>
+        /// Gets or sets in how many games that count the team reaches the next daycare; null before rules version 6.
+        /// </summary>
+        public int? DaycareIn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the weather over the next games; null under a clear sky, and always before rules version 6.
+        /// </summary>
+        public PokelolWeatherDto? Weather { get; set; }
     }
 }

@@ -34,6 +34,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public bool Remake { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the player's team lost by surrendering.
+        /// </summary>
+        public bool Surrender { get; set; }
+
+        /// <summary>
         /// Gets or sets when the game ended.
         /// </summary>
         public DateTime EndedOn { get; set; }
@@ -68,6 +73,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// (<see cref="PokelolEngine.SettleLp"/>). Ranked runs only: the virtual points of the others are the engine's.
         /// </summary>
         public bool LpPending { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a ranked season reset occurred between the run's previous rank and
+        /// this game: <see cref="RankAfter"/> replaces the run's rank without subtracting the previous season's LP.
+        /// </summary>
+        public bool SeasonReset { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether the player was the game's MVP.

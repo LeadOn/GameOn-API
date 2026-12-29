@@ -92,7 +92,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
             try
             {
-                foreach (var option in run.StarterOptions.Where(o => !o.Shiny && PokelolEngine.ProvisionalKit(o.Kit, 0)))
+                foreach (var option in run.StarterOptions.Where(o => !PokelolRuleBook.IsPrivileged(run, o.Shiny) && PokelolEngine.ProvisionalKit(o.Kit, 0)))
                 {
                     var found = await this.BaseKit(run, option.Key, catalog, budget.Token);
                     if (found is not null)
@@ -102,7 +102,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     }
                 }
 
-                foreach (var wheel in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null && !w.Result.Shiny && PokelolEngine.ProvisionalKit(w.Result.Kit, 0)))
+                foreach (var wheel in run.Wheels.Where(w => w.Status == "spun" && w.Result is not null && w.Winner is not null && !PokelolRuleBook.IsPrivileged(run, w.Result.Shiny) && PokelolEngine.ProvisionalKit(w.Result.Kit, 0)))
                 {
                     var result = wheel.Result!;
                     var key = wheel.Candidates[wheel.Winner!.Value].Key;
@@ -114,7 +114,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     }
                 }
 
-                foreach (var champion in run.Champions.Where(c => c.Status == "alive" && !c.Shiny && c.PendingRecord is null && PokelolEngine.ProvisionalKit(c.Kit, c.Stats.Games)))
+                foreach (var champion in run.Champions.Where(c => c.Status == "alive" && !PokelolRuleBook.IsPrivileged(run, c.Shiny) && c.PendingRecord is null && PokelolEngine.ProvisionalKit(c.Kit, c.Stats.Games)))
                 {
                     var found = await this.BaseKit(run, champion.Key, catalog, budget.Token);
                     if (found is not null && PokelolEngine.SetBaseKit(run, champion, found, null, catalog, ctx.Now))

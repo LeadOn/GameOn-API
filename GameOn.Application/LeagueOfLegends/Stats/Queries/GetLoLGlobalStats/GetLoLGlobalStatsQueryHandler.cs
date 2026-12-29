@@ -1,10 +1,11 @@
-﻿// <copyright file="GetLoLGlobalStatsQueryHandler.cs" company="LeadOn's Corp'">
+// <copyright file="GetLoLGlobalStatsQueryHandler.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
 namespace GameOn.Application.LeagueOfLegends.Stats.Queries.GetLoLGlobalStats
 {
     using System.Globalization;
+    using GameOn.Application.LeagueOfLegends.Summoners.Services;
     using GameOn.Common.DTOs;
     using GameOn.Common.DTOs.LeagueOfLegends;
     using GameOn.Common.Interfaces;
@@ -245,8 +246,13 @@ namespace GameOn.Application.LeagueOfLegends.Stats.Queries.GetLoLGlobalStats
             }
 
             var rankHistory = await rankHistoryQuery
-                .Select(x => new { x.PlayerId, x.QueueType, x.Tier, x.Rank, x.LeaguePoints, x.CreatedOn })
+                .Select(x => new { x.PlayerId, x.QueueType, x.Tier, x.Rank, x.LeaguePoints, x.Wins, x.Losses, x.CreatedOn, x.SeasonId })
                 .ToListAsync(cancellationToken);
+
+            var seasons = await this.context.LeagueOfLegendsSeasons
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+            var seasonById = seasons.ToDictionary(x => x.Id);
 
             // Timeline frames of the tracked games, reduced to the three frames the awards need: the last
             // one of each game, the one right before it, and the first one at or after the 20 minutes mark.
@@ -621,6 +627,17 @@ namespace GameOn.Application.LeagueOfLegends.Stats.Queries.GetLoLGlobalStats
                 for (var i = 1; i < snapshots.Count; i++)
                 {
                     if (snapshots[i].Tier != snapshots[i - 1].Tier || snapshots[i].Rank != snapshots[i - 1].Rank)
+                    {
+                        continue;
+                    }
+
+                    // Never compare across a ranked season reset (or win/loss reset): placing back in the same
+                    // tier/division at 0 LP after ending the previous season at 95 LP is a reset, not a drop.
+                    if (!LoLSeasonResolver.SameRankedSeason(
+                        seasonById,
+                        seasons,
+                        (snapshots[i - 1].SeasonId, snapshots[i - 1].CreatedOn, snapshots[i - 1].Wins, snapshots[i - 1].Losses),
+                        (snapshots[i].SeasonId, snapshots[i].CreatedOn, snapshots[i].Wins, snapshots[i].Losses)))
                     {
                         continue;
                     }
