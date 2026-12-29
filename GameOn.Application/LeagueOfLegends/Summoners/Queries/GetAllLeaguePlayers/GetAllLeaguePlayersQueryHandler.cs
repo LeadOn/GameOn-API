@@ -1,4 +1,4 @@
-﻿// <copyright file="GetAllLeaguePlayersQueryHandler.cs" company="LeadOn's Corp'">
+// <copyright file="GetAllLeaguePlayersQueryHandler.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -86,7 +86,12 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetAllLeaguePlaye
                 .Select(x => new { x.PlayerId, x.Game.QueueId, x.Win })
                 .ToListAsync(cancellationToken);
 
-            var sevenDaysAgo = DateTime.UtcNow.AddDays(-7);
+            var now = DateTime.UtcNow;
+            var sevenDaysAgo = now.AddDays(-7);
+
+            var seasons = await this.context.LeagueOfLegendsSeasons
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
 
             var mainChampionByPlayer = await this.GetMainChampions(playerIds, cancellationToken);
 
@@ -95,11 +100,11 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetAllLeaguePlaye
                 var soloHistory = rankHistory.Where(x => x.PlayerId == player.Id && x.QueueType == SoloQueueType).ToList();
                 var flexHistory = rankHistory.Where(x => x.PlayerId == player.Id && x.QueueType == FlexQueueType).ToList();
 
-                player.LeagueOfLegendsSoloRank = soloHistory.FirstOrDefault();
-                player.LeagueOfLegendsFlexRank = flexHistory.FirstOrDefault();
+                player.LeagueOfLegendsSoloRank = LoLSeasonResolver.LatestInCurrentRankedSeason(soloHistory, seasons, now);
+                player.LeagueOfLegendsFlexRank = LoLSeasonResolver.LatestInCurrentRankedSeason(flexHistory, seasons, now);
 
-                player.LpChange7DaysSolo = GetLpChange7Days(soloHistory, sevenDaysAgo);
-                player.LpChange7DaysFlex = GetLpChange7Days(flexHistory, sevenDaysAgo);
+                player.LpChange7DaysSolo = GetLpChange7Days(soloHistory, seasons, now, sevenDaysAgo);
+                player.LpChange7DaysFlex = GetLpChange7Days(flexHistory, seasons, now, sevenDaysAgo);
 
                 // Newest first coming out of the query above, and kept that way: the front renders the
                 // form squares most-recent first, so no side re-orders the series.
@@ -122,17 +127,36 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetAllLeaguePlaye
         }
 
         /// <summary>
-        /// Compares the most recent rank snapshot against the last one at or before <paramref name="sevenDaysAgo"/>.
+        /// Compares the current ranked season's most recent rank snapshot against the last one in the same ranked
+        /// season at or before <paramref name="sevenDaysAgo"/>.
         /// </summary>
         /// <param name="queueHistoryDescending">A single queue's rank history for one player, newest first.</param>
+        /// <param name="seasons">Known seasons.</param>
+        /// <param name="now">Current UTC time.</param>
         /// <param name="sevenDaysAgo">The 7-day-ago cutoff, in the same clock as <see cref="LeagueOfLegendsRankHistory.CreatedOn"/> (UTC).</param>
-        /// <returns>The LP change, or null when there's no snapshot on one side of the window or the tier/rank isn't placeable on the scale.</returns>
-        private static int? GetLpChange7Days(List<LeagueOfLegendsRankHistory> queueHistoryDescending, DateTime sevenDaysAgo)
+        /// <returns>The LP change, or null when there's no snapshot on one side of the window within the active ranked season, or the tier/rank isn't placeable on the scale.</returns>
+        private static int? GetLpChange7Days(
+            List<LeagueOfLegendsRankHistory> queueHistoryDescending,
+            IReadOnlyList<LoLSeason> seasons,
+            DateTime now,
+            DateTime sevenDaysAgo)
         {
-            var current = queueHistoryDescending.FirstOrDefault();
-            var baseline = queueHistoryDescending.FirstOrDefault(x => x.CreatedOn <= sevenDaysAgo);
+            var current = LoLSeasonResolver.LatestInCurrentRankedSeason(queueHistoryDescending, seasons, now);
+            if (current is null)
+            {
+                return null;
+            }
 
-            if (current is null || baseline is null)
+            var seasonById = seasons.ToDictionary(x => x.Id);
+            var baseline = queueHistoryDescending.FirstOrDefault(x =>
+                x.CreatedOn <= sevenDaysAgo
+                && LoLSeasonResolver.SameRankedSeason(
+                    seasonById,
+                    seasons,
+                    (x.SeasonId, x.CreatedOn, x.Wins, x.Losses),
+                    (current.SeasonId, current.CreatedOn, current.Wins, current.Losses)));
+
+            if (baseline is null)
             {
                 return null;
             }

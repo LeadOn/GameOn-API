@@ -1,4 +1,4 @@
-﻿// <copyright file="GetLeaguePlayerByIdQueryHandler.cs" company="LeadOn's Corp'">
+// <copyright file="GetLeaguePlayerByIdQueryHandler.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -48,18 +48,31 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetLeaguePlayerBy
 
             if (playerInDb != null)
             {
-                var soloRank = await this.context.LeagueOfLegendsRankHistory.OrderByDescending(x => x.CreatedOn).FirstOrDefaultAsync(x => x.PlayerId == playerInDb.Id && x.QueueType == SoloQueueType, cancellationToken);
+                var now = DateTime.UtcNow;
+                var seasons = await this.context.LeagueOfLegendsSeasons
+                    .AsNoTracking()
+                    .ToListAsync(cancellationToken);
 
-                playerInDb.LeagueOfLegendsSoloRank = soloRank;
+                var soloRank = await this.context.LeagueOfLegendsRankHistory
+                    .OrderByDescending(x => x.CreatedOn)
+                    .FirstOrDefaultAsync(x => x.PlayerId == playerInDb.Id && x.QueueType == SoloQueueType, cancellationToken);
 
-                var flexRank = await this.context.LeagueOfLegendsRankHistory.OrderByDescending(x => x.CreatedOn).FirstOrDefaultAsync(x => x.PlayerId == playerInDb.Id && x.QueueType == FlexQueueType, cancellationToken);
+                playerInDb.LeagueOfLegendsSoloRank = soloRank is null
+                    ? null
+                    : LoLSeasonResolver.LatestInCurrentRankedSeason(new[] { soloRank }, seasons, now);
 
-                playerInDb.LeagueOfLegendsFlexRank = flexRank;
+                var flexRank = await this.context.LeagueOfLegendsRankHistory
+                    .OrderByDescending(x => x.CreatedOn)
+                    .FirstOrDefaultAsync(x => x.PlayerId == playerInDb.Id && x.QueueType == FlexQueueType, cancellationToken);
+
+                playerInDb.LeagueOfLegendsFlexRank = flexRank is null
+                    ? null
+                    : LoLSeasonResolver.LatestInCurrentRankedSeason(new[] { flexRank }, seasons, now);
 
                 // Informational only: the other accounts this player owns, listed with their own rank.
                 // Nothing below aggregates them — every stat on this profile is that of the requested
                 // account alone.
-                playerInDb.SmurfAccounts = await this.GetSmurfAccounts(playerInDb.Id, cancellationToken);
+                playerInDb.SmurfAccounts = await this.GetSmurfAccounts(playerInDb.Id, seasons, now, cancellationToken);
 
                 // Newest first coming out of the query, and kept that way: the front renders the form
                 // squares most-recent first, so no side re-orders the series. Remakes and empty-champion
@@ -100,9 +113,11 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetLeaguePlayerBy
         /// Empty for a player with no smurf, and for a smurf account itself (nesting is one level deep).
         /// </summary>
         /// <param name="playerId">Primary account ID.</param>
+        /// <param name="seasons">Known seasons.</param>
+        /// <param name="now">Current UTC time.</param>
         /// <param name="cancellationToken"><see cref="CancellationToken"/>.</param>
         /// <returns>The player's smurf accounts, oldest first.</returns>
-        private async Task<List<PlayerDto>> GetSmurfAccounts(int playerId, CancellationToken cancellationToken)
+        private async Task<List<PlayerDto>> GetSmurfAccounts(int playerId, IReadOnlyList<Domain.LoLSeason> seasons, DateTime now, CancellationToken cancellationToken)
         {
             var smurfAccounts = await this.context.Players
                 .Where(x => x.PrimaryPlayerId == playerId)
@@ -125,8 +140,14 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetLeaguePlayerBy
 
             foreach (var smurfAccount in smurfAccounts)
             {
-                smurfAccount.LeagueOfLegendsSoloRank = ranks.FirstOrDefault(x => x.PlayerId == smurfAccount.Id && x.QueueType == SoloQueueType);
-                smurfAccount.LeagueOfLegendsFlexRank = ranks.FirstOrDefault(x => x.PlayerId == smurfAccount.Id && x.QueueType == FlexQueueType);
+                smurfAccount.LeagueOfLegendsSoloRank = LoLSeasonResolver.LatestInCurrentRankedSeason(
+                    ranks.Where(x => x.PlayerId == smurfAccount.Id && x.QueueType == SoloQueueType).ToList(),
+                    seasons,
+                    now);
+                smurfAccount.LeagueOfLegendsFlexRank = LoLSeasonResolver.LatestInCurrentRankedSeason(
+                    ranks.Where(x => x.PlayerId == smurfAccount.Id && x.QueueType == FlexQueueType).ToList(),
+                    seasons,
+                    now);
             }
 
             return smurfAccounts;

@@ -37,6 +37,19 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Matches
         }
 
         /// <summary>
+        /// Ranked Rush / high-MMR division skips on a win (up to 500 LP) are accepted, while losses stay capped at 100 LP.
+        /// </summary>
+        [Fact]
+        public void RankedRushWinSkipIsAcceptedAndLargeLossIsRefused()
+        {
+            var skip = LoLGameRankChangeCalculator.FromClientReport(Report(("IRON", "IV", 80, 1, 0), ("IRON", "II", 30, 2, 0)), win: true);
+            Assert.NotNull(skip);
+            Assert.Equal(150, skip!.LeaguePointsChange);
+
+            Assert.Null(LoLGameRankChangeCalculator.FromClientReport(Report(("GOLD", "II", 50, 10, 8), ("GOLD", "IV", 90, 10, 9)), win: false));
+        }
+
+        /// <summary>
         /// A promotion counts across the division boundary, though the LP figure drops.
         /// </summary>
         [Fact]

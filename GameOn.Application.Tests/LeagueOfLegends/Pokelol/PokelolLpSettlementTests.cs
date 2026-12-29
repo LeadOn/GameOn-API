@@ -104,6 +104,45 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(won ? End.AddHours(1) : null, run.EndedOn);
         }
 
+        /// <summary>
+        /// When a ranked run crosses a season reset, settling the placement game updates the rank without imputing a
+        /// massive negative LP delta on the game or champion, and RankAfter ignores snapshots from another season.
+        /// </summary>
+        [Fact]
+        public void SeasonResetUpdatesRankWithoutFakeNegativeLpDelta()
+        {
+            var seasons = new[]
+            {
+                new LoLSeason { Id = 23, Year = 2026, Split = 3, RankedSeason = "S2026", StartsOn = new DateTime(2026, 7, 29, 11, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2027, 1, 6, 23, 59, 0, DateTimeKind.Utc) },
+                new LoLSeason { Id = 24, Year = 2027, Split = 1, RankedSeason = "S2027", StartsOn = new DateTime(2027, 1, 7, 12, 0, 0, DateTimeKind.Utc), EndsOn = new DateTime(2027, 4, 6, 22, 59, 0, DateTimeKind.Utc) },
+            };
+
+            var run = Climbing();
+            run.StartedOn = new DateTime(2026, 12, 20, 18, 0, 0, DateTimeKind.Utc);
+            run.Rank = new PokelolRank { Tier = "EMERALD", Division = "II", Lp = 50 };
+            run.Games[0].EndedOn = new DateTime(2027, 1, 7, 14, 0, 0, DateTimeKind.Utc);
+
+            Assert.True(PokelolLpSettlement.CrossedSeasonReset(run, run.Games[0].No, run.Games[0].EndedOn, seasons));
+
+            // RankAfter for a S2026 game must never pick a S2027 snapshot.
+            var lastS2026End = new DateTime(2027, 1, 6, 23, 30, 0, DateTimeKind.Utc);
+            var s2027Snap = new LeagueOfLegendsRankHistory
+            {
+                CreatedOn = new DateTime(2027, 1, 7, 14, 15, 0, DateTimeKind.Utc),
+                Tier = "IRON",
+                Rank = "IV",
+                LeaguePoints = 0,
+                SeasonId = 24,
+            };
+            Assert.Null(PokelolLpSettlement.RankAfter(lastS2026End, new[] { s2027Snap }, new[] { lastS2026End }, seasons));
+
+            PokelolEngine.SettleLp(run, run.Games[0], null, new PokelolRank { Tier = "IRON", Division = "IV", Lp = 0 }, new DateTime(2027, 1, 7, 14, 30, 0, DateTimeKind.Utc), seasonReset: true);
+
+            Assert.Equal("IRON", run.Rank!.Tier);
+            Assert.Null(run.Games[0].LpDelta);
+            Assert.Equal(0, run.Champions[0].Stats.Lp);
+        }
+
         // One game counted at Grandmaster, its LP still to come.
         private static PokelolRunState Climbing()
         {

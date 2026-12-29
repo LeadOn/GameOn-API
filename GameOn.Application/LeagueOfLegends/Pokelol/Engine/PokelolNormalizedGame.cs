@@ -75,6 +75,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public bool LpPending { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether a ranked season reset occurred between the run's previous rank and
+        /// this game: <see cref="RankAfter"/> replaces the run's rank without subtracting the previous season's LP.
+        /// </summary>
+        public bool SeasonReset { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the player was the game's MVP.
         /// </summary>
         public bool Mvp { get; set; }

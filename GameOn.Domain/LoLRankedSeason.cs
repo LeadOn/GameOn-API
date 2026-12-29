@@ -35,6 +35,11 @@ namespace GameOn.Domain
         public const int SourceMaxLength = 10;
 
         /// <summary>
+        /// Longest main champion name.
+        /// </summary>
+        public const int MainChampionNameMaxLength = 50;
+
+        /// <summary>
         /// The source of a row read from the League client.
         /// </summary>
         public const string ClientSource = "client";
@@ -98,6 +103,36 @@ namespace GameOn.Domain
         /// Gets or sets the LP of the highest rank, when known (the client does not say).
         /// </summary>
         public int? HighestLp { get; set; }
+
+        /// <summary>
+        /// Gets or sets ranked wins recorded for this season and queue, when known (e.g. from OP.GG).
+        /// </summary>
+        public int? Wins { get; set; }
+
+        /// <summary>
+        /// Gets or sets ranked losses recorded for this season and queue, when known (e.g. from OP.GG).
+        /// </summary>
+        public int? Losses { get; set; }
+
+        /// <summary>
+        /// Gets or sets Riot's numeric champion ID of the most played ranked champion in this season, when known.
+        /// </summary>
+        public int? MainChampionId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the name of the most played ranked champion in this season, when known.
+        /// </summary>
+        public string? MainChampionName { get; set; }
+
+        /// <summary>
+        /// Gets or sets games played on <see cref="MainChampionName"/> in this season, when known.
+        /// </summary>
+        public int? MainChampionGames { get; set; }
+
+        /// <summary>
+        /// Gets or sets wins on <see cref="MainChampionName"/> in this season, when known.
+        /// </summary>
+        public int? MainChampionWins { get; set; }
 
         /// <summary>
         /// Gets or sets where the row comes from: <see cref="ClientSource"/>, <see cref="AdminSource"/> or

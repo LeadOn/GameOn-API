@@ -127,7 +127,8 @@ Persistence`.
   client se retrouvent par Riot ID (`LoLClientAccountResolver`), puis on stocke le PUUID de la base.
 - **Les LP par partie n'existent pas chez Riot** : déduits de deux snapshots de rang consécutifs
   (`LoLGameRankChangeCalculator`), ou du relevé exact envoyé par l'appli desktop (`LoLGameClientRankReport`,
-  plafonné à 100 LP). `RankChange == null` veut dire « inconnu », jamais 0.
+  plafonné à 500 LP sur une victoire pour les sauts de divisions Ranked Rush, 100 LP sur une défaite).
+  `RankChange == null` veut dire « inconnu », jamais 0.
 - **Garde-fou « zéro donnée »** : un award ou un brief ne s'appuie jamais sur une valeur à 0 (champ Riot mort
   comme `BountyLevel`, donnée absente d'une custom) — sinon on sacre un joueur au hasard.
 - Les **customs** ne sont pas sur l'API Riot : elles viennent du client (`custom/client`, `custom/import`,
@@ -149,12 +150,17 @@ Persistence`.
   handlers ne le posent jamais. `GET lol/match/player/{id}` importe les dernières games de Riot avant de lire, au
   plus une fois par 2 min et par compte, sous sa propre clé (`LoLGames`) : ouvrir un profil ne doit pas bloquer
   son bouton de rafraîchissement.
-- **Saisons classées** : la clé est le `seasonId` de Riot, qui numérote les **splits** (`LoLSeason`, 1 à 24 semés
-  par la migration d'après le client ; 23 = 2026 split 3). Les remises à zéro ont varié : par split en 2023 et
-  2024, par an en 2025 et 2026. `LoLSeason.RankedSeason` regroupe les splits d'une même saison classée — écrit à
-  la main, jamais déduit. Un split que le catalogue ignore est ajouté depuis le rapport du client
-  (`LoLSeasonCatalog.FromClient` : un split 1 ouvre une saison, un suivant rejoint celle d'avant) ; un admin
-  corrige si Riot change de rythme.
+- **Saisons classées et reset des rangs** : la clé est le `seasonId` de Riot, qui numérote les **splits**
+  (`LoLSeason`, 1 à 24 semés par la migration d'après le client ; 23 = 2026 split 3, 24 = 2027 split 1). Les remises
+  à zéro ont varié : par split en 2023 et 2024, par an en 2025, 2026 et 2027. `LoLSeason.RankedSeason` regroupe les
+  splits d'une même saison classée — écrit à la main, jamais déduit. Un split que le catalogue ignore est ajouté
+  depuis le rapport du client (`LoLSeasonCatalog.FromClient` : un split 1 ouvre une saison, un suivant rejoint celle
+  d'avant) et les admins peuvent gérer le catalogue via `GET`/`PUT lol/Ranked/seasons/catalog`. Chaque snapshot de
+  `LeagueOfLegendsRankHistory` porte son `SeasonId` (`LoLSeasonResolver`, backfill SQL sur `StartsOn <= CreatedOn`,
+  donc le trou de 12 h inter-splits reste sur le split qui finit). Le rang courant (`LeagueOfLegendsSoloRank`/Flex,
+  PokeLoL) est filtré sur la `RankedSeason` active (basculée au `StartsOn` de la nouvelle saison : renvoie `null`
+  avant placement sans ligne fictive `UNRANKED`) et tous les deltas LP (Home via `LoLHomeLpCalculator`, 7 j ladder,
+  `EmotionalElevator`, `FillGaps`, PokeLoL) coupent aux frontières de `RankedSeason` (et sur baisse de `Wins`/`Losses`).
 - **Ce que le client dit d'un compte** (`POST lol/Summoner/client-profile`) : l'honneur et, par file, le pic du
   split en cours, la fin et le pic du split précédent (« previous » du client = le split d'avant, pas la
   saison). `LoLClientProfilePolicy` refuse avant l'enregistrement tout ce qui ne tiendrait pas en base (400,
@@ -164,7 +170,18 @@ Persistence`.
   dès Master), affichée nulle.
 - **`GET lol/Summoner/{id}/seasons` calcule, il ne stocke pas** : le pic d'un split est le plus haut de sa
   ligne et des snapshots de rang pris dans ses dates ; le plus bas d'une saison ne vient que des snapshots.
+  JungleDiff (`LeagueOfLegendsRankHistory` et matchs classés `420`/`440`) prime sur `opgg` dès qu'il est au
+  moins aussi récent ou complet (égalité de pic, fin plus récente, V/D Riot en direct, champion principal par
+  file quand ≥ 90 % des games ou plus de parties) ; `admin` et `client` restent prioritaires au-dessus.
   Chaque valeur dit sa source (`client`, `admin`, `opgg`, `snapshots`) : les fronts ne recalculent rien.
+- **Import historique OP.GG** (`POST lol/Ranked/seasons/import-opgg`, admin) : passe par le serveur MCP public
+  d'OP.GG (`https://mcp-api.op.gg/mcp`, `IOpggSummonerService`, `OPGG_REGION` = `EUW` par défaut ; réponse en
+  notation compacte `class …` parsée par `OpggMcpNotationParser`). Remplit les saisons manquantes
+  (`LoLRankedSeason`, avec W/L et champion le plus joué) sans jamais écraser `admin`, ni `client` (complète
+  seulement les champs manquants), ni (par défaut) les fins de split déjà couvertes par les snapshots
+  JungleDiff (`LoLOpggSeasonMapper`). Complète aussi les `SeasonId` nuls de `LeagueOfLegendsRankHistory` par
+  défaut (`backfillRankHistorySeasons=true`). Un scope DI isolé par joueur pour qu'un échec n'empoisonne pas
+  la suite.
 - **Maîtrise et défis** : `RefreshLeaguePlayerExtrasJob` (6 h) remplace les lignes de maîtrise d'un compte et
   pose ses défis sur `Player`. Le nom du titre vient du `challenges.json` français de CommunityDragon, clé
   `itemId` du titre (hypothèse : c'est ce que `preferences.title` de challenges-v1 renvoie ; un titre inconnu
