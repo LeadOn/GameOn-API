@@ -11,6 +11,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.OfferPokelolTrade;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.UpgradePokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolAdminRuns;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolEggPreview;
@@ -255,5 +256,19 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Authorize(Roles = "gameon_admin")]
         public async Task<ActionResult<PokelolAdminRunDocumentDto>> EditRun(int id, [FromBody] PokelolAdminRunEditRequest request)
             => this.Ok(await this.mediator.Send(new EditPokelolRunCommand { RunId = id, Request = request }));
+
+        /// <summary>
+        /// Upgrades an existing run to a newer rules version (current version by default), adapting its rules, gold
+        /// economy, champion HP, pace counters and incubating eggs so the target rules apply going forward and the run
+        /// ranks under them. Admins only.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="request">Optional target version, revision guard and journal reason.</param>
+        /// <returns>The upgraded run document and the list of adjustments applied.</returns>
+        [HttpPost("admin/runs/{id:int}/upgrade")]
+        [PokelolAdminPass]
+        [Authorize(Roles = "gameon_admin")]
+        public async Task<ActionResult<PokelolAdminRunUpgradeResultDto>> UpgradeRun(int id, [FromBody] PokelolAdminRunUpgradeRequest? request)
+            => this.Ok(await this.mediator.Send(new UpgradePokelolRunCommand { RunId = id, Request = request ?? new PokelolAdminRunUpgradeRequest() }));
     }
 }

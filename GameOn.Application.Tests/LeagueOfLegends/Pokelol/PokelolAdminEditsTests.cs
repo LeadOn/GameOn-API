@@ -74,6 +74,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         /// <param name="broken">What is broken.</param>
         [Theory]
         [InlineData("mode")]
+        [InlineData("version")]
         [InlineData("status")]
         [InlineData("duplicate")]
         [InlineData("unknown-in-team")]
@@ -87,6 +88,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             switch (broken)
             {
                 case "mode": edited.Mode = "flex"; break;
+                case "version": edited.Version = PokelolEngine.RulesV6; break;
                 case "status": edited.Status = "won"; break;
                 case "duplicate": edited.Champions.Add(Champion("c1", "1", "Annie")); break;
                 case "unknown-in-team": edited.Team.Add("c99"); break;

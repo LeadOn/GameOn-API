@@ -72,6 +72,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 throw new PokelolEngineException("Le mode d’une run ne change pas : crée une autre run.");
             }
 
+            if (edited.Version != stored.Version)
+            {
+                throw new PokelolEngineException("La version des règles ne se modifie pas ici : utilise la route de migration admin.");
+            }
+
             if (!RunStatuses.Contains(edited.Status ?? string.Empty))
             {
                 throw new PokelolEngineException($"Statut de run inconnu : {edited.Status}.");

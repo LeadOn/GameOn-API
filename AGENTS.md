@@ -374,13 +374,18 @@ Persistence`.
   smurf compris. Les `Mates` d'une run restent calculés à part.
 - **Administration** : `lol/pokelol/admin/runs` (`gameon_admin`) liste les runs, sert le document entier et le
   remplace (`PUT`) pour les cas que les règles n'ont pas prévus. `PokelolAdminEdits.Settle` vérifie seulement ce
-  qui garde le document lisible par le moteur (identité, numéro et mode gardés, statuts connus, équipe et PC cohérents,
+  qui garde le document lisible par le moteur (identité, numéro, mode et version gardés, statuts connus, équipe et PC cohérents,
   niveaux bornés, rien de négatif) et règle ce qui en découle (compteur d'IDs, date de fin, ligne « admin » au
   journal) ; les règles du jeu ne sont pas rejugées. La modification passe sous le verrou de la run, est refusée
   (409) si le document a changé depuis la lecture (`Revision`, une empreinte du document : pas `UpdatedOn`, qu'une
   synchro réécrit toutes les quelques minutes sur une run active) ou si deux runs se joueraient dans une file, et retire le point
   d'annulation (un undo ramènerait le document d'avant). Une page de runes que la modification change doit être
-  valide (`PokelolRunePages`) ; les autres ne sont pas rejugées.
+  valide (`PokelolRunePages`) ; les autres ne sont pas rejugées. Pour monter explicitement une run existante vers une
+  version de règles plus récente (`POST lol/pokelol/admin/runs/{id}/upgrade`), `PokelolEngine.UpgradeVersion`
+  (`Engine/PokelolEngine.Migration.cs`) aligne `Rules` (`FillNewRules`), recalcule `Gold` au prorata réel des games
+  comptées (repli sur le ratio `WinGold`), initialise les PV (50 vivants / 0 morts), recale `LastCenter`/`LastDaycare`/`LastPcAccess`,
+  convertit les œufs en couvaison aux objectifs parents v6, remplit les kits de base manquants (ex. shiny) et journalise
+  la migration ; la run rejoint alors le classement sous sa nouvelle version.
 - **Pages de runes** : `PokelolRunePages.Problem` dit ce que League refuserait (rune majeure et une rune par rangée
   de l'arbre principal, un autre arbre pour deux runes de deux rangées, un fragment par rangée, `ShardRows`) ; les
   rangées viennent de Data Dragon (`DataDragonRuneTree.Rows`, servies par la méta). Dès la v2, le changement de
