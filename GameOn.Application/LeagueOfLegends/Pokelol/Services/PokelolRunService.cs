@@ -6,6 +6,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 {
     using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
     using GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSummoner;
+    using GameOn.Application.LeagueOfLegends.Summoners.Services;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
@@ -488,11 +489,24 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         }
 
         private async Task<LeagueOfLegendsRankHistory?> LatestSnapshot(int playerId, string queueType, CancellationToken cancellationToken)
-            => await this.context.LeagueOfLegendsRankHistory
+        {
+            var latest = await this.context.LeagueOfLegendsRankHistory
                 .AsNoTracking()
                 .Where(x => x.PlayerId == playerId && x.QueueType == queueType)
                 .OrderByDescending(x => x.CreatedOn)
                 .FirstOrDefaultAsync(cancellationToken);
+
+            if (latest is null)
+            {
+                return null;
+            }
+
+            var seasons = await this.context.LeagueOfLegendsSeasons
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+
+            return LoLSeasonResolver.LatestInCurrentRankedSeason(new[] { latest }, seasons, DateTime.UtcNow);
+        }
 
         // The document is only read for a run no longer played: its last game may still await its LP.
         private async Task<bool> NeedsRiot(int runId, string status, CancellationToken cancellationToken)
@@ -506,7 +520,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             return entity is not null && PokelolLpSettlement.NeedsRiot(Read(entity));
         }
 
-        private async Task<PokelolRank?> RankAfter(int playerId, string puuid, string queueType, int? rankedQueue, DateTime endedOn, CancellationToken cancellationToken)
+        private async Task<PokelolRank?> RankAfter(
+            int playerId,
+            string puuid,
+            string queueType,
+            int? rankedQueue,
+            DateTime endedOn,
+            IReadOnlyList<LoLSeason> seasons,
+            CancellationToken cancellationToken)
         {
             var snapshots = await this.context.LeagueOfLegendsRankHistory
                 .AsNoTracking()
@@ -522,7 +543,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .Where(p => p.Puuid == puuid && p.Game.QueueId == rankedQueue && !p.Game.IsRemake && p.Game.GameEnd > endedOn)
                 .Select(p => p.Game.GameEnd)
                 .ToListAsync(cancellationToken);
-            return PokelolLpSettlement.RankAfter(endedOn, snapshots, ends);
+            return PokelolLpSettlement.RankAfter(endedOn, snapshots, ends, seasons);
         }
 
         private async Task Refresh(int playerId, CancellationToken cancellationToken)
@@ -600,6 +621,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             var rankedQueue = PokelolRuleBook.RankedQueue(run.Mode);
             var queueType = PokelolRuleBook.RankedQueueType(run.Mode);
             var lastRanked = candidates.LastOrDefault(x => rankedQueue is not null && x.QueueId == rankedQueue)?.MatchId;
+            var seasons = rankedQueue is not null
+                ? await this.context.LeagueOfLegendsSeasons.AsNoTracking().ToListAsync(cancellationToken)
+                : new List<LoLSeason>();
             string? undo = null;
 
             // A game counts as soon as it is imported: its LP follow, in the order of the games.
@@ -681,8 +705,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     else if (candidate.MatchId == lastRanked)
                     {
                         // LP never pinned to the game: the last game takes the rank read after it, the engine
-                        // works out the difference.
-                        normalized.RankAfter = await this.RankAfter(run.PlayerId, puuid, queueType, rankedQueue, game.GameEnd, cancellationToken);
+                        // works out the difference — unless a ranked season reset occurred since the run's last rank.
+                        normalized.RankAfter = await this.RankAfter(run.PlayerId, puuid, queueType, rankedQueue, game.GameEnd, seasons, cancellationToken);
+                        normalized.SeasonReset = PokelolLpSettlement.CrossedSeasonReset(run, null, game.GameEnd, seasons);
                     }
                 }
 
@@ -718,12 +743,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .ToListAsync(cancellationToken);
             var rankedQueue = PokelolRuleBook.RankedQueue(run.Mode);
             var queueType = PokelolRuleBook.RankedQueueType(run.Mode);
+            var seasons = await this.context.LeagueOfLegendsSeasons.AsNoTracking().ToListAsync(cancellationToken);
 
             foreach (var rec in pending)
             {
                 var change = changes.FirstOrDefault(c => c.MatchId == rec.MatchId);
                 int? delta = null;
                 PokelolRank? after = null;
+                var seasonReset = false;
                 if (change is not null)
                 {
                     delta = change.LeaguePointsChange;
@@ -735,10 +762,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 }
                 else if (queueType is not null && !run.Games.Any(g => g.No > rec.No && g.QueueId == rankedQueue))
                 {
-                    after = await this.RankAfter(run.PlayerId, puuid, queueType, rankedQueue, rec.EndedOn, cancellationToken);
+                    after = await this.RankAfter(run.PlayerId, puuid, queueType, rankedQueue, rec.EndedOn, seasons, cancellationToken);
+                    seasonReset = PokelolLpSettlement.CrossedSeasonReset(run, rec.No, rec.EndedOn, seasons);
                 }
 
-                toasts.AddRange(PokelolEngine.SettleLp(run, rec, delta, after, now).Toasts);
+                toasts.AddRange(PokelolEngine.SettleLp(run, rec, delta, after, now, seasonReset).Toasts);
             }
 
             return false;

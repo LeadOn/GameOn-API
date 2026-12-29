@@ -69,12 +69,15 @@ Data Dragon and CommunityDragon. Served to JungleDiff.
   player's own League client when the JungleDiff desktop app read it.
 - **What a profile shows beyond the games** (`lol/Summoner/{id}/…`, anonymous): `mastery` (champion-mastery-v4,
   read every six hours with the challenges of challenges-v1 — their points, level, percentile and the title
-  worn, named from CommunityDragon — which the player carries), `seasons` (the peak, end and lowest of every
-  ranked season and split, each value with its source: the League client, JungleDiff's rank readings or an
-  admin) and `collection` (the champions and skins the desktop app read). `POST lol/Summoner/client-profile`
-  takes what the player's client says of their own account and Riot's API does not serve: honor, and the
-  peaks and ends of the splits; `PUT lol/Ranked/seasons` lets an admin correct a season, and the client then
-  never overwrites it. `lol/Ranked/apex?queue=` says what Grandmaster and Challenger take (places, fewest LP).
+  worn, named from CommunityDragon — which the player carries), `seasons` (the peak, end, lowest, W/L and main
+  champion of every ranked season and split, each value with its source: the League client, JungleDiff's rank
+  readings, OP.GG or an admin) and `collection` (the champions and skins the desktop app read).
+  `POST lol/Summoner/client-profile` takes what the player's client says of their own account and Riot's API
+  does not serve: honor, and the peaks and ends of the splits; `PUT lol/Ranked/seasons` lets an admin correct
+  a season (never overwritten by the client or OP.GG), `GET`/`PUT lol/Ranked/seasons/catalog` manages the
+  split catalogue and re-links rank snapshots, and `POST lol/Ranked/seasons/import-opgg` (admin) imports
+  missing past-season history from OP.GG. `lol/Ranked/apex?queue=` says what Grandmaster and Challenger take
+  (places, fewest LP).
 - **Games** (`lol/Match`): a player's history and the crew's latest games (paginated, filterable,
   with or without smurfs), a game with its timeline, a resync from Riot, and the imports:
   `{id}/import` (a matchmade game, from match-v5), `custom/import` (admin) and `custom/client` (a
@@ -190,7 +193,7 @@ Everything comes from environment variables (`appsettings` plays no part).
 | `DEFAULT_PLATFORM` | `1` | Platform of generated tournament games |
 | `BACKGROUND_JOBS_DISABLED` | off | `true` or `1`: start no background job |
 | `POKELOL_OPEN_SINCE` | — (closed) | Opens PokeLoL to the players an admin allowed (`PATCH /Player/{id}/pokelol?allowed=`): the date it opened, ISO 8601, UTC without an offset (`2027-01-10T18:00:00Z`). Without it the `lol/pokelol` routes answer 404 (`closed`) and no run takes a game. Runs never take a game ended before it, so set it to the day of the reopening, then leave it: an earlier date would give them the games played while it was closed |
-| `OPGG_REGION` | `EUW` | OP.GG region for PokeLoL builds |
+| `OPGG_REGION` | `EUW` | OP.GG region (PokeLoL builds and historical ranked season import) |
 | `HENRIKDEV_API_KEY` | — | HenrikDev key (Valorant) |
 | `HENRIKDEV_API_BASE_URL` | `https://api.henrikdev.xyz` | HenrikDev host |
 | `LLM_PROVIDER` | `groq` | Coach model provider: `groq`, `gemini` or `ollama` (any other value stops the start) |

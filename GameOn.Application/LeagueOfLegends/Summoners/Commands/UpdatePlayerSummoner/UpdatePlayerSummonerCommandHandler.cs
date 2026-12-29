@@ -1,4 +1,4 @@
-﻿// <copyright file="UpdatePlayerSummonerCommandHandler.cs" company="LeadOn's Corp'">
+// <copyright file="UpdatePlayerSummonerCommandHandler.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -7,6 +7,7 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
     using GameOn.Application.Common.Players.Services;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames;
     using GameOn.Application.LeagueOfLegends.Matches.Commands.RecomputeLoLGameRankChanges;
+    using GameOn.Application.LeagueOfLegends.Summoners.Services;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
     using GameOn.External.RiotGames.Interfaces;
@@ -87,6 +88,10 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
 
                 if (playerRank is not null)
                 {
+                    var seasons = await this.context.LeagueOfLegendsSeasons
+                        .AsNoTracking()
+                        .ToListAsync(cancellationToken);
+
                     foreach (var entry in playerRank)
                     {
                         var lastEntry = await this.context.LeagueOfLegendsRankHistory
@@ -97,7 +102,9 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
                         // The win/loss counters are compared too, not just the rank: a game that leaves the
                         // LP where it was (a loss at 0 LP under demotion protection) must still get its own
                         // snapshot, or it merges with the next game and neither can have its LP attributed
-                        // (see LoLGameRankChangeCalculator).
+                        // (see LoLGameRankChangeCalculator). Keeping this exact comparison also protects
+                        // against a delayed Riot season reset past StartsOn: unchanged old-season entries
+                        // are never re-inserted into the new season.
                         if (lastEntry is not null
                             && lastEntry.Tier == entry.Tier
                             && lastEntry.Rank == entry.Rank
@@ -108,9 +115,12 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
                             continue;
                         }
 
+                        var now = DateTime.UtcNow;
+                        var resolvedSeason = LoLSeasonResolver.ResolveForSnapshot(seasons, now, lastEntry, entry.Wins, entry.Losses);
+
                         var playRank = new LeagueOfLegendsRankHistory
                         {
-                            CreatedOn = DateTime.UtcNow,
+                            CreatedOn = now,
                             FreshBlood = entry.FreshBlood,
                             HotStreak = entry.HotStreak,
                             Inactive = entry.Inactive,
@@ -122,6 +132,7 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
                             Tier = entry.Tier,
                             Veteran = entry.Veteran,
                             Wins = entry.Wins,
+                            SeasonId = resolvedSeason?.Id,
                         };
 
                         this.context.LeagueOfLegendsRankHistory.Add(playRank);

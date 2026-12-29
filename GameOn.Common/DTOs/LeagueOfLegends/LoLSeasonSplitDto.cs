@@ -43,5 +43,35 @@ namespace GameOn.Common.DTOs.LeagueOfLegends
         /// Gets or sets the rank at its end, null while it runs or when unknown.
         /// </summary>
         public LoLSeasonRankDto? End { get; set; }
+
+        /// <summary>
+        /// Gets or sets ranked wins in this split (cumulative across a no-reset year), when known.
+        /// </summary>
+        public int? Wins { get; set; }
+
+        /// <summary>
+        /// Gets or sets ranked losses in this split (cumulative across a no-reset year), when known.
+        /// </summary>
+        public int? Losses { get; set; }
+
+        /// <summary>
+        /// Gets or sets Riot's numeric champion ID of the most played ranked champion, when known.
+        /// </summary>
+        public int? MainChampionId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the name of the most played ranked champion, when known.
+        /// </summary>
+        public string? MainChampionName { get; set; }
+
+        /// <summary>
+        /// Gets or sets games played on <see cref="MainChampionName"/>, when known.
+        /// </summary>
+        public int? MainChampionGames { get; set; }
+
+        /// <summary>
+        /// Gets or sets wins on <see cref="MainChampionName"/>, when known.
+        /// </summary>
+        public int? MainChampionWins { get; set; }
     }
 }

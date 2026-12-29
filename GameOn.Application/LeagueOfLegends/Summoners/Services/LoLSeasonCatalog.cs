@@ -30,8 +30,11 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Services
         /// <returns>The new season.</returns>
         public static LoLSeason FromClient(LoLClientSeasonDto client, IEnumerable<LoLSeason> known)
         {
+            var startsOn = LoLSeasonResolver.ToUtc(client.StartsOn);
+            var endsOn = LoLSeasonResolver.ToUtc(client.EndsOn);
+
             // A season starting in the first days of January belongs to that year: read on the date alone.
-            var year = client.StartsOn.Year;
+            var year = startsOn.Year;
             var before = known.Where(x => x.Id < client.Id).OrderByDescending(x => x.Id).FirstOrDefault();
             var rankedSeason = client.Split is > 1 && before is not null && before.Year == year
                 ? before.RankedSeason
@@ -40,8 +43,8 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Services
             return new LoLSeason
             {
                 Id = client.Id,
-                StartsOn = client.StartsOn,
-                EndsOn = client.EndsOn,
+                StartsOn = startsOn,
+                EndsOn = endsOn,
                 Year = year,
                 Split = client.Split is > 0 ? client.Split : null,
                 RankedSeason = rankedSeason,

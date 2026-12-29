@@ -58,6 +58,7 @@ namespace GameOn.External
             services.AddHttpClient<ICommunityDragonSkinService, CommunityDragonSkinService>();
             services.AddHttpClient<IDataDragonService, DataDragonService>();
             services.AddHttpClient<IOpggBuildService, OpggBuildService>();
+            services.AddHttpClient<IOpggSummonerService, OpggSummonerService>();
             services.AddHttpClient<IRiotUniverseService, RiotUniverseService>();
 
             // HenrikDev clients also carry the rate limit handler: every call has to go through it,

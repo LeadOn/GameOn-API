@@ -68,7 +68,7 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Services
         public static bool IsReadableDivision(string? raw)
         {
             var division = raw?.Trim().ToUpperInvariant() ?? string.Empty;
-            return division is "" or "NA" || Divisions.Contains(division);
+            return division is "" or "NA" or "NONE" || Divisions.Contains(division);
         }
 
         /// <summary>

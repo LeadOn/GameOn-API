@@ -837,7 +837,7 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.Tier)
                     .HasColumnName("tier")
-                    .HasMaxLength(10);
+                    .HasMaxLength(Domain.LeagueOfLegendsRankHistory.TierMaxLength);
 
                 entity.Property(e => e.Rank)
                     .HasColumnName("rank")
@@ -864,10 +864,21 @@ namespace GameOn.Persistence
                 entity.Property(e => e.Inactive)
                     .HasColumnName("inactive");
 
+                entity.Property(e => e.SeasonId)
+                    .HasColumnName("season_id");
+
+                entity.HasIndex(e => e.SeasonId);
+
                 entity.HasOne(e => e.Player)
                       .WithMany(f => f.LeagueOfLegendsRankHistory)
                       .HasConstraintName("FK_Player_LoLRankHistory")
                       .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Season)
+                      .WithMany()
+                      .HasForeignKey(e => e.SeasonId)
+                      .HasConstraintName("FK_LoLSeason_LeagueOfLegendsRankHistory")
+                      .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<ValorantRankHistory>(entity =>
@@ -3554,6 +3565,25 @@ namespace GameOn.Persistence
 
                 entity.Property(e => e.HighestLp)
                     .HasColumnName("highest_lp");
+
+                entity.Property(e => e.Wins)
+                    .HasColumnName("wins");
+
+                entity.Property(e => e.Losses)
+                    .HasColumnName("losses");
+
+                entity.Property(e => e.MainChampionId)
+                    .HasColumnName("main_champion_id");
+
+                entity.Property(e => e.MainChampionName)
+                    .HasColumnName("main_champion_name")
+                    .HasMaxLength(LoLRankedSeason.MainChampionNameMaxLength);
+
+                entity.Property(e => e.MainChampionGames)
+                    .HasColumnName("main_champion_games");
+
+                entity.Property(e => e.MainChampionWins)
+                    .HasColumnName("main_champion_wins");
 
                 entity.Property(e => e.Source)
                     .HasColumnName("source")

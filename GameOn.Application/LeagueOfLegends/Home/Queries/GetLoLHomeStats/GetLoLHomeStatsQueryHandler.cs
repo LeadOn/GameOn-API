@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Home.Queries.GetLoLHomeStats
 {
+    using GameOn.Application.LeagueOfLegends.Home.Services;
     using GameOn.Application.LeagueOfLegends.Stats.Queries.GetLoLGlobalStats;
     using GameOn.Application.LeagueOfLegends.Summoners.Services;
     using GameOn.Common.DTOs;
@@ -124,6 +125,10 @@ namespace GameOn.Application.LeagueOfLegends.Home.Queries.GetLoLHomeStats
 
             var totalPlaytimeMinutes = thisWeek.Sum(x => x.PlaytimeSeconds) / 60.0;
 
+            var seasons = await this.context.LeagueOfLegendsSeasons
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+
             // Rank snapshots over the same two windows, per tracked account and per ranked queue
             // (Solo/Duo and Flex are tracked and compared separately, since their ladders are
             // independent). The same two flags as the participations above apply, so the net LP of the
@@ -133,45 +138,14 @@ namespace GameOn.Application.LeagueOfLegends.Home.Queries.GetLoLHomeStats
                 request);
 
             var rankHistory = await rankHistoryQuery
-                .Select(x => new { x.PlayerId, x.QueueType, x.Tier, x.Rank, x.LeaguePoints, x.CreatedOn })
+                .Select(x => new LoLHomeRankSnapshot(x.PlayerId, x.QueueType, x.Tier, x.Rank, x.LeaguePoints, x.Wins, x.Losses, x.CreatedOn, x.SeasonId))
                 .ToListAsync(cancellationToken);
 
-            var netLpChangeThisWeek = 0;
-            var lpChangeByPlayer = new Dictionary<int, int>();
-
-            foreach (var queueHistory in rankHistory.GroupBy(x => new { x.PlayerId, x.QueueType }))
-            {
-                // Only the last snapshot of each week is compared: intra-week LP wiggle (wins then losses)
-                // isn't relevant, just where the player started and ended the week.
-                var latestThisWeek = queueHistory.Where(x => x.CreatedOn >= thisWeekStart).OrderByDescending(x => x.CreatedOn).FirstOrDefault();
-                var latestLastWeek = queueHistory.Where(x => x.CreatedOn < thisWeekStart).OrderByDescending(x => x.CreatedOn).FirstOrDefault();
-
-                if (latestThisWeek is null || latestLastWeek is null)
-                {
-                    // No games/updates one of the two weeks: nothing to compare this queue against.
-                    continue;
-                }
-
-                var thisWeekLp = LoLRankScaleCalculator.NormalizedLp(latestThisWeek.Tier, latestThisWeek.Rank, latestThisWeek.LeaguePoints);
-                var lastWeekLp = LoLRankScaleCalculator.NormalizedLp(latestLastWeek.Tier, latestLastWeek.Rank, latestLastWeek.LeaguePoints);
-
-                if (thisWeekLp is null || lastWeekLp is null)
-                {
-                    // Unrecognized tier/rank string (e.g. "UNRANKED"): not placeable on the scale.
-                    continue;
-                }
-
-                var lpDelta = thisWeekLp.Value - lastWeekLp.Value;
-
-                netLpChangeThisWeek += lpDelta;
-                lpChangeByPlayer[queueHistory.Key.PlayerId] = lpChangeByPlayer.GetValueOrDefault(queueHistory.Key.PlayerId) + lpDelta;
-            }
+            var (netLpChangeThisWeek, lpChangeByPlayer) = LoLHomeLpCalculator.ComputeWeekly(rankHistory, seasons, thisWeekStart);
 
             // Day by day, each account and queue is compared against where it stood when the day began: the
-            // last snapshot before the day, however old. Snapshots are only written when the rank moved, so
-            // an account back after a month off starts its first day from its month-old snapshot, which is
-            // loaded here separately since it falls outside the two windows loaded above. Restricted to the
-            // accounts that actually moved this week, the only ones a day can be computed for.
+            // last snapshot before the day, however old — unless a ranked season reset occurred in between.
+            // Restricted to the accounts that actually moved this week, the only ones a day can be computed for.
             var snapshotsThisWeek = rankHistory.Where(x => x.CreatedOn >= thisWeekStart).ToList();
             var movedPlayerIds = snapshotsThisWeek.Select(x => x.PlayerId).Distinct().ToList();
 
@@ -181,39 +155,12 @@ namespace GameOn.Application.LeagueOfLegends.Home.Queries.GetLoLHomeStats
                 .GroupBy(x => new { x.PlayerId, x.QueueType })
                 .Select(g => g
                     .OrderByDescending(x => x.CreatedOn)
-                    .Select(x => new { x.PlayerId, x.QueueType, x.Tier, x.Rank, x.LeaguePoints, x.CreatedOn })
+                    .Select(x => new LoLHomeRankSnapshot(x.PlayerId, x.QueueType, x.Tier, x.Rank, x.LeaguePoints, x.Wins, x.Losses, x.CreatedOn, x.SeasonId))
                     .First())
                 .ToListAsync(cancellationToken);
 
             var snapshotBeforeWeekByQueue = snapshotsBeforeWeek.ToDictionary(x => (x.PlayerId, x.QueueType));
-            var netLpChangeByDay = new Dictionary<DateOnly, int>();
-
-            foreach (var queueHistory in snapshotsThisWeek.GroupBy(x => (x.PlayerId, x.QueueType)))
-            {
-                var previous = snapshotBeforeWeekByQueue.GetValueOrDefault(queueHistory.Key);
-
-                foreach (var lastOfDay in queueHistory
-                    .GroupBy(x => ToPlayersDay(x.CreatedOn))
-                    .OrderBy(x => x.Key)
-                    .Select(x => x.OrderByDescending(snapshot => snapshot.CreatedOn).First()))
-                {
-                    if (previous is not null)
-                    {
-                        var before = LoLRankScaleCalculator.NormalizedLp(previous.Tier, previous.Rank, previous.LeaguePoints);
-                        var after = LoLRankScaleCalculator.NormalizedLp(lastOfDay.Tier, lastOfDay.Rank, lastOfDay.LeaguePoints);
-
-                        // A step with an end off the scale (placements, "UNRANKED") is dropped, same as
-                        // the weekly comparison above does with its two ends.
-                        if (before is not null && after is not null)
-                        {
-                            var day = ToPlayersDay(lastOfDay.CreatedOn);
-                            netLpChangeByDay[day] = netLpChangeByDay.GetValueOrDefault(day) + (after.Value - before.Value);
-                        }
-                    }
-
-                    previous = lastOfDay;
-                }
-            }
+            var netLpChangeByDay = LoLHomeLpCalculator.ComputeDaily(snapshotsThisWeek, snapshotBeforeWeekByQueue, seasons, ToPlayersDay);
 
             // "Fact of the week": whoever gained the most LP this week, summed across their ranked queues.
             // Always the current week's top gainer, whether or not it beats any past record. Deterministic

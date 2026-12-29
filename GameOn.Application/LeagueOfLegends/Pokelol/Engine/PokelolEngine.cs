@@ -504,7 +504,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
             else
             {
-                ApplyRank(run, g.RankAfter, rec, now, outcome.Toasts);
+                ApplyRank(run, g.RankAfter, rec, now, outcome.Toasts, g.SeasonReset);
             }
 
             // Does the game count? Off the team (banned, taken, on the PC) or the run paused: no.
@@ -803,8 +803,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="lpDelta">The LP won or lost, when pinned on the game.</param>
         /// <param name="rankAfter">The rank after the game, when known; neither leaves the rank where it was.</param>
         /// <param name="now">Current time.</param>
+        /// <param name="seasonReset">True when a ranked season reset occurred since the run's previous rank.</param>
         /// <returns>The outcome (its toasts).</returns>
-        public static PokelolOutcome SettleLp(PokelolRunState run, PokelolGameRecord rec, int? lpDelta, PokelolRank? rankAfter, DateTime now)
+        public static PokelolOutcome SettleLp(PokelolRunState run, PokelolGameRecord rec, int? lpDelta, PokelolRank? rankAfter, DateTime now, bool seasonReset = false)
         {
             var outcome = new PokelolOutcome();
             if (!rec.LpPending)
@@ -815,7 +816,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             rec.LpPending = false;
             rec.LpDelta = lpDelta;
             var tierBefore = PokelolRanks.NormTier(run.Rank?.Tier);
-            ApplyRank(run, rankAfter, rec, now, outcome.Toasts);
+            ApplyRank(run, rankAfter, rec, now, outcome.Toasts, seasonReset);
 
             var played = rec.Valid && rec.Uid is not null ? run.Champions.FirstOrDefault(c => c.Uid == rec.Uid) : null;
             if (played is not null)
@@ -2768,7 +2769,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
         }
 
-        private static void ApplyRank(PokelolRunState run, PokelolRank? reported, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        private static void ApplyRank(PokelolRunState run, PokelolRank? reported, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts, bool seasonReset = false)
         {
             var prevAbs = PokelolRanks.AbsLp(run.Rank);
             PokelolRank? rankAfter;
@@ -2824,7 +2825,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             var curAbs = PokelolRanks.AbsLp(run.Rank);
             rec.AbsAfter = curAbs;
-            if (rec.LpDelta is null && prevAbs is not null && curAbs is not null && rankAfter is not null)
+            if (!seasonReset && rec.LpDelta is null && prevAbs is not null && curAbs is not null && rankAfter is not null)
             {
                 rec.LpDelta = curAbs - prevAbs;
             }
@@ -2836,13 +2837,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             if (rankAfter is not null && rec.RankAfter is not null)
             {
-                var before = prevAbs is not null ? PokelolRanks.FromAbs(prevAbs.Value) : null;
-                if (before is not null && PokelolRanks.NormTier(before.Tier) != rec.RankAfter.Tier && (curAbs ?? 0) > prevAbs)
+                if (!seasonReset)
                 {
-                    rec.RankUp = rec.RankAfter.Tier;
+                    var before = prevAbs is not null ? PokelolRanks.FromAbs(prevAbs.Value) : null;
+                    if (before is not null && PokelolRanks.NormTier(before.Tier) != rec.RankAfter.Tier && (curAbs ?? 0) > prevAbs)
+                    {
+                        rec.RankUp = rec.RankAfter.Tier;
+                    }
                 }
 
-                GrantBadges(run, run.Rank!, now, prevAbs is null, rec.No, toasts);
+                GrantBadges(run, run.Rank!, now, prevAbs is null || seasonReset, rec.No, toasts);
             }
         }
 

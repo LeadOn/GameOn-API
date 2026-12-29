@@ -1,4 +1,4 @@
-﻿// <copyright file="GetSummonerRankHistoryQuery.cs" company="LeadOn's Corp'">
+// <copyright file="GetSummonerRankHistoryQuery.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
@@ -35,5 +35,16 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Queries.GetSummonerRankHi
         /// Defaults to a sensible window for the chosen granularity (21 days / 90 days / 1 year).
         /// </summary>
         public int? Days { get; set; }
+
+        /// <summary>
+        /// Gets or sets an optional Riot season (split) ID to restrict snapshots to.
+        /// </summary>
+        public int? SeasonId { get; set; }
+
+        /// <summary>
+        /// Gets or sets an optional ranked season name (e.g. « S2026 ») to restrict snapshots to.
+        /// Ignored when <see cref="SeasonId"/> is set.
+        /// </summary>
+        public string? RankedSeason { get; set; }
     }
 }

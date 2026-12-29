@@ -1,14 +1,21 @@
-﻿// <copyright file="LeagueOfLegendsRankHistory.cs" company="LeadOn's Corp'">
+// <copyright file="LeagueOfLegendsRankHistory.cs" company="LeadOn's Corp'">
 // Copyright (c) LeadOn's Corp'. All rights reserved.
 // </copyright>
 
 namespace GameOn.Domain
 {
+    using System.Text.Json.Serialization;
+
     /// <summary>
-    /// Player class.
+    /// League of Legends rank snapshot for a player and queue.
     /// </summary>
     public class LeagueOfLegendsRankHistory
     {
+        /// <summary>
+        /// Longest tier name (covers GRANDMASTER at 11 characters).
+        /// </summary>
+        public const int TierMaxLength = 20;
+
         /// <summary>
         /// Gets or sets ID.
         /// </summary>
@@ -70,13 +77,24 @@ namespace GameOn.Domain
         public bool Inactive { get; set; } = false;
 
         /// <summary>
+        /// Gets or sets the season (Riot's season ID, one per split since 2023) this snapshot belongs to.
+        /// </summary>
+        public int? SeasonId { get; set; }
+
+        /// <summary>
         /// Gets or sets player's creation date.
         /// </summary>
         public DateTime CreatedOn { get; set; } = DateTime.UtcNow;
 
         /// <summary>
-        /// Gets or sets Tournaments won.
+        /// Gets or sets the player.
         /// </summary>
         public virtual Player Player { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets the season this snapshot belongs to.
+        /// </summary>
+        [JsonIgnore]
+        public virtual LoLSeason? Season { get; set; }
     }
 }
