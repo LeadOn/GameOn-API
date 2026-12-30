@@ -18,9 +18,14 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public List<string> Uids { get; set; } = new List<string>();
 
         /// <summary>
-        /// Gets or sets the valid game count when it struck.
+        /// Gets or sets the valid game count when it struck, or when a rescue last failed.
         /// </summary>
         public int Since { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the next game is the rescue: won, it brings the champions back (rules version 6).
+        /// </summary>
+        public bool Rescue { get; set; }
 
         /// <summary>
         /// Gets or sets the game after which it struck.

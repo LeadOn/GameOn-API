@@ -172,7 +172,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             foreach (var e in rec.Enemies)
             {
-                if (e.Id is null || !PokelolRuleBook.Ailing.TryGetValue(e.Id, out var kind))
+                if (e.Id is null || !PokelolRuleBook.Ailing.TryGetValue(e.Id, out var kind) || kind == WardedOff(rec.Weather))
                 {
                     continue;
                 }

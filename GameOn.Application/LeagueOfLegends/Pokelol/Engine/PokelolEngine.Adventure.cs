@@ -25,9 +25,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // Team Rocket leaves the player alone for this many games that count between two attacks, and at the start.
         private const int RocketTruce = 12;
 
-        // How long a theft lasts when the next game is lost, in games that count: drawn between the two, never told.
-        private const int RocketMin = 3;
-        private const int RocketMax = 6;
+        // How many games a theft lasts, drawn between the two: from rules version 6 the game that follows them must be won, or the
+        // wait starts again; before, the champions came back by themselves.
+        private const int RocketMin = 1;
+        private const int RocketMax = 3;
+        private const int OldRocketMin = 3;
+        private const int OldRocketMax = 6;
 
         /// <summary>
         /// The evolution a champion may have now, null without one: before rules version 5, a level too low, or both done. A
@@ -349,10 +352,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             rec.Rocket = "theft";
             var names = Names(stolen);
             Log(run, "rocket", $"La Team Rocket attaque et vole {names} !", now, rec.No, stolen[0].Uid);
-            toasts.Add(Toast("rocket", "La Team Rocket attaque !", $"{names} : volé{(stolen.Count > 1 ? "s" : string.Empty)}. Gagne ta prochaine game pour tout récupérer, sinon il faudra attendre.", stolen[0].ChampionId));
+            toasts.Add(Toast("rocket", "La Team Rocket attaque !", $"{names} : volé{(stolen.Count > 1 ? "s" : string.Empty)}. {(run.Version >= RulesV6 ? $"Dans {RocketMin} à {RocketMax} games, il faudra gagner pour tout récupérer." : "Gagne ta prochaine game pour tout récupérer, sinon il faudra attendre.")}", stolen[0].ChampionId));
         }
 
-        // Won back by the first game after the theft; lost, they come back once the time drawn is up.
+        private static int RocketWait(PokelolRunState run, PokelolRocket theft) => Between(RocketMin, RocketMax, $"rocket-length:{run.Id}:{theft.Since}");
+
+        private static bool IsRescueNext(PokelolRunState run, PokelolRocket theft) => run.ValidGames - theft.Since >= RocketWait(run, theft);
+
+        // From rules version 6, once the games drawn are played, the next one is the rescue: won, they come back; lost, Team Rocket
+        // keeps them for as many games drawn again. Before, won back by the first game after the theft, else by waiting.
         private static void RocketEnds(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
             if (run.Rocket is not { } theft)
@@ -361,11 +369,29 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             var games = run.ValidGames - theft.Since;
-            if (games == 1 && rec.Win)
+            if (run.Version >= RulesV6)
+            {
+                if (games > RocketWait(run, theft))
+                {
+                    if (rec.Win)
+                    {
+                        ReturnStolen(run, "repris à la Team Rocket", rec, now, toasts);
+                        return;
+                    }
+
+                    theft.Since = run.ValidGames;
+                    var names = Names(run.Champions.Where(c => c.Status == "stolen"));
+                    Log(run, "rocket", $"La Team Rocket s’échappe avec {names}", now, rec.No);
+                    toasts.Add(Toast("rocket", "La Team Rocket s’échappe !", $"{names} : encore {RocketMin} à {RocketMax} games avant de pouvoir retenter."));
+                }
+
+                theft.Rescue = IsRescueNext(run, theft);
+            }
+            else if (games == 1 && rec.Win)
             {
                 ReturnStolen(run, "repris à la Team Rocket", rec, now, toasts);
             }
-            else if (games >= Between(RocketMin, RocketMax, $"rocket-length:{run.Id}:{theft.Since}"))
+            else if (games >= Between(OldRocketMin, OldRocketMax, $"rocket-length:{run.Id}:{theft.Since}"))
             {
                 ReturnStolen(run, "relâché par la Team Rocket", rec, now, toasts);
             }

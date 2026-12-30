@@ -28,6 +28,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Losses { get; set; }
 
         /// <summary>
+        /// Gets or sets the games it was the MVP of; null on a champion saved before they were counted (filled when the run is read).
+        /// </summary>
+        public int? Mvps { get; set; }
+
+        /// <summary>
         /// Gets or sets the kills.
         /// </summary>
         public int Kills { get; set; }

@@ -27,7 +27,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="PokelolRules.Revision"/>).
         /// </summary>
-        public const int RulesRevision = 7;
+        public const int RulesRevision = 8;
 
         /// <summary>
         /// The health points a potion gives back.
@@ -54,11 +54,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         public static readonly IReadOnlyList<PokelolShopItem> ShopItems = new List<PokelolShopItem>
         {
-            new PokelolShopItem { Id = "potion", Category = "care", Name = "Potion", Price = 100, Description = $"Rend {PotionHp} PV à un champion, dans l’équipe comme au PC.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
+            new PokelolShopItem { Id = "potion", Category = "care", Name = "Potion", Price = 150, Description = $"Rend {PotionHp} PV à un champion, dans l’équipe comme au PC.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "antidote", Category = "care", Name = "Antidote", Price = 50, Description = "Soigne un champion empoisonné.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "burnHeal", Category = "care", Name = "Anti-brûle", Price = 50, Description = "Soigne un champion brûlé.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "iceHeal", Category = "care", Name = "Antigel", Price = 50, Description = "Dégèle un champion : il peut jouer dès la prochaine game.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "revive", Category = "care", Name = "Rappel", Price = 750, Description = "Le seul moyen de ramener un champion mort au combat. Il garde son niveau et revient au PC sans affinité, avec la moitié de ses PV.", Target = "dead" },
+            new PokelolShopItem { Id = "candy", Category = "team", Name = "Super Bonbon", Price = 150, Description = "Un champion gagne un niveau, dans l’équipe comme au PC, avec tout ce qu’il débloque.", Target = "level", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "treat", Category = "bond", Name = "Friandise", Price = 75, Description = "Un champion de l’équipe n’est plus triste : affinité à 2, oubli remis à zéro.", Target = "team" },
             new PokelolShopItem { Id = "bond", Category = "bond", Name = "Lien d’amitié", Price = 150, Description = "Un champion de l’équipe gagne 3 d’affinité (sans aller jusqu’au repos), oubli remis à zéro.", Target = "team" },
             new PokelolShopItem { Id = "obey", Category = "bond", Name = "Potion de calme", Price = 100, Description = "Un champion au repos (affinité au maximum) se remet sur pied : il peut rejouer tout de suite.", Target = "team" },
@@ -94,11 +95,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         public static readonly IReadOnlyDictionary<string, (string Name, string Effect)> Weathers = new Dictionary<string, (string, string)>
         {
-            ["sun"] = ("Grand soleil", "Il dégèle ton équipe avant chaque game."),
-            ["rain"] = ("Pluie", "Elle éteint les brûlures de ton équipe avant chaque game."),
+            ["sun"] = ("Grand soleil", "Il dégèle ton équipe avant chaque game, et personne ne peut être gelé."),
+            ["rain"] = ("Pluie", "Elle éteint les brûlures de ton équipe avant chaque game, et personne ne peut être brûlé."),
             ["fog"] = ("Brouillard", $"Joue en Remplissage (autofill). Chaque mort a {FogDodgeChance} % de chance d’être esquivée."),
             ["storm"] = ("Orage", $"Chaque mort a {StormCriticalChance} % de chance d’être un coup critique."),
-            ["snow"] = ("Neige", $"Chaque mort a {SnowFreezeChance} % de chance de geler ton champion, face à n’importe quel adversaire."),
+            ["snow"] = ("Neige", $"Chaque mort a {SnowFreezeChance} % de chance de geler ton champion, face à n’importe quel adversaire. Personne ne peut être brûlé."),
             ["blizzard"] = ("Blizzard", "Le champion joué perd 1 PV toutes les 5 minutes de jeu."),
         };
 
@@ -281,7 +282,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     rules.EventChance = 25;
                 }
 
-                // Revision 6: little gold (a win, one price unit: two for a potion, fifteen for a revive), shinies less rare, and a PC
+                // Revision 6: little gold (a win, one price unit: three for a potion, fifteen for a revive), shinies less rare, and a PC
                 // that opens less often, and a longer rest.
                 (rules.WinGold, rules.LossGold, rules.KillGold, rules.MvpGold) = (defaults.WinGold, defaults.LossGold, defaults.KillGold, defaults.MvpGold);
                 rules.ShinyOdds = defaults.ShinyOdds;
@@ -295,8 +296,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
-        /// Revision 7 (2026-12-30), for the runs of rules version 6 already started too: more gold for the MVP, a dearer revive, a
-        /// weather that changes more often, levels up to 100. Once, so that rules edited later stay as edited.
+        /// Revisions 7 (more gold for the MVP, a dearer revive, a weather that changes more often, levels up to 100) and 8 (a dearer
+        /// potion), both of 2026-12-30, for the runs of rules version 6 already started too. Once, so that rules edited later stay as
+        /// edited.
         /// </summary>
         /// <param name="rules">Rules, changed in place.</param>
         public static void Rebalance(PokelolRules rules)
@@ -306,11 +308,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return;
             }
 
-            var defaults = new PokelolRules();
-            rules.MvpGold = defaults.MvpGold;
-            rules.WeatherChances = defaults.WeatherChances;
-            rules.MaxLevel = defaults.MaxLevel;
-            rules.Prices["revive"] = ShopItems.First(i => i.Id == "revive").Price;
+            void Reprice(string id) => rules.Prices[id] = ShopItems.First(i => i.Id == id).Price;
+            if ((rules.Revision ?? 0) < 7)
+            {
+                var defaults = new PokelolRules();
+                rules.MvpGold = defaults.MvpGold;
+                rules.WeatherChances = defaults.WeatherChances;
+                rules.MaxLevel = defaults.MaxLevel;
+                Reprice("revive");
+            }
+
+            Reprice("potion");
             rules.Revision = RulesRevision;
         }
 

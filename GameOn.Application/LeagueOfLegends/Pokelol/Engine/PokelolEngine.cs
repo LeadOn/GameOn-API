@@ -620,6 +620,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 st.Losses++;
             }
 
+            st.Mvps = (st.Mvps ?? 0) + (rec.Mvp ? 1 : 0);
             st.Kills += rec.Kills;
             st.Deaths += rec.Deaths;
             st.Assists += rec.Assists;
@@ -652,26 +653,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 var doubleXp = rec.Event?.Kind == "doubleXp";
                 var gain = 1 + (doubleXp ? 1 : 0) + (rec.Mvp ? 1 : 0);
                 var from = played.Level;
-                played.Level = Math.Min(run.Rules.MaxLevel, from + gain);
+                var perks = GainLevels(run, played, gain, now, no);
                 rec.Xp = played.Level - from;
                 rec.LevelUp = played.Level;
-                var perks = new List<string>();
-                for (var lv = from + 1; lv <= played.Level; lv++)
-                {
-                    PokelolRuleBook.LevelPerksOf(run.Version).TryGetValue(lv, out var perk);
-                    if (perk is not null)
-                    {
-                        perks.Add($"niv. {lv} : {perk}");
-                    }
-
-                    if (PokelolRuleBook.LevelGift(run.Version, lv) is { } gift)
-                    {
-                        run.Inventory[gift.Id] = Count(run.Inventory, gift.Id) + 1;
-                    }
-
-                    Log(run, "level", $"{Short(played)} passe niveau {lv}{(perk is not null ? $" : {perk}" : string.Empty)}", now, no, played.Uid);
-                }
-
                 var why = string.Join(" et ", new[] { doubleXp ? "Double XP" : null, rec.Mvp ? "MVP" : null }.OfType<string>());
                 var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux ({why})" : null;
                 var text = string.Join(" · ", new[] { head }.Concat(perks).OfType<string>());
@@ -954,6 +938,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var limit = PokelolRuleBook.ObedienceLimitOf(run.Rules, null);
             foreach (var c in run.Champions)
             {
+                c.Stats.Mvps ??= run.Games.Count(g => g.Valid && g.Mvp && g.Uid == c.Uid);
                 if (c.Whim is not null || c.WhimKit is not null)
                 {
                     c.Whim = null;
@@ -976,6 +961,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             if (run.Version >= RulesV6)
             {
                 PokelolRuleBook.Rebalance(run.Rules);
+
+                // A theft that was already under way when the rescue came: its game is announced like any other.
+                if (run.Rocket is { } theft)
+                {
+                    theft.Rescue = IsRescueNext(run, theft);
+                }
+
                 if (!run.Upgrades.Contains(EvolutionHpUpgrade))
                 {
                     run.Upgrades.Add(EvolutionHpUpgrade);
@@ -2225,6 +2217,21 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     Heal(run, itemId, c, now, outcome);
                     break;
 
+                case "candy":
+                    if (c is null || c.Status != "alive")
+                    {
+                        Fail("Choisis un champion vivant.");
+                    }
+
+                    if (c!.Level >= run.Rules.MaxLevel)
+                    {
+                        Fail($"{Short(c)} est déjà au niveau maximum.");
+                    }
+
+                    var unlocked = GainLevels(run, c, 1, now, null);
+                    outcome.Toasts.Add(Toast("level", $"{Short(c)} niveau {c.Level}", unlocked.Count > 0 ? string.Join(" · ", unlocked) : "Super Bonbon", c.ChampionId));
+                    break;
+
                 case "treat":
                     if (c is null || c.Status != "alive")
                     {
@@ -2588,6 +2595,34 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             Game = kit.Game,
             Recorded = true,
         };
+
+        /// <summary>
+        /// Raises a champion's level, up to the maximum, with the gifts and the journal lines of each level reached.
+        /// </summary>
+        /// <returns>What the levels unlock, in words.</returns>
+        private static List<string> GainLevels(PokelolRunState run, PokelolChampion c, int gain, DateTime now, int? gameNo)
+        {
+            var perks = new List<string>();
+            var from = c.Level;
+            c.Level = Math.Min(run.Rules.MaxLevel, from + gain);
+            for (var lv = from + 1; lv <= c.Level; lv++)
+            {
+                PokelolRuleBook.LevelPerksOf(run.Version).TryGetValue(lv, out var perk);
+                if (perk is not null)
+                {
+                    perks.Add($"niv. {lv} : {perk}");
+                }
+
+                if (PokelolRuleBook.LevelGift(run.Version, lv) is { } gift)
+                {
+                    run.Inventory[gift.Id] = Count(run.Inventory, gift.Id) + 1;
+                }
+
+                Log(run, "level", $"{Short(c)} passe niveau {lv}{(perk is not null ? $" : {perk}" : string.Empty)}", now, gameNo, c.Uid);
+            }
+
+            return perks;
+        }
 
         private static void Log(PokelolRunState run, string type, string text, DateTime now, int? gameNo = null, string? champ = null, bool? win = null, string? tier = null)
         {

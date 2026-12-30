@@ -37,8 +37,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // desktop app, without its answer, or launched before the fog was announced, the player is trusted.
         private static bool IgnoredFog(PokelolGameRecord rec) => rec.Weather == "fog" && rec.Autofill == false;
 
-        // The rain puts out the burns and the sun thaws, in the whole team, before each game under them: what the last
-        // one brings stays.
+        // What nobody can catch in a game played under a weather: no frost in the sun, no fire in the rain nor in the snow.
+        private static string? WardedOff(string? weather) => weather switch
+        {
+            "sun" => "freeze",
+            "rain" or "snow" => "burn",
+            _ => null,
+        };
+
+        // The rain puts out the burns and the sun thaws, in the whole team, before each game under them.
         private static void WeatherCures(PokelolRunState run, int gameNo, DateTime now)
         {
             var kind = run.Weather?.Kind switch { "rain" => "burn", "sun" => "freeze", _ => null };

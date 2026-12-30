@@ -276,11 +276,12 @@ Persistence`.
     `RocketTruce` games d'écart. Les champions volés gardent leur place dans l'équipe avec le statut `stolen` et
     perdent de l'affinité sans jamais partir. Il reste toujours quelqu'un à jouer, possédé dans
     League quand la liste est connue (`PokelolRuleBook.CanPick`) : sinon pas d'attaque, et si le dernier possédé tombe les
-    volés reviennent. Une victoire à la 1re game les ramène,
-    sinon la durée tirée, que **rien ne sert au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
+    volés reviennent. Avant la v6, une victoire à la 1re game les ramène, sinon la durée tirée (3 à 6 games). Depuis la v6, le vol dure
+    1 à 3 games, puis la suivante est le **sauvetage** (`Rescue`) : gagnée, ils reviennent ; perdue, la durée est retirée (`Since`
+    repart). La durée tirée n'est **jamais servie au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
 - **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
-  - **Équilibrage du 2026-12-30** (9.1.0, révision 7) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
+  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
     **à la demande de l'utilisateur**, aux runs v6 déjà commencées (`UpgradeRun`) ; ce qu'un admin règle ensuite reste. Une run plus
     ancienne n'y touche pas.
   - **Points de vie** : 50 par champion (`ChampionHp`), 25 de plus par évolution (`EvolutionHp`) : le maximum se lit par `MaxHp`, jamais
@@ -304,7 +305,8 @@ Persistence`.
     plus elle est rare), elle dure 1 à 3 games et vaut pour la prochaine game quelle qu'elle soit. Soleil, pluie ou brouillard
     (`CommonWeathers`) reviennent au plus tard à la 3e, 4e ou 5e game après le dernier. Soleil et
     pluie soignent l'équipe avant chaque game, orage = critique à 15 %, neige = 5 % de geler par mort, blizzard = 1 PV par
-    5 minutes, brouillard = game en Remplissage, esquive à 10 %. Le front dit `Autofill` sur `me/live` quand le client l'a
+    5 minutes, brouillard = game en Remplissage, esquive à 10 %. Une météo empêche le statut qu'elle combat (`WardedOff`) : pas de gel au soleil,
+    pas de brûlure sous la pluie ni la neige (le blizzard, lui, n'empêche rien). Le front dit `Autofill` sur `me/live` quand le client l'a
     vu ; `false` seul prive la game de ses récompenses (`IgnoredFog`), `null` fait confiance.
   - **Annoncé avant d'agir** : une game lancée avant l'annonce (`Follows`, 5 minutes de marge pour la file et la sélection)
     ne fait pas perdre un changement d'équipe ni la Pension, et le brouillard ne lui demande rien. Elle subit pourtant la météo et l'use :
@@ -317,9 +319,9 @@ Persistence`.
     (`Lost`), ou parti avant sa game, sort de `Roles`, `Regions` et `Pool` ; sans parent, tout champion peut éclore. Les
     champions de chaque parent sont relevés à la ponte (`PokelolEggParent.Pool`) : une synchro n'a pas les `Traits`.
   - **Classement** : `GetPokelolLeaderboardQueryHandler.Rank` met les runs d'anciennes règles après les autres, sans place
-    (`Position` nul).
-  - **Or** : une victoire vaut 50, rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (2 la
-    potion, 15 le Rappel). « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
+    (`Position` nul). `currentRuns` : les runs en cours du joueur, une par file au plus, la meilleure comprise.
+  - **Or** : une victoire vaut 50, rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (3 la
+    potion et le Super Bonbon, 15 le Rappel). Le **Super Bonbon** (`candy`) donne un niveau par `GainLevels`, comme une victoire : cadeaux et paliers compris. « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
   - **Builds** : le 2e build arrive au niveau 5 et le changement du 1er au niveau 8 (`BuildPerkLevel`). Une game se joue avec
     un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
     plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis

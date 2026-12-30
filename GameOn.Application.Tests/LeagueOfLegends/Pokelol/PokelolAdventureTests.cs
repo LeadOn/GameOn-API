@@ -400,6 +400,50 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// From rules version 6 a theft lasts 1 to 3 games, won or lost, then the next one is the rescue: lost, 1 to 3 more games
+        /// before another; won, the champions come back.
+        /// </summary>
+        [Fact]
+        public void TheRescueMustBeWon()
+        {
+            var waits = new HashSet<int>();
+            for (var id = 1; id <= 30; id++)
+            {
+                var run = Robbed(id: id, version: PokelolEngine.RulesV6);
+                var free = run.Champions.First(c => c.Status == "alive");
+                foreach (var win in new[] { false, true })
+                {
+                    var wait = 0;
+                    while (!run.Rocket!.Rescue)
+                    {
+                        PokelolEngine.ApplyGame(run, Game(run, free.Key, win: true), Context());
+                        wait++;
+                    }
+
+                    waits.Add(wait);
+                    PokelolEngine.ApplyGame(run, Game(run, free.Key, win), Context());
+                    Assert.Equal(win, run.Rocket is null);
+                }
+
+                Assert.DoesNotContain(run.Champions, c => c.Status == "stolen");
+            }
+
+            Assert.Equal(new[] { 1, 2, 3 }, waits.Order());
+        }
+
+        /// <summary>
+        /// A theft older than the rescue, read again, says that the next game is the one to win.
+        /// </summary>
+        [Fact]
+        public void AnOlderTheftAnnouncesItsRescue()
+        {
+            var run = Robbed(version: PokelolEngine.RulesV6);
+            Assert.False(PokelolJson.ReadRun(PokelolJson.Write(run)).Rocket!.Rescue);
+            run.Rocket!.Since -= 3;
+            Assert.True(PokelolJson.ReadRun(PokelolJson.Write(run)).Rocket!.Rescue);
+        }
+
+        /// <summary>
         /// When the last champion left falls, those stolen break free: a theft never ends a run.
         /// </summary>
         [Fact]
@@ -472,9 +516,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             => new PokelolGameEvent { Kind = "objective", Type = type, N = n, Item = item, Reward = "loot", Label = type };
 
         // A run Team Rocket has just attacked: it strikes for sure on the first plain game once the truce is over.
-        private static PokelolRunState Robbed(HashSet<string>? owned = null, int id = 1)
+        private static PokelolRunState Robbed(HashSet<string>? owned = null, int id = 1, int version = PokelolEngine.RulesV5)
         {
-            var (run, _) = Run();
+            var (run, _) = Run(version);
             run.Id = id;
             var ctx = Context();
             ctx.OwnedChampions = owned;
