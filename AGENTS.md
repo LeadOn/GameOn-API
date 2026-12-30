@@ -260,7 +260,7 @@ Persistence`.
     la moins chère des skins possédés, puis la plus chère, sans celui qu'il porte — ou dit pourquoi elle attend
     (`Problem`) : sans skin possédé du champion, pas d'évolution. Le tirage est un **secret pour les
     joueurs** : aucun texte ne parle de prix et la liste n'est pas envoyée au front. Les skins gagnés restent dans
-    `EvolvedSkins` ; l'action `skin` (`WearSkin`) l'habille du skin de base ou d'un de ceux-là, jamais d'un autre. Un shiny n'évolue pas. Plus de 2e vie : `PreEvolution` et `Devolve` ne servent qu'aux runs d'avant.
+    `EvolvedSkins` ; l'action `skin` (`WearSkin`) l'habille du skin de base ou d'un de ceux-là, jamais d'un autre. Un shiny n'évolue pas avant la v6. Plus de 2e vie : `PreEvolution` et `Devolve` ne servent qu'aux runs d'avant.
   - **Prix des skins** : Data Dragon n'en donne pas. `Services/PokelolSkinValues.json` (livré, régénéré par
     `scripts/generate_pokelol_skin_values.cs` : prix boutique de Meraki, sinon la rareté de CommunityDragon), complété à
     l'exécution par la rareté pour les skins sortis depuis. Data Dragon liste aussi les **chromas**, sans image : passer
@@ -280,13 +280,17 @@ Persistence`.
     sinon la durée tirée, que **rien ne sert au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
 - **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
-  - **Points de vie** : 50 par champion (`ChampionHp`), 2 perdus par mort, le double sur un critique (5 %), rien sur une
-    esquive (5 %), le tout × 3 dans une défaite (`DefeatHpFactor`), × 5 dans un abandon (`SurrenderHpFactor`, lu
+  - **Équilibrage du 2026-12-30** (9.1.0, révision 7) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
+    **à la demande de l'utilisateur**, aux runs v6 déjà commencées (`UpgradeRun`) ; ce qu'un admin règle ensuite reste. Une run plus
+    ancienne n'y touche pas.
+  - **Points de vie** : 50 par champion (`ChampionHp`), 25 de plus par évolution (`EvolutionHp`) : le maximum se lit par `MaxHp`, jamais
+    dans `ChampionHp` seul. 2 perdus par mort, le double sur un critique (5 %), rien sur une
+    esquive (5 %), le tout × 3 dans une défaite (`DefeatHpFactor`), × 2 pour l'ACE, le meilleur des perdants (`AceHpFactor`), × 5 dans un abandon (`SurrenderHpFactor`, lu
     dans `GameEndedInSurrender` du participant, faux sur une game importée avant le 2026-12-29). Une défaite ne tue plus d'elle-même ; à 0 PV le
     champion est mort, même dans une victoire (`DeathCause` = `hp`). `rec.Wounds` dit ce que la game a coûté. `Hp` est
     `null` sur une run plus ancienne. `DefeatKills` et `AffinityShiny` ne servent plus qu'aux runs d'avant.
   - **Statuts** (`Ailment`, un seul à la fois) : mourir contre un champion de `PokelolRuleBook.Ailing` peut empoisonner
-    ou brûler (20 % par mort : 1 PV par tranche de 5 minutes jouées, pendant 3 à 5 games **jouées avec lui** ; le poison ne tue jamais, il laisse 1 PV, la brûlure peut tuer) ou geler (20 % :
+    ou brûler (20 % par mort : 1 PV par tranche de 5 minutes jouées, pendant 3 à 5 games ; le poison n'agit que sur les games **jouées avec lui** et ne tue jamais, il laisse 1 PV ; la brûlure agit et se décompte aussi sur un champion qui ne joue pas, PC compris (`Burn`), et peut tuer) ou geler (20 % :
     impossible à jouer à la prochaine game qui compte). Gelé et au repos se testent ensemble par `IsOut` / `IsBlocked`.
   - **Soins** : Potion (20 PV, boutique et coffres, `LootOf`), Antidote, Anti-brûle, Antigel, au PC aussi. Le **Rappel** est le
     seul retour possible : niveau gardé, affinité à 0, la moitié des PV. Le **Centre Pokémon** est sur le chemin toutes
@@ -297,12 +301,14 @@ Persistence`.
   - **Changements d'équipe** : à utiliser avant la prochaine game, sinon perdus (`LoseTeamChanges`), ticket et clé compris.
     Tout ce qui en donne passe par `GiveTeamChanges`.
   - **Météo** (`Engine/PokelolEngine.Weather.cs`, `dto.weather`) : tirée entre deux games (`WeatherChances`, plus l'effet pèse,
-    plus elle est rare), elle dure 1 à 3 games ; jamais avant une capture, un objectif, un double XP ou après un vol. Soleil et
+    plus elle est rare), elle dure 1 à 3 games et vaut pour la prochaine game quelle qu'elle soit. Soleil, pluie ou brouillard
+    (`CommonWeathers`) reviennent au plus tard à la 3e, 4e ou 5e game après le dernier. Soleil et
     pluie soignent l'équipe avant chaque game, orage = critique à 15 %, neige = 5 % de geler par mort, blizzard = 1 PV par
     5 minutes, brouillard = game en Remplissage, esquive à 10 %. Le front dit `Autofill` sur `me/live` quand le client l'a
     vu ; `false` seul prive la game de ses récompenses (`IgnoredFog`), `null` fait confiance.
   - **Annoncé avant d'agir** : une game lancée avant l'annonce (`Follows`, 5 minutes de marge pour la file et la sélection)
-    ne subit pas la météo, ne l'use pas, et ne fait pas perdre un changement d'équipe.
+    ne fait pas perdre un changement d'équipe ni la Pension, et le brouillard ne lui demande rien. Elle subit pourtant la météo et l'use :
+    sinon, un joueur qui enchaîne ses games gardait la même sans jamais la jouer.
   - **Pension** (`Engine/PokelolEngine.Daycare.cs`) : sur le chemin toutes les 15 à 25 games (`DaycareIn`), ouverte jusqu'à la
     prochaine game. L'action `daycare` y laisse deux champions sans maladie (`Parents`), statut `daycare` : ils gardent leur place, ne jouent
     pas, ne perdent rien, et reviennent après 3 à 5 games avec un œuf pondu au dépôt (les `Traits` n'existent que là). `AwayText`
@@ -312,13 +318,16 @@ Persistence`.
     champions de chaque parent sont relevés à la ponte (`PokelolEggParent.Pool`) : une synchro n'a pas les `Traits`.
   - **Classement** : `GetPokelolLeaderboardQueryHandler.Rank` met les runs d'anciennes règles après les autres, sans place
     (`Position` nul).
-  - **Or** : une victoire vaut 50, rien d'autre que le MVP (10) et la série de 3 (20) ; les prix se lisent en victoires (2 la
-    potion, 10 le Rappel). Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
+  - **Or** : une victoire vaut 50, rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (2 la
+    potion, 15 le Rappel). « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
   - **Builds** : le 2e build arrive au niveau 5 et le changement du 1er au niveau 8 (`BuildPerkLevel`). Une game se joue avec
     un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
     plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
     de la victime, même aucun ; ses places vides se fixent en jouant, jamais avec un build trouvé en ligne.
-  - **Shiny** : 1 sur 250. Il suit les règles de tous (build, affinité, repos) mais ses kills capturent deux fois plus
+  - **Niveaux** : jusqu'à 100 (`TopLevel`) ; les évolutions restent aux niveaux 5 et 10 (`EvolutionLevel`). Dès le 20, chaque dizaine donne
+    un objet de plus en plus rare, le Rappel en dernier (`LevelGift`).
+  - **Ordre des objets** : l'action `order-items` range un build (`kit`, `kit2`, `extra`), sans aucun effet sur les règles.
+  - **Shiny** : 1 sur 250. Il évolue pour les PV seuls, sans changer de skin. Il suit les règles de tous (build, affinité, repos) mais ses kills capturent deux fois plus
     souvent (`ShinyDropFactor`) et il porte n'importe quel skin de son champion (`FreeSkins`). Les anciens passe-droits se
     testent par `IsPrivileged`, jamais par `Shiny` seul.
 - **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les

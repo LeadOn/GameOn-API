@@ -262,10 +262,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
                 if (run.Version >= PokelolEngine.RulesV6)
                 {
-                    c.Hp ??= run.Rules.ChampionHp;
-                    if (c.Hp < (c.Status == "alive" ? 1 : 0) || c.Hp > run.Rules.ChampionHp)
+                    var maxHp = PokelolEngine.MaxHp(run, c);
+                    c.Hp ??= maxHp;
+                    if (c.Hp < (c.Status == "alive" ? 1 : 0) || c.Hp > maxHp)
                     {
-                        throw new PokelolEngineException($"{name} : PV hors limites (1 à {run.Rules.ChampionHp}, 0 pour un mort).");
+                        throw new PokelolEngineException($"{name} : PV hors limites (1 à {maxHp}, 0 pour un mort).");
                     }
                 }
 
@@ -342,9 +343,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 throw new PokelolEngineException("Un champion ne peut pas être à la fois dans l’équipe et au PC.");
             }
 
-            if (run.Team.Count > run.Rules.TeamSize)
+            if (run.Team.Count > PokelolEngine.TeamSize(run))
             {
-                throw new PokelolEngineException($"L’équipe dépasse ses {run.Rules.TeamSize} places.");
+                throw new PokelolEngineException($"L’équipe dépasse ses {PokelolEngine.TeamSize(run)} places.");
             }
         }
 

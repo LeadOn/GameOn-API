@@ -38,7 +38,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Reroll { get; set; }
 
         /// <summary>
-        /// Gets or sets where a champion moves: team or pc.
+        /// Gets or sets where a champion moves: team or pc; or the build put in order: kit, kit2 or extra.
         /// </summary>
         public string? To { get; set; }
 
@@ -107,6 +107,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the champions' UIDs in their new order (order, with <see cref="To"/> team or pc).
         /// </summary>
         public List<string>? Order { get; set; }
+
+        /// <summary>
+        /// Gets or sets the items of a build in their new order (order-items, with <see cref="Uid"/> and <see cref="To"/>).
+        /// </summary>
+        public List<int>? Items { get; set; }
 
         /// <summary>
         /// Gets or sets the chest to open.

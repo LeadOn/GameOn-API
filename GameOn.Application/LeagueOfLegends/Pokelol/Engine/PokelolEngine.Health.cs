@@ -12,7 +12,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
     /// </content>
     public static partial class PokelolEngine
     {
-        // How many games played with it a poison or a burn lasts: drawn between the two.
+        // How many games a poison or a burn lasts: drawn between the two.
         private const int AilmentMin = 3;
         private const int AilmentMax = 5;
 
@@ -58,15 +58,23 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 ? catalog.ChampionByKey(c.Key)?.RealSkins.Where(s => s.Num != 0).Select(s => new PokelolSkinDto { Num = s.Num, Name = s.Name }).ToList()
                 : null;
 
+        /// <summary>
+        /// The most health points a champion may have: each evolution raises it.
+        /// </summary>
+        /// <param name="run">Run, from rules version 6.</param>
+        /// <param name="c">Champion.</param>
+        /// <returns>Its maximum.</returns>
+        public static int MaxHp(PokelolRunState run, PokelolChampion c) => run.Rules.ChampionHp + (run.Rules.EvolutionHp * c.EvolutionStage);
+
         private static int CenterWait(PokelolRunState run)
             => GamesLeft(run, "center", run.Rules.CenterMin, run.Rules.CenterMax, run.LastCenter);
 
-        // What the game takes from the champion played: its deaths, more in a defeat and more still in a surrender, then the
-        // poison or the burn it already had. Dead for good at 0, won or lost.
+        // What the game takes from the champion played: its deaths, more in a defeat (less for the best player of the losing
+        // team) and more still in a surrender, then the poison or the burn it already had. Dead for good at 0, won or lost.
         private static void TakeDamage(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
             var r = run.Rules;
-            var hurt = new PokelolWounds { Factor = rec.Win ? 1 : rec.Surrender ? r.SurrenderHpFactor : r.DefeatHpFactor };
+            var hurt = new PokelolWounds { Factor = rec.Win ? 1 : rec.Surrender ? r.SurrenderHpFactor : rec.Ace ? Math.Min(r.AceHpFactor, r.DefeatHpFactor) : r.DefeatHpFactor };
             var dodge = rec.Weather == "fog" ? Math.Max(r.DodgeChance, PokelolRuleBook.FogDodgeChance) : r.DodgeChance;
             var criticalChance = rec.Weather == "storm" ? Math.Max(r.CriticalChance, PokelolRuleBook.StormCriticalChance) : r.CriticalChance;
             var units = 0;
@@ -86,20 +94,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             hurt.Blizzard = rec.Weather == "blizzard" ? rec.Duration / AilmentSeconds : 0;
-            var before = played.Hp ?? r.ChampionHp;
+            var before = played.Hp ?? MaxHp(run, played);
             var hits = (units * r.DeathHp * hurt.Factor) + hurt.Blizzard;
 
-            // It lasts the games played with the champion: one left on the bench stays poisoned. The poison never kills by
-            // itself, it leaves one health point; the burn may kill.
+            // The poison only works while the champion plays, the burn on the bench too (Burn). The poison never kills by itself,
+            // it leaves one health point; the burn may kill.
             var ailment = played.Ailment?.Kind == "freeze" ? null : played.Ailment;
             if (ailment is not null)
             {
                 var full = rec.Duration / AilmentSeconds;
                 hurt.Ailment = ailment.Kind == "poison" ? Math.Clamp(before - hits - 1, 0, full) : full;
-                if (--ailment.Left <= 0)
-                {
-                    played.Ailment = null;
-                }
+                PassAilment(played);
             }
 
             hurt.Lost = Math.Min(before, hits + hurt.Ailment);
@@ -117,7 +122,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     hurt.Blizzard > 0 ? $"{hurt.Blizzard} PV de blizzard" : null,
                 }.OfType<string>().ToList();
                 var details = parts.Count > 0 ? $" ({string.Join(", ", parts)})" : string.Empty;
-                Log(run, "damage", $"{Short(played)} perd {hurt.Lost} PV{details} : {hurt.Left}/{r.ChampionHp}", now, rec.No, played.Uid);
+                Log(run, "damage", $"{Short(played)} perd {hurt.Lost} PV{details} : {hurt.Left}/{MaxHp(run, played)}", now, rec.No, played.Uid);
             }
 
             if (hurt.Left == 0)
@@ -127,6 +132,33 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             CatchAilment(run, played, rec, now, toasts);
+        }
+
+        // The burnt champions who did not play burn all the same, in the team as in the PC, as long as the game lasted: it takes
+        // their health points, may kill them, and the game counts among those it lasts.
+        private static void Burn(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        {
+            foreach (var c in run.Champions.Where(c => c.Status == "alive" && c.Uid != rec.Uid && c.Ailment?.Kind == "burn"))
+            {
+                var before = c.Hp ?? MaxHp(run, c);
+                var lost = Math.Min(before, rec.Duration / AilmentSeconds);
+                c.Hp = before - lost;
+                PassAilment(c);
+                Log(run, "damage", $"{Short(c)} brûle sans jouer et perd {lost} PV : {c.Hp}/{MaxHp(run, c)}", now, rec.No, c.Uid);
+                if (c.Hp == 0)
+                {
+                    Fall(run, c, "hp", rec, now, toasts);
+                }
+            }
+        }
+
+        // One game less of what a champion suffers from.
+        private static void PassAilment(PokelolChampion c)
+        {
+            if (--c.Ailment!.Left <= 0)
+            {
+                c.Ailment = null;
+            }
         }
 
         // Each death to a champion who poisons, burns or freezes may pass it on, and any death may freeze under the snow. One
@@ -169,7 +201,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var (_, state, cure, _) = Ailments[kind];
             var effect = kind == "freeze"
                 ? $"Impossible de le jouer à la prochaine game, sauf avec un {ItemName(cure)}."
-                : $"1 PV de moins toutes les 5 minutes de jeu, pendant ses {left} prochaines games. Un {ItemName(cure)} le soigne.";
+                : $"1 PV de moins toutes les 5 minutes de jeu, pendant {(kind == "burn" ? $"{left} games, qu’il joue ou non" : $"ses {left} prochaines games")}. Un {ItemName(cure)} le soigne.";
             Log(run, "ailment", $"{Short(played)} est {state} par {from}", now, rec.No, played.Uid);
             toasts.Add(Toast("warn", $"{Short(played)} est {state}", effect, played.ChampionId));
         }
@@ -179,9 +211,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         {
             foreach (var c in run.Champions.Where(c => c.Status == "alive" && c.Ailment?.Kind == "freeze"))
             {
-                if (--c.Ailment!.Left <= 0)
+                PassAilment(c);
+                if (c.Ailment is null)
                 {
-                    c.Ailment = null;
                     Log(run, "ailment", $"{Short(c)} est dégelé", now, rec.No, c.Uid);
                 }
             }
@@ -194,7 +226,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             rec.Center = true;
             foreach (var c in TeamChamps(run).Where(c => c.Status == "alive"))
             {
-                c.Hp = run.Rules.ChampionHp;
+                c.Hp = MaxHp(run, c);
                 c.Ailment = null;
             }
 
@@ -252,7 +284,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             if (itemId == "potion")
             {
-                var (hp, max) = (c!.Hp ?? run.Rules.ChampionHp, run.Rules.ChampionHp);
+                var max = MaxHp(run, c!);
+                var hp = c!.Hp ?? max;
                 if (hp >= max)
                 {
                     Fail($"{Short(c)} a déjà tous ses PV.");
@@ -276,12 +309,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         // The champion falls for good: buried, against its lane opponent at the position actually played, not whoever killed
-        // the most (a ganking jungler is not the matchup).
+        // the most (a ganking jungler is not the matchup). One that did not play (Burn) falls to nobody.
         private static void Fall(PokelolRunState run, PokelolChampion c, string cause, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
-            rec.Died = true;
-            var against = rec.Opponent ?? rec.Killer;
-            Bury(run, c, cause, rec.No, against, $"{rec.Kills}/{rec.Deaths}/{rec.Assists}", now);
+            var played = c.Uid == rec.Uid;
+            rec.Died |= played;
+            var against = played ? rec.Opponent ?? rec.Killer : null;
+            Bury(run, c, cause, rec.No, against, played ? $"{rec.Kills}/{rec.Deaths}/{rec.Assists}" : null, now);
             Log(run, "death", $"{Short(c)} est mort·e", now, rec.No, c.Uid);
             toasts.Add(Toast("death", $"{Short(c)} est tombé·e", against is not null ? $"Gap par {against.Name}. Direction le mémorial." : "Direction le mémorial.", c.ChampionId));
         }

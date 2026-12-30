@@ -105,7 +105,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// Without a list of skins, or without a skin of the champion, the evolution waits and says why; a shiny has none.
+        /// Without a list of skins, or without a skin of the champion, the evolution waits and says why; a shiny has none before rules version 6.
         /// </summary>
         [Fact]
         public void AnEvolutionWithoutASkinWaits()

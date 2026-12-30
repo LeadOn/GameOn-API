@@ -69,6 +69,23 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// The places bought before the shop stopped selling them count in the team's size.
+        /// </summary>
+        [Fact]
+        public void ATeamMayFillThePlacesItBought()
+        {
+            var edited = Run();
+            edited.Rules.TeamSize = edited.Team.Count;
+            edited.Champions.Add(Champion("c17", "103", "Ahri"));
+            edited.Team.Add("c17");
+            Assert.Throws<PokelolEngineException>(() => PokelolAdminEdits.Settle(Run(), edited, null, Now));
+
+            edited.SlotsBought = 1;
+            PokelolAdminEdits.Settle(Run(), edited, null, Now);
+            Assert.Contains("c17", edited.Team);
+        }
+
+        /// <summary>
         /// What the engine could not read back is refused with a French reason.
         /// </summary>
         /// <param name="broken">What is broken.</param>
@@ -93,7 +110,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 case "duplicate": edited.Champions.Add(Champion("c1", "1", "Annie")); break;
                 case "unknown-in-team": edited.Team.Add("c99"); break;
                 case "team-and-pc": edited.Pc.Add("c1"); break;
-                case "level": edited.Champions[0].Level = 11; break;
+                case "level": edited.Champions[0].Level = edited.Rules.MaxLevel + 1; break;
                 case "team-size": edited.Rules.TeamSize = 0; break;
                 case "gold": edited.Gold = -5; break;
             }

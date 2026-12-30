@@ -14,6 +14,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // A weather lasts one game to this many, drawn: what it does decides how rare it is, not how long it stays.
         private const int WeatherGames = 3;
 
+        // The weathers a run is never long without: one of them comes back at the latest on the 3rd to the 5th game after the last,
+        // drawn. The others only come in between.
+        private static readonly string[] CommonWeathers = { "sun", "rain", "fog" };
+
         /// <summary>
         /// The weather over the next games, and what it does.
         /// </summary>
@@ -30,7 +34,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         // Under the fog a game is played in autofill. Only a game the client is sure was not loses its rewards: without the
-        // desktop app, or without its answer, the player is trusted.
+        // desktop app, without its answer, or launched before the fog was announced, the player is trusted.
         private static bool IgnoredFog(PokelolGameRecord rec) => rec.Weather == "fog" && rec.Autofill == false;
 
         // The rain puts out the burns and the sun thaws, in the whole team, before each game under them: what the last
@@ -45,19 +49,18 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
         }
 
-        // One weather per game, turning only between two games: it goes on, or the next is drawn, the same or another; a clear
-        // sky most of the time. None comes before a game that already is something: a capture, an objective, a double XP or
-        // the one that follows a theft.
+        // One weather per game, turning only between two games: it goes on, or the next is drawn, the same or another. It
+        // covers the next game whatever it is worth, a capture or an objective included.
         private static void TurnWeather(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
-            if (run.Weather is { } sky && (rec.Weather is null || --sky.Left > 0))
+            if (run.Weather is { } sky && --sky.Left > 0)
             {
                 WeatherCures(run, rec.No, now);
                 return;
             }
 
             var ended = run.Weather?.Kind;
-            run.Weather = DrawWeather(run, rec, now);
+            run.Weather = DrawWeather(run, now);
             if (run.Weather is { Kind: var kind })
             {
                 var (name, effect) = PokelolRuleBook.Weathers[kind];
@@ -71,24 +74,31 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
         }
 
-        private static PokelolWeather? DrawWeather(PokelolRunState run, PokelolGameRecord rec, DateTime now)
+        private static PokelolWeather? DrawWeather(PokelolRunState run, DateTime now)
         {
-            if (run.Version < RulesV6 || !IsLive(run) || run.NextEvent is not null || rec.Rocket == "theft")
+            if (run.Version < RulesV6 || !IsLive(run))
             {
                 return null;
             }
 
-            var roll = PokelolRandom.Hash01($"weather:{run.Id}:{run.ValidGames}") * 100;
-            foreach (var kind in PokelolRuleBook.Weathers.Keys)
+            int Chance(string kind) => run.Rules.WeatherChances.GetValueOrDefault(kind);
+
+            // How many games are left before a common weather must be there: 1, the next one. Never when the rules give them no chance.
+            var common = CommonWeathers.Sum(Chance);
+            var since = run.Games.Where(g => g.Valid).Reverse().TakeWhile(g => !CommonWeathers.Contains(g.Weather)).Count();
+            var left = common > 0 ? Between(3, 5, $"weather-wait:{run.Id}:{run.ValidGames - since}") - since : int.MaxValue;
+            var forced = left <= 1;
+
+            var roll = PokelolRandom.Hash01($"weather:{run.Id}:{run.ValidGames}") * (forced ? common : 100);
+            var drawn = PokelolRuleBook.Weathers.Keys.Where(kind => !forced || CommonWeathers.Contains(kind)).FirstOrDefault(kind => (roll -= Chance(kind)) < 0);
+            if (drawn is null)
             {
-                roll -= run.Rules.WeatherChances.GetValueOrDefault(kind);
-                if (roll < 0)
-                {
-                    return new PokelolWeather { Kind = kind, Left = Between(1, WeatherGames, $"weather-length:{run.Id}:{run.ValidGames}"), On = now };
-                }
+                return null;
             }
 
-            return null;
+            // A rare one leaves in time for the common one that is due.
+            var games = Between(1, WeatherGames, $"weather-length:{run.Id}:{run.ValidGames}");
+            return new PokelolWeather { Kind = drawn, Left = CommonWeathers.Contains(drawn) ? games : Math.Min(games, left - 1), On = now };
         }
     }
 }
