@@ -68,6 +68,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Valid { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets why no champion of the team could be played, on a game that counted all the same with another one (from
+        /// rules version 6): it brings everything but levels, and costs nobody health points. Null on any other game.
+        /// </summary>
+        public string? OffTeam { get; set; }
+
+        /// <summary>
         /// Gets or sets why it did not count.
         /// </summary>
         public string? InvalidReason { get; set; }

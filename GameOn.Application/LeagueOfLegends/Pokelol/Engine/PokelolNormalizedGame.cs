@@ -59,6 +59,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public List<PokelolNormalizedEnemy> Enemies { get; set; } = new List<PokelolNormalizedEnemy>();
 
         /// <summary>
+        /// Gets or sets the keys of the champions banned, empty when unknown.
+        /// </summary>
+        public HashSet<string> Banned { get; set; } = new HashSet<string>();
+
+        /// <summary>
+        /// Gets or sets the keys of the champions the player could not pick because someone else played them.
+        /// </summary>
+        public HashSet<string> Taken { get; set; } = new HashSet<string>();
+
+        /// <summary>
         /// Gets or sets the LP won or lost, when the API could pin them on this game.
         /// </summary>
         public int? LpDelta { get; set; }

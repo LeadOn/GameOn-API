@@ -32,7 +32,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// The health points a potion gives back.
         /// </summary>
-        public const int PotionHp = 20;
+        public const int PotionHp = 30;
+
+        /// <summary>
+        /// The health points a full restore gives back, with a cure of any status.
+        /// </summary>
+        public const int FullRestoreHp = 40;
 
         /// <summary>
         /// The chance, in percent, that a death is dodged under the fog.
@@ -55,6 +60,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public static readonly IReadOnlyList<PokelolShopItem> ShopItems = new List<PokelolShopItem>
         {
             new PokelolShopItem { Id = "potion", Category = "care", Name = "Potion", Price = 150, Description = $"Rend {PotionHp} PV à un champion, dans l’équipe comme au PC.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
+            new PokelolShopItem { Id = "fullRestore", Category = "care", Name = "Guérison", Price = 250, Description = $"Rend {FullRestoreHp} PV à un champion et soigne son statut, quel qu’il soit : poison, brûlure ou gel.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "antidote", Category = "care", Name = "Antidote", Price = 50, Description = "Soigne un champion empoisonné.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "burnHeal", Category = "care", Name = "Anti-brûle", Price = 50, Description = "Soigne un champion brûlé.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "iceHeal", Category = "care", Name = "Antigel", Price = 50, Description = "Dégèle un champion : il peut jouer dès la prochaine game.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
@@ -583,6 +589,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         };
 
         /// <summary>
+        /// Whether a queue is played in draft: a champion picked by one side is gone for the other.
+        /// </summary>
+        /// <param name="queueId">Queue.</param>
+        /// <returns>True for a draft.</returns>
+        public static bool IsDraft(int? queueId) => queueId is 400 or 420 or 440;
+
+        /// <summary>
+        /// A champion's key, as the run documents write it.
+        /// </summary>
+        /// <param name="championId">Riot's numeric champion ID.</param>
+        /// <returns>The key.</returns>
+        public static string KeyOf(int championId) => championId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>
         /// The ranked queue a mode follows the LP of, or null for normal games.
         /// </summary>
         /// <param name="mode">Mode.</param>
@@ -702,9 +722,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         /// <param name="champion">Champion.</param>
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
+        /// <param name="gone">Keys of the champions banned or taken in the game judged, null when none is known.</param>
         /// <returns>True when it can.</returns>
-        public static bool IsPlayable(PokelolChampion champion, ISet<string>? ownedChampions)
-            => champion.Status == "alive" && !IsOut(champion) && CanPick(champion, ownedChampions);
+        public static bool IsPlayable(PokelolChampion champion, ISet<string>? ownedChampions, ISet<string>? gone = null)
+            => champion.Status == "alive" && !IsOut(champion) && CanPick(champion, ownedChampions, gone);
 
         /// <summary>
         /// Whether a champion resting or frozen cannot be played: only while another champion of the team can. When nobody
@@ -714,9 +735,25 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="run">Run.</param>
         /// <param name="champion">Champion.</param>
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
+        /// <param name="gone">Keys of the champions banned or taken in the game judged, null when none is known.</param>
         /// <returns>True when a game played with it does not count.</returns>
-        public static bool IsBlocked(PokelolRunState run, PokelolChampion? champion, ISet<string>? ownedChampions = null)
-            => IsOut(champion) && HasOtherPlayable(run, champion!, ownedChampions);
+        public static bool IsBlocked(PokelolRunState run, PokelolChampion? champion, ISet<string>? ownedChampions = null, ISet<string>? gone = null)
+            => IsOut(champion) && HasOtherPlayable(run, champion!, ownedChampions, gone);
+
+        /// <summary>
+        /// Whether the player had to play off the team (from rules version 6): the team has living champions, and none could be
+        /// picked, each banned, taken, not owned in League, or resting or frozen as announced before the game. Never with a
+        /// team without a living champion: a wheel left unspun would give games without a risk.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown (then every champion counts).</param>
+        /// <param name="gone">Keys of the champions banned or taken in the game judged, null when none is known.</param>
+        /// <returns>True when a game played off the team counts.</returns>
+        public static bool MustPlayOffTeam(PokelolRunState run, ISet<string>? ownedChampions, ISet<string>? gone)
+        {
+            var team = PokelolEngine.TeamChamps(run).Where(c => c.Status == "alive").ToList();
+            return run.Version >= PokelolEngine.RulesV6 && team.Count > 0 && team.All(c => !CanPick(c, ownedChampions, gone) || IsBlocked(run, c, ownedChampions));
+        }
 
         /// <summary>
         /// Whether the team has another living champion that can be played: neither resting nor frozen, and owned in League when the
@@ -726,18 +763,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="run">Run.</param>
         /// <param name="champion">Champion left aside.</param>
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown (then every champion counts).</param>
+        /// <param name="gone">Keys of the champions banned or taken in the game judged, null when none is known.</param>
         /// <returns>True when someone else can be played.</returns>
-        public static bool HasOtherPlayable(PokelolRunState run, PokelolChampion champion, ISet<string>? ownedChampions = null)
-            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && IsPlayable(c, ownedChampions));
+        public static bool HasOtherPlayable(PokelolRunState run, PokelolChampion champion, ISet<string>? ownedChampions = null, ISet<string>? gone = null)
+            => PokelolEngine.TeamChamps(run).Any(c => c.Uid != champion.Uid && IsPlayable(c, ownedChampions, gone));
 
         /// <summary>
         /// Whether the player can pick a champion in League.
         /// </summary>
         /// <param name="champion">Champion.</param>
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown (then every champion counts).</param>
-        /// <returns>True unless it is known not to be owned.</returns>
-        public static bool CanPick(PokelolChampion champion, ISet<string>? ownedChampions)
-            => ownedChampions is null || ownedChampions.Contains(champion.Key);
+        /// <param name="gone">Keys of the champions banned or taken in the game judged, null when none is known.</param>
+        /// <returns>True unless it is known not to be owned, or gone.</returns>
+        public static bool CanPick(PokelolChampion champion, ISet<string>? ownedChampions, ISet<string>? gone = null)
+            => ownedChampions?.Contains(champion.Key) != false && gone?.Contains(champion.Key) != true;
 
         /// <summary>
         /// The capture game's event.

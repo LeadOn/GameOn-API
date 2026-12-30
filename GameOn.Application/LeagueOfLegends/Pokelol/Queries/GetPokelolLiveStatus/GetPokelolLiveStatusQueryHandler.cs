@@ -23,6 +23,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
         // Six item slots, the trinket and the role-bound item (a bot laner's boots once the role quest is done).
         private const int MaxItems = 8;
 
+        // Ten bans and nine other players: far above, only there to refuse a body that is not a champion select.
+        private const int MaxUnavailable = 40;
+
         private readonly IApplicationDbContext context;
         private readonly IDataDragonService dataDragon;
         private readonly IPokelolRunService runs;
@@ -70,12 +73,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 ? null
                 : PokelolEngine.TeamChamps(run).FirstOrDefault(c => c.Status == "alive" && c.Key == me.Key);
 
+            // A champion resting or frozen plays all the same when nobody else could be, and a game played off the team counts when
+            // nobody of the team could be: out, banned, taken, or not owned in League.
+            var ownedInLeague = me is not null && (played is null || PokelolRuleBook.IsOut(played))
+                ? (await this.runs.CreateContext(player.Id, run.Account?.Puuid, cancellationToken)).OwnedChampions
+                : null;
+            var gone = run.Version >= PokelolEngine.RulesV6 ? live.Unavailable?.Take(MaxUnavailable).Select(PokelolRuleBook.KeyOf).ToHashSet() : null;
+            var offTeam = me is not null && played is null && PokelolRuleBook.MustPlayOffTeam(run, ownedInLeague, gone);
+
             // The champion an armed Poké Ball is thrown at: the first one not in the run seen killed, in a game that counts.
             var held = run.Champions.Select(c => c.Key).ToHashSet();
             int Rolls(PokelolLiveEnemyDto enemy) => PokelolRuleBook.DropRolls(run.Rules, enemy.KillsByMe, enemy.AssistsByMe, live.Position);
             var told = run.LiveSkins?.GameId == live.GameId ? run.LiveSkins : null;
             var ballKey = told?.BallKey;
-            if (run.BallArmed && ballKey is null && played is not null)
+            if (run.BallArmed && ballKey is null && (played is not null || offTeam))
             {
                 ballKey = enemies.Where(e => Rolls(e) > 0).OrderByDescending(e => e.KillsByMe > 0).Select(e => catalog.ChampionById(e.ChampionId)?.Key).FirstOrDefault(key => key is not null && !held.Contains(key));
             }
@@ -107,11 +118,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 return new PokelolLiveStatusDto { Reason = "Cette partie n’est pas dans la file de ta run : elle ne comptera pas." };
             }
 
-            // A champion resting or frozen plays all the same when nobody else could be: out too, or not owned in League.
-            var ownedInLeague = played is not null && PokelolRuleBook.IsOut(played)
-                ? (await this.runs.CreateContext(player.Id, run.Account?.Puuid, cancellationToken)).OwnedChampions
-                : null;
-            if (played is not null && PokelolRuleBook.IsBlocked(run, played, ownedInLeague))
+            if (played is not null && PokelolRuleBook.IsBlocked(run, played, ownedInLeague, gone))
             {
                 return new PokelolLiveStatusDto { Reason = $"{PokelolEngine.OutText(played)} : la game ne comptera pas." };
             }
@@ -121,26 +128,29 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 return new PokelolLiveStatusDto { Reason = $"Le build de {PokelolEngine.Display(played)} n’est pas encore fixé : la game ne comptera pas." };
             }
 
-            if (me is null || played is null)
+            if (me is null || (played is null && !offTeam))
             {
+                // Without the champion select, the bans are only known at the end of the game.
+                var unless = gone is null && run.Version >= PokelolEngine.RulesV6 ? ", sauf si personne de ton équipe n’était jouable" : string.Empty;
                 return new PokelolLiveStatusDto
                 {
-                    Reason = me is null ? null : $"{me.Name} n’est pas dans ton équipe : la game ne comptera pas.",
+                    Reason = me is null ? null : $"{me.Name} n’est pas dans ton équipe : la game ne comptera pas{unless}.",
                 };
             }
 
             var status = new PokelolLiveStatusDto
             {
                 Counts = true,
+                OffTeam = offTeam,
                 Capture = PokelolEngine.NextIsCapture(run),
                 DropOnDefeat = run.Rules.DropOnDefeat,
                 Event = PokelolEngine.NextIsCapture(run) ? PokelolRuleBook.CaptureEvent() : run.NextEvent,
-                Build = LiveBuild(run, played, PokelolEngine.NextIsCapture(run) ? null : run.NextEvent?.Item),
+                Build = played is null ? null : LiveBuild(run, played, PokelolEngine.NextIsCapture(run) ? null : run.NextEvent?.Item),
                 Version = catalog.Version,
             };
 
             // The items held, against the build (desktop app): a warning, the game being judged on the items it ends with.
-            if (live.Items is not null && !string.IsNullOrWhiteSpace(live.GameId))
+            if (played is not null && live.Items is not null && !string.IsNullOrWhiteSpace(live.GameId))
             {
                 status.ItemWarning = await this.runs.CheckLiveItems(entity.Id, played.Key, live.GameId, live.GameTime, live.Items.Take(MaxItems).ToList(), catalog, cancellationToken);
             }

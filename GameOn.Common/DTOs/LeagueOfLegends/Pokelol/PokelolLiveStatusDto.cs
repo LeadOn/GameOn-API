@@ -18,6 +18,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Counts { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the game counts without a champion of the team, none of them having been
+        /// playable: no level, and no build to follow.
+        /// </summary>
+        public bool OffTeam { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the game is a capture game.
         /// </summary>
         public bool Capture { get; set; }

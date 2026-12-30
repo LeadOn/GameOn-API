@@ -351,6 +351,9 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
                 FirstBaron = dto.Objectives.Baron.First,
                 FirstRiftHerald = dto.Objectives.RiftHerald.First,
                 FirstHorde = dto.Objectives.Horde.First,
+
+                // Riot writes -1 for a ban nobody made.
+                BannedChampionIds = string.Join(",", dto.Bans.Select(x => x.ChampionId).Where(x => x > 0)),
             };
         }
 

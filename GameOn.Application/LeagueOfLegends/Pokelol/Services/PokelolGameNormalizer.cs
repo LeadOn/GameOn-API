@@ -66,7 +66,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .Where(p => p.TeamId != me.TeamId)
                 .Select(p => new PokelolNormalizedEnemy
                 {
-                    ChampionKey = p.ChampionId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ChampionKey = PokelolRuleBook.KeyOf(p.ChampionId),
                     Items = ItemsOf(p),
                     Perks = PerksOf(p),
                     Position = string.IsNullOrEmpty(p.TeamPosition) ? null : p.TeamPosition,
@@ -90,7 +90,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 Duration = duration,
                 Me = new PokelolNormalizedPlayer
                 {
-                    ChampionKey = me.ChampionId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ChampionKey = PokelolRuleBook.KeyOf(me.ChampionId),
                     Win = me.Win,
                     Kills = me.Kills,
                     Deaths = me.Deaths,
@@ -104,6 +104,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     KillParticipation = me.Stats?.KillParticipationPercent ?? 0,
                 },
                 Enemies = enemies,
+                Banned = (game.LeagueOfLegendsGameTeams ?? new List<LoLGameTeam>()).SelectMany(t => Split(t.BannedChampionIds)).Select(PokelolRuleBook.KeyOf).ToHashSet(),
+                Taken = participants
+                    .Where(p => p != me && (p.TeamId == me.TeamId || PokelolRuleBook.IsDraft(game.QueueId)))
+                    .Select(p => PokelolRuleBook.KeyOf(p.ChampionId))
+                    .ToHashSet(),
                 TeamDragons = team?.DragonKills ?? 0,
                 TeamBarons = team?.BaronKills ?? 0,
                 TeamFirstBlood = team?.FirstBlood ?? false,
@@ -132,12 +137,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 return null;
             }
 
-            static List<int> Split(string? csv) => (csv ?? string.Empty)
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(x => int.TryParse(x, out var n) ? n : 0)
-                .Where(x => x > 0)
-                .ToList();
-
             return new PokelolRunePage
             {
                 Keystone = p.PerkKeystone,
@@ -147,5 +146,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 Shards = Split(p.StatPerkIds),
             };
         }
+
+        private static List<int> Split(string? csv) => (csv ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => int.TryParse(x, out var n) ? n : 0)
+            .Where(x => x > 0)
+            .ToList();
     }
 }

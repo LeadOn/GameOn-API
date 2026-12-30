@@ -1492,6 +1492,11 @@ namespace GameOn.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("BannedChampionIds")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("banned_champion_ids");
+
                     b.Property<int>("BaronKills")
                         .HasColumnType("int")
                         .HasColumnName("baron_kills");

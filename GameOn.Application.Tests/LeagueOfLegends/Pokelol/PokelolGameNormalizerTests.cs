@@ -51,5 +51,37 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             me.Win = true;
             Assert.False(PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!.Surrender);
         }
+
+        /// <summary>
+        /// The champions the player could not pick: those banned by either side, and those the others played, the enemies' in a
+        /// draft only.
+        /// </summary>
+        [Fact]
+        public void BannedAndTakenChampionsAreGone()
+        {
+            var game = new LoLGame
+            {
+                MatchId = "EUW1_8",
+                QueueId = 420,
+                LeagueOfLegendsGameParticipants = new List<LoLGameParticipant>
+                {
+                    new LoLGameParticipant { Puuid = "me", TeamId = 100, ChampionId = 22 },
+                    new LoLGameParticipant { Puuid = "ally", TeamId = 100, ChampionId = 1 },
+                    new LoLGameParticipant { Puuid = "enemy", TeamId = 200, ChampionId = 86 },
+                },
+                LeagueOfLegendsGameTeams = new List<LoLGameTeam>
+                {
+                    new LoLGameTeam { TeamId = 100, BannedChampionIds = "350,240" },
+                    new LoLGameTeam { TeamId = 200, BannedChampionIds = null },
+                },
+            };
+
+            var draft = PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!;
+            Assert.Equal(new[] { "240", "350" }, draft.Banned.Order());
+            Assert.Equal(new[] { "1", "86" }, draft.Taken.Order());
+
+            game.QueueId = 430;
+            Assert.Equal(new[] { "1" }, PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!.Taken);
+        }
     }
 }

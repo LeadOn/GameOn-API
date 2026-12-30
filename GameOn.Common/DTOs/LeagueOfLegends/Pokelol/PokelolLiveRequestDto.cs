@@ -51,6 +51,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool? Autofill { get; set; }
 
         /// <summary>
+        /// Gets or sets the champions (Riot IDs) banned, or picked by someone else, as the desktop app read them in the champion
+        /// select; null unless it saw it. The end of the game reads them from Riot.
+        /// </summary>
+        public List<int>? Unavailable { get; set; }
+
+        /// <summary>
         /// Gets or sets the enemies.
         /// </summary>
         public List<PokelolLiveEnemyDto> Enemies { get; set; } = new List<PokelolLiveEnemyDto>();

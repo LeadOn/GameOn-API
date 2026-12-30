@@ -293,7 +293,7 @@ Persistence`.
   - **Statuts** (`Ailment`, un seul à la fois) : mourir contre un champion de `PokelolRuleBook.Ailing` peut empoisonner
     ou brûler (20 % par mort : 1 PV par tranche de 5 minutes jouées, pendant 3 à 5 games ; le poison n'agit que sur les games **jouées avec lui** et ne tue jamais, il laisse 1 PV ; la brûlure agit et se décompte aussi sur un champion qui ne joue pas, PC compris (`Burn`), et peut tuer) ou geler (20 % :
     impossible à jouer à la prochaine game qui compte). Gelé et au repos se testent ensemble par `IsOut` / `IsBlocked`.
-  - **Soins** : Potion (20 PV, boutique et coffres, `LootOf`), Antidote, Anti-brûle, Antigel, au PC aussi. Le **Rappel** est le
+  - **Soins** : Potion (30 PV depuis la 9.3.0, boutique et coffres, `LootOf`), Antidote, Anti-brûle, Antigel, Guérison (`fullRestore`, 9.3.0 : 40 PV et n'importe quel statut, 250 or, en boutique seulement), au PC aussi. Le **Rappel** est le
     seul retour possible : niveau gardé, affinité à 0, la moitié des PV. Le **Centre Pokémon** est sur le chemin toutes
     les 12 à 18 games (`CenterIn`, annoncé) : il soigne toute l'équipe, PV et statuts, pas le PC. Rare exprès : toutes les
     8 à 12 games, il effaçait les trois quarts des statuts et les soins ne servaient à rien.
@@ -339,6 +339,12 @@ Persistence`.
   l'équipe ne peut être pris, chacun au repos ou non possédé dans League (`HasOtherPlayable`, avec la liste de
   `ctx.OwnedChampions` quand l'app l'a envoyée) : il joue alors normalement, et la run le dit
   (`ChampionStatus.RestWaived`). La même règle dit quand un repos commence.
+- **Game hors équipe** (9.3.0, v6) : une game jouée avec un champion hors équipe compte quand aucun champion vivant de l'équipe
+  n'était jouable (`PokelolRuleBook.MustPlayOffTeam` : banni, pris par un autre, non possédé, ou au repos / gelé avant la game). `rec.OffTeam`
+  dit pourquoi et `rec.Uid` est nul : tout est gagné sauf les niveaux, personne ne perd de PV, et le reste de la run avance comme à
+  chaque game (affinité, repos, météo). Du code qui lit une game valide ne suppose donc jamais un champion de la run. Les bans viennent de
+  `LoLGameTeam.BannedChampionIds` (nul sur une game importée avant la 9.3.0 : personne n'est alors tenu pour banni) ; pendant la game, de
+  `Unavailable`, que l'app a lu dans la sélection. Un pick adverse n'enlève un champion qu'en draft (`IsDraft`).
 - **LP d'une game** : une game classée compte dès qu'elle est importée (victoire, niveaux, MVP, or, drops, capture) ;
   sans les LP de Riot (`RankChange`), elle est marquée `LpPending` et `PokelolEngine.SettleLp` lui rend ensuite son
   rang, les LP du champion, les rounds tous les `RoundEveryLP`, les badges et Challenger. Les games en attente se

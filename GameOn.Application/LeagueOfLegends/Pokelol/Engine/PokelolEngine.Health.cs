@@ -274,7 +274,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             toasts.Add(Toast("rocket", "Le PC était piégé !", $"Il a échangé ton équipe au hasard : {rec.PcTrap}"));
         }
 
-        // A potion or a cure, on any living champion, the PC's included.
+        // A potion, a cure or both at once (the full restore), on any living champion, the PC's included.
         private static void Heal(PokelolRunState run, string itemId, PokelolChampion? c, DateTime now, PokelolOutcome outcome)
         {
             if (c is null || c.Status != "alive")
@@ -282,18 +282,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 Fail("Choisis un champion vivant.");
             }
 
-            if (itemId == "potion")
+            if (itemId is "potion" or "fullRestore")
             {
+                var relief = itemId == "fullRestore" && c!.Ailment is { } ill ? $", {Ailments[ill.Kind].Cured}" : string.Empty;
                 var max = MaxHp(run, c!);
                 var hp = c!.Hp ?? max;
-                if (hp >= max)
+                if (hp >= max && relief.Length == 0)
                 {
                     Fail($"{Short(c)} a déjà tous ses PV.");
                 }
 
-                c.Hp = Math.Min(max, hp + PokelolRuleBook.PotionHp);
-                Log(run, "item", $"Potion pour {Short(c)} : {hp} → {c.Hp} PV", now, champ: c.Uid);
-                outcome.Toasts.Add(Toast("info", "Potion", $"{Short(c)} : {c.Hp}/{max} PV", c.ChampionId));
+                c.Hp = Math.Min(max, hp + (itemId == "potion" ? PokelolRuleBook.PotionHp : PokelolRuleBook.FullRestoreHp));
+                c.Ailment = relief.Length > 0 ? null : c.Ailment;
+                Log(run, "item", $"{ItemName(itemId)} pour {Short(c)} : {hp} → {c.Hp} PV{relief}", now, champ: c.Uid);
+                outcome.Toasts.Add(Toast("info", ItemName(itemId), $"{Short(c)} : {c.Hp}/{max} PV{relief}", c.ChampionId));
                 return;
             }
 
