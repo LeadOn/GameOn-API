@@ -28,9 +28,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public PokelolRunCardDto BestRun { get; set; } = new PokelolRunCardDto();
 
         /// <summary>
-        /// Gets or sets the run being played, when it is not the best one.
+        /// Gets or sets the runs being played, at most one per queue, the best one included.
         /// </summary>
-        public PokelolRunCardDto? CurrentRun { get; set; }
+        public List<PokelolRunCardDto> CurrentRuns { get; set; } = new List<PokelolRunCardDto>();
 
         /// <summary>
         /// Gets or sets how many runs the player started.

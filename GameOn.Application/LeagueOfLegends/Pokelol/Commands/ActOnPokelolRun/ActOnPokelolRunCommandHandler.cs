@@ -82,6 +82,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                 "rename" => (run, ctx) => PokelolEngine.RenameChampion(run, Required(p.Uid, "Champion"), p.Nickname),
                 "move" => (run, ctx) => PokelolEngine.MoveChampion(run, Required(p.Uid, "Champion"), Required(p.To, "Destination"), ctx.Now),
                 "order" => (run, ctx) => PokelolEngine.OrderChampions(run, Required(p.To, "Liste"), p.Order ?? throw new PokelolEngineException("Ordre manquant.")),
+                "order-items" => (run, ctx) => PokelolEngine.OrderItems(run, Required(p.Uid, "Champion"), Required(p.To, "Build"), p.Items ?? throw new PokelolEngineException("Ordre manquant.")),
                 "swap" => (run, ctx) => PokelolEngine.SwapChampions(run, Required(p.Out, "Champion sortant"), Required(p.In, "Champion entrant"), ctx.Now),
                 "extra-item" => (run, ctx) => PokelolEngine.SetExtraItem(run, Required(p.Uid, "Champion"), p.Slot ?? -1, p.ItemId ?? 0, ctx.Catalog, ctx.Now),
                 "keystone" => (run, ctx) => PokelolEngine.ChangeKeystone(run, Required(p.Uid, "Champion"), p.Keystone ?? 0, p.Page, ctx.Catalog, ctx.Now),

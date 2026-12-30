@@ -38,5 +38,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the poison, burn or freeze it suffers from, which follows it too; null without one.
         /// </summary>
         public PokelolAilment? Ailment { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many times it evolved: each evolution raises the health points it may have.
+        /// </summary>
+        public int EvolutionStage { get; set; }
     }
 }

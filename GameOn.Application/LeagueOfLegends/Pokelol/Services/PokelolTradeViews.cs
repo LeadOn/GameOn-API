@@ -39,6 +39,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             Build = c.Build,
             Hp = c.Hp,
             Ailment = c.Ailment,
+            EvolutionStage = c.EvolutionStage,
             Place = c.Status == "traded" ? "traded" : run.Team.Contains(c.Uid) ? "team" : "pc",
         };
 

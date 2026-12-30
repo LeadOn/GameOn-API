@@ -22,7 +22,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Left { get; set; }
 
         /// <summary>
-        /// Gets or sets when it was announced: a game already launched then is not played under it.
+        /// Gets or sets when it was announced: the fog asks nothing of a game already launched then.
         /// </summary>
         public DateTime On { get; set; }
     }

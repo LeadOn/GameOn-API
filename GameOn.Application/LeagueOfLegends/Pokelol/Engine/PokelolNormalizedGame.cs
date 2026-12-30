@@ -86,6 +86,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public bool Mvp { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the player was the best of the losing team.
+        /// </summary>
+        public bool Ace { get; set; }
+
+        /// <summary>
         /// Gets or sets the dragons the player's team took (four make the soul).
         /// </summary>
         public int TeamDragons { get; set; }

@@ -33,10 +33,10 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             run.TeamChangesOn = default;
 
             // Counted games under v5:
-            // Game 1: win, 5 kills, MVP, streak 1 -> old = 100 + 50 + 50 = 200; v6 = 50 + 10 = 60
+            // Game 1: win, 5 kills, MVP, streak 1 -> old = 100 + 50 + 50 = 200; v6 = 50 + 50 = 100
             // Game 2: loss, 3 kills, streak 0     -> old = 25 + 30 = 55;        v6 = 0
             // Game 3: win, 5 kills, streak 3      -> old = 100 + 50 (+50 streak) = 200; v6 = 50 (+20 streak) = 70
-            // Total old = 455, total v6 = 130 -> ratio = 130 / 455 -> 1000 * 130 / 455 = 285.7 -> 286
+            // Total old = 455, total v6 = 170 -> ratio = 170 / 455 -> 1000 * 170 / 455 = 373.6 -> 374
             run.Games = new List<PokelolGameRecord>
             {
                 new PokelolGameRecord { No = 1, Valid = true, Win = true, Kills = 5, Mvp = true, Streak = 1, Gold = 200 },
@@ -52,16 +52,16 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(50, run.Rules.WinGold);
             Assert.Equal(0, run.Rules.LossGold);
             Assert.Equal(0, run.Rules.KillGold);
-            Assert.Equal(10, run.Rules.MvpGold);
+            Assert.Equal(50, run.Rules.MvpGold);
             Assert.Equal(250, run.Rules.ShinyOdds);
             Assert.Equal(3, run.Rules.RestGames);
             Assert.Equal(10, run.Rules.PcAccessMin);
             Assert.Equal(25, run.Rules.PcAccessMax);
             Assert.Equal(PokelolRuleBook.RulesRevision, run.Rules.Revision);
-            Assert.Equal(100, run.Rules.Prices["potion"]);
-            Assert.Equal(500, run.Rules.Prices["revive"]);
+            Assert.Equal(150, run.Rules.Prices["potion"]);
+            Assert.Equal(750, run.Rules.Prices["revive"]);
 
-            Assert.Equal(286, run.Gold);
+            Assert.Equal(374, run.Gold);
             Assert.Equal(50, run.Champions.Single(c => c.Uid == "c1").Hp);
             Assert.Equal(0, run.Champions.Single(c => c.Uid == "c2").Hp);
             Assert.Null(run.Champions.Single(c => c.Uid == "c3").Hp);

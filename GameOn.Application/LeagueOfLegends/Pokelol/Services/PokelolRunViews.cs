@@ -181,7 +181,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             var keys = run.Wheels
                 .Where(w => w.Status is "ready" or "spun")
                 .SelectMany(w => w.Candidates.Select(x => x.Key))
-                .Concat(run.Champions.Where(c => c.Status == "alive" && c.Level >= run.Rules.MaxLevel && c.PreEvolution is null).Select(c => c.Key))
+                .Concat(run.Champions.Where(c => c.Status == "alive" && c.Level >= PokelolEngine.EvolutionLevel(run, 2) && c.PreEvolution is null).Select(c => c.Key))
                 .Distinct();
             foreach (var key in keys)
             {

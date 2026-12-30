@@ -72,13 +72,14 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             {
                 Card(1, player: 1, score: 900, outdated: true),
                 Card(2, player: 2, score: 5, outdated: false),
-                Card(3, player: 3, score: 12, outdated: false),
+                Card(3, player: 3, score: 12, outdated: false, status: "paused"),
                 Card(4, player: 3, score: 700, outdated: true, status: "active"),
                 Card(5, player: 4, score: 950, outdated: true),
             });
 
             Assert.Equal(new[] { (3, (int?)1), (2, 2), (5, null), (1, null) }, board.Select(e => (e.BestRun.Id, e.Position)));
-            Assert.Equal((4, 2), (board[0].CurrentRun!.Id, board[0].Runs));
+            Assert.Equal((2, 0), (board[0].Runs, board[1].CurrentRuns.Count));
+            Assert.Equal(new[] { 3, 4 }, board[0].CurrentRuns.Select(c => c.Id));
         }
 
         /// <summary>

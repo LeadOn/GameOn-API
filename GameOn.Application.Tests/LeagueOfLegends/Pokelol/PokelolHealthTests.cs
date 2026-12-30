@@ -187,18 +187,174 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(48, annie.Hp);
             Assert.InRange(annie.Ailment!.Left, 3, 5);
 
-            // On the bench it neither hurts nor passes; played, 30 minutes take 6.
-            var left = annie.Ailment.Left;
+            // On the bench a poison neither hurts nor passes, a burn does both; played, 30 minutes take 6.
+            var (left, bench) = (annie.Ailment.Left, kind == "burn" ? 1 : 0);
             Play(run, Garen, win: true);
-            Assert.Equal((48, left), (annie.Hp, annie.Ailment.Left));
+            Assert.Equal((48 - (6 * bench), left - bench), (annie.Hp, annie.Ailment.Left));
             Assert.Equal(6, Play(run, Annie, win: false).Wounds!.Ailment);
-            Assert.Equal((42, left - 1), (annie.Hp, annie.Ailment!.Left));
+            Assert.Equal((42 - (6 * bench), left - bench - 1), (annie.Hp, annie.Ailment!.Left));
 
             (run.Inventory[cure], run.Inventory[wrong]) = (1, 1);
             Assert.Throws<PokelolEngineException>(() => Use(run, wrong, annie));
             Use(run, cure, annie);
             Assert.Null(annie.Ailment);
             Assert.Equal(0, Play(run, Annie, win: true).Wounds!.Lost);
+        }
+
+        /// <summary>
+        /// A burn may kill a champion that did not play, on the PC too: the memorial names no opponent, and the game says nothing of
+        /// the champion played.
+        /// </summary>
+        [Fact]
+        public void ABurnKillsOnTheBench()
+        {
+            var (run, _) = Run();
+            var lux = run.Champions.First(c => c.Key == Lux);
+            (lux.Hp, lux.Ailment) = (4, new PokelolAilment { Kind = "burn", Left = 1, From = "Brand" });
+
+            var rec = Play(run, Garen, win: true, deaths: 1, Teemo);
+
+            Assert.False(rec.Died);
+            Assert.Equal(("dead", 0, "hp"), (lux.Status, lux.Hp, lux.DeathCause));
+            Assert.Null(lux.DeathAgainst);
+            Assert.DoesNotContain(lux.Uid, run.Pc);
+        }
+
+        /// <summary>
+        /// The best player of the losing team loses twice its deaths, not three times; a surrender costs as much as ever.
+        /// </summary>
+        /// <param name="surrender">Whether the team gave up.</param>
+        /// <param name="factor">What a death is multiplied by.</param>
+        [Theory]
+        [InlineData(false, 2)]
+        [InlineData(true, 5)]
+        public void TheBestOfTheLosersLosesLess(bool surrender, int factor)
+        {
+            var (run, annie) = Run();
+            var game = Game(run, Annie, win: false, 3, null);
+            (game.Ace, game.Surrender) = (true, surrender);
+
+            Assert.Equal(factor, PokelolEngine.ApplyGame(run, game, Context()).Game!.Wounds!.Factor);
+            Assert.Equal(50 - (6 * factor), annie.Hp);
+        }
+
+        /// <summary>
+        /// Each evolution gives 25 health points, 75 then 100 at most; a shiny evolves too, needs no other skin and keeps its own.
+        /// </summary>
+        /// <param name="shiny">Whether it is a shiny.</param>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AnEvolutionGivesHealthPoints(bool shiny)
+        {
+            var (run, annie) = Run();
+            var ctx = Context();
+            ctx.OwnedSkins = shiny ? new Dictionary<string, List<int>>() : new Dictionary<string, List<int>> { [Annie] = new List<int> { 1, 2, 3 } };
+            (annie.Shiny, annie.Level, annie.Hp, annie.SkinNum) = (shiny, 5, 30, shiny ? 5 : 0);
+
+            PokelolEngine.Evolve(run, annie.Uid, 0, ctx);
+            Assert.Equal((55, 75, 1), (annie.Hp, PokelolEngine.MaxHp(run, annie), annie.EvolutionStage));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.Evolve(run, annie.Uid, 0, ctx));
+
+            annie.Level = 10;
+            PokelolEngine.Evolve(run, annie.Uid, 0, ctx);
+            Assert.Equal((80, 100), (annie.Hp, PokelolEngine.MaxHp(run, annie)));
+            Assert.Equal(shiny ? (5, 0) : (annie.EvolvedSkins.Last().Num, 2), (annie.SkinNum, annie.EvolvedSkins.Count));
+
+            run.Inventory["potion"] = 1;
+            Use(run, "potion", annie);
+            Assert.Equal(100, annie.Hp);
+        }
+
+        /// <summary>
+        /// A run of version 6 started before takes the balance of 2026-12-30 once, and its evolved champions their health points;
+        /// what an admin sets afterwards stays. An older run keeps its own.
+        /// </summary>
+        [Fact]
+        public void ARunAlreadyStartedTakesTheNewBalanceOnce()
+        {
+            var (run, annie) = Run();
+            (annie.EvolutionStage, annie.Hp) = (1, 40);
+            (run.Rules.Revision, run.Rules.MvpGold, run.Rules.MaxLevel, run.Rules.Prices["revive"]) = (6, 10, 10, 500);
+            run.Rules.Prices["potion"] = 100;
+
+            var read = PokelolJson.ReadRun(PokelolJson.Write(run));
+            Assert.Equal((50, 100, 8, 750), (read.Rules.MvpGold, read.Rules.MaxLevel, read.Rules.WeatherChances["sun"], read.Rules.Prices["revive"]));
+            Assert.Equal(150, read.Rules.Prices["potion"]);
+            Assert.Equal(new int?[] { 65, 50 }, read.Champions.Take(2).Select(c => c.Hp));
+
+            read.Rules.MvpGold = 20;
+            read = PokelolJson.ReadRun(PokelolJson.Write(read));
+            Assert.Equal((20, 65), (read.Rules.MvpGold, read.Champions[0].Hp));
+
+            var (older, _) = Run(PokelolEngine.RulesV5);
+            (older.Rules.Revision, older.Rules.MvpGold, older.Rules.MaxLevel) = (5, 10, 10);
+            older = PokelolJson.ReadRun(PokelolJson.Write(older));
+            Assert.Equal((10, 10, 5), (older.Rules.MvpGold, older.Rules.MaxLevel, older.Rules.Revision));
+        }
+
+        /// <summary>
+        /// The MVPs belong to the champion that earned them, another one of the same name starting at 0; a run saved before they were
+        /// counted reads them from its games.
+        /// </summary>
+        [Fact]
+        public void EachChampionCountsItsOwnMvps()
+        {
+            var (run, annie) = Run();
+            for (var i = 0; i < 3; i++)
+            {
+                var game = Game(run, Annie, true, 0, null);
+                game.Mvp = i > 0;
+                PokelolEngine.ApplyGame(run, game, Context());
+            }
+
+            Assert.Equal(2, annie.Stats.Mvps);
+            Assert.All(run.Champions.Where(c => c != annie), c => Assert.Equal(0, c.Stats.Mvps ?? 0));
+
+            annie.Stats.Mvps = null;
+            var again = new PokelolChampion { Uid = "again", Key = Annie, ChampionId = annie.ChampionId, Name = annie.Name };
+            run.Champions.Add(again);
+            var read = PokelolJson.ReadRun(PokelolJson.Write(run));
+            Assert.Equal((2, 0), (read.Champions.First(c => c.Uid == annie.Uid).Stats.Mvps, read.Champions.First(c => c.Uid == again.Uid).Stats.Mvps));
+        }
+
+        /// <summary>
+        /// Levels go up to 100: from 20 every tenth one gives an item, rarer and rarer, the revive last.
+        /// </summary>
+        [Fact]
+        public void EveryTenthLevelGivesAnItem()
+        {
+            var gifts = Enumerable.Range(1, 110).Select(level => (level, PokelolRuleBook.LevelGift(PokelolEngine.RulesV6, level)?.Id)).Where(x => x.Id is not null).ToList();
+            Assert.Equal(Enumerable.Range(2, 9).Select(n => n * 10), gifts.Select(x => x.level));
+            Assert.Equal(("potion", "revive"), (gifts[0].Id, gifts[^1].Id));
+            Assert.Null(PokelolRuleBook.LevelGift(PokelolEngine.RulesV5, 20));
+
+            var (run, annie) = Run();
+            annie.Level = 19;
+            Play(run, Annie, win: true);
+            Assert.Equal((20, 1), (annie.Level, run.Inventory["potion"]));
+            annie.Level = 99;
+            Play(run, Annie, win: true);
+            Play(run, Annie, win: true);
+            Assert.Equal((100, 1), (annie.Level, run.Inventory["revive"]));
+        }
+
+        /// <summary>
+        /// The items of a build take the player's order as long as they are the same; a free extra slot stays in its place.
+        /// </summary>
+        [Fact]
+        public void TheItemsTakeThePlayersOrder()
+        {
+            var (run, annie) = Run();
+            annie.ExtraItems = new List<int> { 3089, 0, 3157 };
+            PokelolEngine.OrderItems(run, annie.Uid, "kit", First.AsEnumerable().Reverse().ToList());
+            PokelolEngine.OrderItems(run, annie.Uid, "extra", new List<int> { 3157, 3089 });
+            Assert.Equal(First.AsEnumerable().Reverse(), annie.Kit.Items);
+            Assert.Equal(new[] { 3157, 0, 3089 }, annie.ExtraItems);
+
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.OrderItems(run, annie.Uid, "kit", First.Take(5).ToList()));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.OrderItems(run, annie.Uid, "kit", First.Take(5).Append(3089).ToList()));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.OrderItems(run, annie.Uid, "kit2", First));
         }
 
         /// <summary>
@@ -235,7 +391,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         public void APotionHeals()
         {
             var (run, annie) = Run();
-            run.Gold = 300;
+            run.Gold = 450;
             PokelolEngine.BuyItem(run, "potion", null, Context());
             PokelolEngine.BuyItem(run, "potion", null, Context());
             PokelolEngine.BuyItem(run, "potion", null, Context());
@@ -249,6 +405,36 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(35, annie.Hp);
             Use(run, "potion", annie);
             Assert.Equal(50, annie.Hp);
+        }
+
+        /// <summary>
+        /// A Super Bonbon is a level, in the team as in the PC, with what the level gives; never past the maximum, nor to the dead.
+        /// </summary>
+        [Fact]
+        public void ACandyIsALevel()
+        {
+            var (run, annie) = Run();
+            run.Gold = 450;
+            for (var i = 0; i < 3; i++)
+            {
+                PokelolEngine.BuyItem(run, "candy", null, Context());
+            }
+
+            Assert.Equal((0, 3), (run.Gold, run.Inventory["candy"]));
+            annie.Level = 19;
+            Use(run, "candy", annie);
+            Assert.Equal((20, 1), (annie.Level, run.Inventory["potion"]));
+
+            var lux = run.Champions.First(c => c.Key == Lux);
+            Use(run, "candy", lux);
+            Assert.Equal(2, lux.Level);
+
+            annie.Level = run.Rules.MaxLevel;
+            Assert.Throws<PokelolEngineException>(() => Use(run, "candy", annie));
+            lux.Status = "dead";
+            Assert.Throws<PokelolEngineException>(() => Use(run, "candy", lux));
+            Assert.Equal(1, run.Inventory["candy"]);
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.BuyItem(Run(PokelolEngine.RulesV5).Run, "candy", null, Context()));
         }
 
         /// <summary>
@@ -335,18 +521,18 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// With the default rules two wins pay a potion and ten a revive; an admin's defaults saved before take them, and
+        /// With the default rules three wins pay a potion and fifteen a revive; an admin's defaults saved before take them, and
         /// keep what else was chosen.
         /// </summary>
         [Fact]
         public void GoldIsScarce()
         {
             var rules = PokelolRuleBook.DefaultRules();
-            Assert.Equal((2 * rules.WinGold, 10 * rules.WinGold), (rules.Prices["potion"], rules.Prices["revive"]));
+            Assert.Equal((3 * rules.WinGold, 15 * rules.WinGold), (rules.Prices["potion"], rules.Prices["revive"]));
             Assert.Equal((0, 0, 250), (rules.LossGold, rules.KillGold, rules.ShinyOdds));
 
             var saved = PokelolRuleBook.FillNewRules(new PokelolRules { Revision = 5, LeaveChances = new List<int>(), WinGold = 100, KillGold = 10, ShinyOdds = 1000, EventChance = 40, Prices = new Dictionary<string, int> { ["revive"] = 2000 } });
-            Assert.Equal((50, 0, 250, 500, 40), (saved.WinGold, saved.KillGold, saved.ShinyOdds, saved.Prices["revive"], saved.EventChance));
+            Assert.Equal((50, 0, 250, 750, 40), (saved.WinGold, saved.KillGold, saved.ShinyOdds, saved.Prices["revive"], saved.EventChance));
 
             saved.WinGold = 80;
             Assert.Equal(80, PokelolRuleBook.FillNewRules(saved).WinGold);
@@ -365,7 +551,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 var run = PokelolEngine.CreateRun(ctx, 7, 1, "solo", rules, null, null, null);
                 Assert.Equal((PokelolEngine.RulesV6, false), (run.Version, PokelolEngine.IsOutdated(run)));
                 Assert.Equal((50, 2, 3, 5), (run.Rules.ChampionHp, run.Rules.DeathHp, run.Rules.DefeatHpFactor, run.Rules.SurrenderHpFactor));
-                Assert.Equal((3, 50, 250, 10, 25), (run.Rules.RestGames, run.Rules.WinGold, run.Rules.ShinyOdds, run.Rules.PcAccessMin, run.Rules.PcAccessMax));
+                Assert.Equal((3, 50, 50, 250, 10, 25), (run.Rules.RestGames, run.Rules.WinGold, run.Rules.MvpGold, run.Rules.ShinyOdds, run.Rules.PcAccessMin, run.Rules.PcAccessMax));
                 Assert.Equal((12, 18, 15, 25, 5), (run.Rules.CenterMin, run.Rules.CenterMax, run.Rules.DaycareMin, run.Rules.DaycareMax, run.Rules.PcTrapChance));
                 Assert.Equal(PokelolRuleBook.Weathers.Count, run.Rules.WeatherChances.Count(x => x.Value > 0));
             }
@@ -533,76 +719,69 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// The odds of the rules hold, the blizzard rarer than the sun; a weather lasts 1 to 3 games, as announced, another may follow at
-        /// once, and none comes before a game that already is something.
+        /// With the default rules the sun, the rain or the fog is never more than four games away, over a capture as over any game,
+        /// and the sky is clear less than half of the time; a weather lasts 1 to 3 games, as announced, the blizzard the rarest.
         /// </summary>
         [Fact]
-        public void TheWeatherIsDrawnAtRandom()
+        public void TheWeatherChangesOften()
         {
             var (run, annie) = Run();
             run.Rules.PcTrapChance = 0;
+            run.Rules.PlacementGames = 5000;
             run.Rules.WeatherChances = new PokelolRules().WeatherChances;
-            var begun = new List<string>();
+            var played = new List<string?>();
             var lengths = new SortedSet<int>();
-            var (drawn, followed) = (0, 0);
-            for (var i = 0; i < 3000; i++)
+            var (since, longest) = (0, 0);
+            for (var i = 0; i < 2000; i++)
             {
                 (annie.Hp, annie.Ailment) = (50, null);
                 var before = run.Weather is { } sky ? (sky.Kind, sky.Left) : default;
                 var rec = Play(run, Annie, win: true);
+                played.Add(rec.Weather);
                 Assert.Equal(before.Kind, rec.Weather);
                 if (before.Left > 1)
                 {
                     Assert.Equal((before.Kind, before.Left - 1), (run.Weather!.Kind, run.Weather.Left));
-                    continue;
                 }
-
-                followed += before.Kind is not null && run.Weather is not null ? 1 : 0;
-                drawn++;
-                if (run.Weather is not null)
+                else if (run.Weather is not null)
                 {
-                    begun.Add(run.Weather.Kind);
                     lengths.Add(run.Weather.Left);
                 }
+
+                since = rec.Weather is "sun" or "rain" or "fog" ? 0 : since + 1;
+                longest = Math.Max(longest, since);
             }
 
-            double Share(string kind) => begun.Count(k => k == kind) * 100.0 / drawn;
-            Assert.True(followed > 0);
-            Assert.All(run.Rules.WeatherChances, x => Assert.InRange(Share(x.Key), x.Value * 0.6, x.Value * 1.4));
+            int Games(string? kind) => played.Count(k => k == kind);
+            Assert.Equal(4, longest);
+            Assert.InRange(Games(null), 500, 900);
             Assert.Equal(new[] { 1, 2, 3 }, lengths);
-            Assert.True(run.Rules.WeatherChances["blizzard"] < run.Rules.WeatherChances["sun"]);
+            Assert.All(run.Rules.WeatherChances.Keys, kind => Assert.True(Games(kind) >= Games("blizzard") && Games("blizzard") > 0));
 
             var (older, _) = Run(PokelolEngine.RulesV5);
             older.Rules.WeatherChances = new Dictionary<string, int> { ["sun"] = 100 };
             Play(older, Garen, win: true);
             Assert.Null(older.Weather);
-            var (busy, _) = Run();
-            busy.Rules.WeatherChances = new Dictionary<string, int> { ["sun"] = 100 };
-            busy.Rules.EventChance = 100;
-            Play(busy, Garen, win: true);
-            Assert.Null(busy.Weather);
         }
 
         /// <summary>
-        /// A game launched before the weather was announced is not played under it, and does not use it up.
+        /// A game launched before the weather was announced is played under it all the same, or a player who chains games would
+        /// never see it change; the fog alone asks nothing of it.
         /// </summary>
         [Fact]
-        public void TheWeatherSparesAGameAlreadyLaunched()
+        public void TheWeatherTakesAGameAlreadyLaunched()
         {
             var (run, annie) = Run();
-            run.Rules.WeatherChances = new Dictionary<string, int> { ["blizzard"] = 100 };
-            Assert.Null(Play(run, Annie, win: true).Weather);
-            Assert.Equal("blizzard", run.Weather!.Kind);
-            run.Weather.Left = 1;
-
+            run.Weather = new PokelolWeather { Kind = "fog", Left = 1, On = DateTime.UtcNow };
             var launched = Game(run, Annie, win: true, 0, null);
             launched.EndedOn = DateTime.UtcNow.AddMinutes(20);
-            var spared = PokelolEngine.ApplyGame(run, launched, Context()).Game!;
-            Assert.Equal((null, 0, 50), (spared.Weather, spared.Wounds!.Blizzard, annie.Hp));
-            Assert.Equal(1, run.Weather.Left);
+            run.LiveSkins = new PokelolLiveSkins { GameId = launched.GameId, Autofill = false };
 
-            var next = Play(run, Annie, win: true);
-            Assert.Equal(("blizzard", 6), (next.Weather, next.Wounds!.Blizzard));
+            var rec = PokelolEngine.ApplyGame(run, launched, Context()).Game!;
+
+            Assert.Equal(("fog", (bool?)null), (rec.Weather, rec.Autofill));
+            Assert.Equal((50, 2), (rec.Gold, annie.Level));
+            Assert.Null(run.Weather);
         }
 
         /// <summary>
@@ -659,8 +838,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// The rain puts out the burns of the team and the sun thaws it, not the PC, before each game under them; what the
-        /// last of these games brings stays.
+        /// The rain puts out the burns of the team and the sun thaws it, not the PC, before each game under them; nobody
+        /// catches in these games what they cure, and all the rest once the sky has changed.
         /// </summary>
         /// <param name="sky">The weather.</param>
         /// <param name="kind">What it cures.</param>
@@ -683,11 +862,34 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             run.Weather.Left = 2;
             Assert.Null(annie.Ailment);
             Assert.NotNull(lux.Ailment);
-            Assert.Equal(kind, Play(run, Annie, win: true, deaths: 3, by).Wounds!.Caught);
-            Assert.Null(annie.Ailment);
             run.Rules.WeatherChances.Clear();
-            Play(run, Annie, win: true, deaths: 3, by);
-            Assert.Equal(kind, annie.Ailment?.Kind);
+            Assert.Null(Play(run, Annie, win: true, deaths: 3, by).Wounds!.Caught);
+            Assert.Null(Play(run, Annie, win: true, deaths: 3, by).Wounds!.Caught);
+            Assert.Null(run.Weather);
+            Assert.Equal(kind, Play(run, Annie, win: true, deaths: 3, by).Wounds!.Caught);
+        }
+
+        /// <summary>
+        /// Each weather keeps away what goes against it, and nothing else: no frost in the sun, no fire in the rain nor the snow.
+        /// </summary>
+        /// <param name="sky">The weather.</param>
+        /// <param name="by">A champion who passes a status on.</param>
+        /// <param name="caught">What its deaths give under this weather.</param>
+        [Theory]
+        [InlineData("sun", Ashe, null)]
+        [InlineData("sun", Brand, "burn")]
+        [InlineData("rain", Brand, null)]
+        [InlineData("rain", Ashe, "freeze")]
+        [InlineData("snow", Brand, null)]
+        [InlineData("blizzard", Brand, "burn")]
+        [InlineData("storm", Brand, "burn")]
+        public void AWeatherKeepsItsOppositeAway(string sky, string by, string? caught)
+        {
+            var (run, _) = Run();
+            (run.Rules.AilmentChance, run.Rules.FreezeChance) = (100, 100);
+            run.Weather = new PokelolWeather { Kind = sky, Left = 1 };
+            var seen = Play(run, Annie, win: true, deaths: 1, by).Wounds!.Caught;
+            Assert.True(seen == caught || (sky == "snow" && seen == "freeze"));
         }
 
         /// <summary>

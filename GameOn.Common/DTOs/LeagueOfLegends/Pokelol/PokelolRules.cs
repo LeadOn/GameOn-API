@@ -89,7 +89,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the maximum level (one win, one level).
         /// </summary>
-        public int MaxLevel { get; set; } = 10;
+        public int MaxLevel { get; set; } = 100;
 
         /// <summary>
         /// Gets or sets the affinity at which a champion rests (0 for never).
@@ -209,7 +209,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the gold earned on top for the game's MVP.
         /// </summary>
-        public int MvpGold { get; set; } = 10;
+        public int MvpGold { get; set; } = 50;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that a game which is not a capture game carries an event (a double XP or a
@@ -250,6 +250,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int ChampionHp { get; set; } = 50;
 
         /// <summary>
+        /// Gets or sets the health points each evolution adds, to those it has and to its maximum.
+        /// </summary>
+        public int EvolutionHp { get; set; } = 25;
+
+        /// <summary>
         /// Gets or sets the health points a death costs; a critical hit costs twice as much.
         /// </summary>
         public int DeathHp { get; set; } = 2;
@@ -258,6 +263,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets what the deaths of a lost game are multiplied by.
         /// </summary>
         public int DefeatHpFactor { get; set; } = 3;
+
+        /// <summary>
+        /// Gets or sets what the deaths of a lost game are multiplied by for the best player of the losing team.
+        /// </summary>
+        public int AceHpFactor { get; set; } = 2;
 
         /// <summary>
         /// Gets or sets what the deaths of a game lost by surrendering are multiplied by.
@@ -315,12 +325,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int ShinyDropFactor { get; set; } = 2;
 
         /// <summary>
-        /// Gets or sets the chance of each weather, in percent, after a game that leads to nothing special (from rules
-        /// version 6): the more it weighs on a game, the rarer.
+        /// Gets or sets the chance of each weather, in percent, whenever the sky may change (from rules version 6): the more it
+        /// weighs on a game, the rarer. The sun, the rain or the fog also come back every 3 to 5 games at the latest.
         /// </summary>
         public Dictionary<string, int> WeatherChances { get; set; } = new Dictionary<string, int>
         {
-            ["sun"] = 5, ["rain"] = 4, ["fog"] = 3, ["storm"] = 3, ["snow"] = 4, ["blizzard"] = 2,
+            ["sun"] = 8, ["rain"] = 8, ["fog"] = 5, ["storm"] = 6, ["snow"] = 7, ["blizzard"] = 3,
         };
     }
 }

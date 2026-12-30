@@ -41,13 +41,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboa
                 {
                     // Already in order: the first is the best.
                     var best = g.First();
-                    var current = g.FirstOrDefault(c => c.Status is "active" or "paused");
                     return new PokelolLeaderboardEntryDto
                     {
                         Position = best.Outdated ? null : ++place,
                         Player = best.Player,
                         BestRun = best,
-                        CurrentRun = current is not null && current.Id != best.Id ? current : null,
+                        CurrentRuns = g.Where(c => c.Status is "active" or "paused").ToList(),
                         Runs = g.Count(),
                     };
                 })

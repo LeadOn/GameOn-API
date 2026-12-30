@@ -17,16 +17,24 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         public const int FirstEvolutionLevel = 5;
 
+        /// <summary>
+        /// The level that opens the last evolution, the only one before rules version 5.
+        /// </summary>
+        public const int LastEvolutionLevel = 10;
+
         // Team Rocket leaves the player alone for this many games that count between two attacks, and at the start.
         private const int RocketTruce = 12;
 
-        // How long a theft lasts when the next game is lost, in games that count: drawn between the two, never told.
-        private const int RocketMin = 3;
-        private const int RocketMax = 6;
+        // How many games a theft lasts, drawn between the two: from rules version 6 the game that follows them must be won, or the
+        // wait starts again; before, the champions came back by themselves.
+        private const int RocketMin = 1;
+        private const int RocketMax = 3;
+        private const int OldRocketMin = 3;
+        private const int OldRocketMax = 6;
 
         /// <summary>
-        /// The evolution a champion may have now, null without one: before rules version 5, a shiny (it already wears its
-        /// dearest skin), a level too low, or both done.
+        /// The evolution a champion may have now, null without one: before rules version 5, a level too low, or both done. A
+        /// shiny keeps the skin it wears: it has none before rules version 6, then evolves for its health points alone.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="c">Champion.</param>
@@ -34,18 +42,23 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <returns>The evolution, with the skins it may take or why it cannot happen: it needs a skin owned.</returns>
         public static PokelolEvolutionOfferDto? EvolutionOffer(PokelolRunState run, PokelolChampion c, PokelolContext ctx)
         {
-            if (run.Version < RulesV5 || c.Status != "alive" || c.Shiny || c.EvolutionStage >= 2)
+            if (run.Version < (c.Shiny ? RulesV6 : RulesV5) || c.Status != "alive" || c.EvolutionStage >= 2)
             {
                 return null;
             }
 
             var stage = c.EvolutionStage + 1;
-            if (c.Level < (stage == 1 ? Math.Min(FirstEvolutionLevel, run.Rules.MaxLevel) : run.Rules.MaxLevel))
+            if (c.Level < EvolutionLevel(run, stage))
             {
                 return null;
             }
 
             var offer = new PokelolEvolutionOfferDto { Stage = stage };
+            if (c.Shiny)
+            {
+                return offer;
+            }
+
             var meta = ctx.Catalog.ChampionByKey(c.Key);
             if (ctx.OwnedSkins is null || meta is null)
             {
@@ -68,6 +81,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             offer.Skins = (stage == 1 ? mine.Take(half) : mine.TakeLast(half)).Select(s => new PokelolSkinDto { Num = s.Num, Name = s.Name }).ToList();
             return offer;
         }
+
+        /// <summary>
+        /// The level that opens an evolution, within the rules' highest level.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="stage">Which evolution: 1 or 2, the last and the only one before rules version 5.</param>
+        /// <returns>The level.</returns>
+        public static int EvolutionLevel(PokelolRunState run, int stage) => Math.Min(stage == 1 ? FirstEvolutionLevel : LastEvolutionLevel, run.Rules.MaxLevel);
 
         /// <summary>
         /// Dresses a champion as often as its owner likes: an evolved one in its base skin or in one it earned by evolving, a
@@ -170,25 +191,33 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         private static PokelolOutcome EvolveIntoSkin(PokelolRunState run, PokelolChampion c, PokelolContext ctx)
         {
-            var offer = EvolutionOffer(run, c, ctx) ?? Fail<PokelolEvolutionOfferDto>(c.Shiny
+            var offer = EvolutionOffer(run, c, ctx) ?? Fail<PokelolEvolutionOfferDto>(c.Shiny && run.Version < RulesV6
                 ? "Un shiny n’évolue pas : il porte déjà son plus beau skin."
                 : c.EvolutionStage >= 2
                     ? $"{Short(c)} a atteint sa forme finale."
-                    : $"L’évolution se débloque au niveau {(c.EvolutionStage == 0 ? FirstEvolutionLevel : run.Rules.MaxLevel)}.");
+                    : $"L’évolution se débloque au niveau {EvolutionLevel(run, c.EvolutionStage + 1)}.");
             if (offer.Problem is not null)
             {
                 Fail(offer.Problem);
             }
 
-            var skin = offer.Skins[ctx.Rng.Next(offer.Skins.Count)];
-            c.SkinNum = skin.Num;
-            c.SkinName = skin.Name;
-            c.SkinPending = false;
+            if (!c.Shiny)
+            {
+                var skin = offer.Skins[ctx.Rng.Next(offer.Skins.Count)];
+                c.SkinNum = skin.Num;
+                c.SkinName = skin.Name;
+                c.SkinPending = false;
+                c.EvolvedSkins.Add(skin);
+            }
+
+            // From rules version 6 it gains health points: those it has as much as those it may have.
+            var hp = run.Version >= RulesV6 ? run.Rules.EvolutionHp : 0;
+            c.Hp = run.Version >= RulesV6 ? (c.Hp ?? MaxHp(run, c)) + hp : null;
             c.EvolutionStage = offer.Stage;
-            c.EvolvedSkins.Add(skin);
             c.RenameOpen = true;
-            Log(run, "evolve", $"{Short(c)} évolue{(offer.Stage == 2 ? " en sa forme finale" : string.Empty)} : {skin.Name}", ctx.Now, champ: c.Uid);
-            return new PokelolOutcome { Toasts = { Toast("level", $"{Short(c)} a évolué !", skin.Name, c.ChampionId, c.Uid) } };
+            var gains = string.Join(" · ", new[] { c.Shiny ? null : c.SkinName, hp > 0 ? $"+{hp} PV" : null }.OfType<string>());
+            Log(run, "evolve", $"{Short(c)} évolue{(offer.Stage == 2 ? " en sa forme finale" : string.Empty)} : {gains}", ctx.Now, champ: c.Uid);
+            return new PokelolOutcome { Toasts = { Toast("level", $"{Short(c)} a évolué !", gains, c.ChampionId, c.Uid) } };
         }
 
         // The PC opens for one team change: from version 5 at a game drawn between the two bounds of the rules, else every
@@ -323,10 +352,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             rec.Rocket = "theft";
             var names = Names(stolen);
             Log(run, "rocket", $"La Team Rocket attaque et vole {names} !", now, rec.No, stolen[0].Uid);
-            toasts.Add(Toast("rocket", "La Team Rocket attaque !", $"{names} : volé{(stolen.Count > 1 ? "s" : string.Empty)}. Gagne ta prochaine game pour tout récupérer, sinon il faudra attendre.", stolen[0].ChampionId));
+            toasts.Add(Toast("rocket", "La Team Rocket attaque !", $"{names} : volé{(stolen.Count > 1 ? "s" : string.Empty)}. {(run.Version >= RulesV6 ? $"Dans {RocketMin} à {RocketMax} games, il faudra gagner pour tout récupérer." : "Gagne ta prochaine game pour tout récupérer, sinon il faudra attendre.")}", stolen[0].ChampionId));
         }
 
-        // Won back by the first game after the theft; lost, they come back once the time drawn is up.
+        private static int RocketWait(PokelolRunState run, PokelolRocket theft) => Between(RocketMin, RocketMax, $"rocket-length:{run.Id}:{theft.Since}");
+
+        private static bool IsRescueNext(PokelolRunState run, PokelolRocket theft) => run.ValidGames - theft.Since >= RocketWait(run, theft);
+
+        // From rules version 6, once the games drawn are played, the next one is the rescue: won, they come back; lost, Team Rocket
+        // keeps them for as many games drawn again. Before, won back by the first game after the theft, else by waiting.
         private static void RocketEnds(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
             if (run.Rocket is not { } theft)
@@ -335,11 +369,29 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             var games = run.ValidGames - theft.Since;
-            if (games == 1 && rec.Win)
+            if (run.Version >= RulesV6)
+            {
+                if (games > RocketWait(run, theft))
+                {
+                    if (rec.Win)
+                    {
+                        ReturnStolen(run, "repris à la Team Rocket", rec, now, toasts);
+                        return;
+                    }
+
+                    theft.Since = run.ValidGames;
+                    var names = Names(run.Champions.Where(c => c.Status == "stolen"));
+                    Log(run, "rocket", $"La Team Rocket s’échappe avec {names}", now, rec.No);
+                    toasts.Add(Toast("rocket", "La Team Rocket s’échappe !", $"{names} : encore {RocketMin} à {RocketMax} games avant de pouvoir retenter."));
+                }
+
+                theft.Rescue = IsRescueNext(run, theft);
+            }
+            else if (games == 1 && rec.Win)
             {
                 ReturnStolen(run, "repris à la Team Rocket", rec, now, toasts);
             }
-            else if (games >= Between(RocketMin, RocketMax, $"rocket-length:{run.Id}:{theft.Since}"))
+            else if (games >= Between(OldRocketMin, OldRocketMax, $"rocket-length:{run.Id}:{theft.Since}"))
             {
                 ReturnStolen(run, "relâché par la Team Rocket", rec, now, toasts);
             }

@@ -40,11 +40,6 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Instant { get; set; }
 
         /// <summary>
-        /// Gets or sets how many can be bought over a run, when limited.
-        /// </summary>
-        public int? Max { get; set; }
-
-        /// <summary>
         /// Gets or sets the egg rarity it lays, for eggs.
         /// </summary>
         public string? Egg { get; set; }

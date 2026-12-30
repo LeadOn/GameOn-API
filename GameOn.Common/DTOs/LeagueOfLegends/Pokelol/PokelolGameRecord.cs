@@ -229,6 +229,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Mvp { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the player was the best of the losing team.
+        /// </summary>
+        public bool Ace { get; set; }
+
+        /// <summary>
         /// Gets or sets what the game was worth beyond its result, and whether its objective was met.
         /// </summary>
         public PokelolGameEvent? Event { get; set; }

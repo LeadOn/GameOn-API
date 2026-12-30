@@ -111,7 +111,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     c.Ailment = null;
                     if (c.Status is "alive" or "stolen" or "daycare")
                     {
-                        c.Hp = run.Rules.ChampionHp;
+                        c.Hp = MaxHp(run, c);
                         aliveInitialized++;
                     }
                     else if (c.Status == "dead")
@@ -126,7 +126,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
                 if (aliveInitialized > 0)
                 {
-                    changes.Add($"PV initialisés à {run.Rules.ChampionHp} pour {aliveInitialized} champion{Plural(aliveInitialized)} en vie");
+                    changes.Add($"PV initialisés pour {aliveInitialized} champion{Plural(aliveInitialized)} en vie");
                 }
 
                 run.LastCenter = run.ValidGames;

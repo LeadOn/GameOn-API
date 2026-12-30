@@ -108,6 +108,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 TeamBarons = team?.BaronKills ?? 0,
                 TeamFirstBlood = team?.FirstBlood ?? false,
                 Mvp = game.MvpParticipantId is not null && game.MvpParticipantId == me.Id,
+                Ace = game.AceParticipantId is not null && game.AceParticipantId == me.Id,
             };
         }
 
