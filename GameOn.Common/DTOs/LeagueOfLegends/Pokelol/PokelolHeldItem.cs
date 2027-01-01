@@ -4,6 +4,8 @@
 
 namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
 {
+    using System;
+
     /// <summary>
     /// The item a champion holds.
     /// </summary>
@@ -18,5 +20,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets how many games that count the run had when it was given.
         /// </summary>
         public int Since { get; set; }
+
+        /// <summary>
+        /// Gets or sets when it was given: it does nothing in a game already going on then.
+        /// </summary>
+        public DateTime On { get; set; }
     }
 }

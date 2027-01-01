@@ -15,6 +15,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     public interface IPokelolRunService
     {
         /// <summary>
+        /// Reads what a context needs from outside (Data Dragon, OP.GG, Riot Universe), kept in memory after. Called before a run's
+        /// lock is taken: nothing waits for them under it.
+        /// </summary>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>Once read.</returns>
+        Task WarmUp(CancellationToken cancellationToken);
+
+        /// <summary>
         /// Builds the engine context of a player: the patch data and the skins the player owns.
         /// </summary>
         /// <param name="playerId">Player ID.</param>

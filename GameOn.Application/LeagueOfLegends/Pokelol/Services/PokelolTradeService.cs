@@ -120,6 +120,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 ?? throw new PokelolEngineException("Offre introuvable.", 404, PokelolErrorCodes.NotFound);
             var mine = answer == "cancel" ? trade.FromRunId : trade.ToRunId;
 
+            await this.runs.WarmUp(cancellationToken);
+
             // Both runs move together: their locks are taken in one order, so two trades never wait on each other.
             using (await this.runLock.Acquire(Math.Min(trade.FromRunId, trade.ToRunId), cancellationToken))
             using (await this.runLock.Acquire(Math.Max(trade.FromRunId, trade.ToRunId), cancellationToken))

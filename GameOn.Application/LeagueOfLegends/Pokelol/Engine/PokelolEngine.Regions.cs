@@ -64,9 +64,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="c">Champion.</param>
+        /// <param name="launchedOn">When the game started; null for the next one.</param>
         /// <returns>The effect; null for nothing.</returns>
-        public static PokelolRegionEffect? RegionEffect(PokelolRunState run, PokelolChampion? c)
-            => run.Version >= RulesV6 && c?.Region is { } region && run.Weather is { } sky ? RegionEffect(region, sky.Kind) : null;
+        public static PokelolRegionEffect? RegionEffect(PokelolRunState run, PokelolChampion? c, DateTime? launchedOn = null)
+            => run.Version >= RulesV6 && c?.Region is { } region && SkyOf(run, launchedOn ?? DateTime.MaxValue) is { } sky ? RegionEffect(region, sky.Kind) : null;
 
         /// <summary>
         /// Writes on each champion the region it comes from, once it is known: the weather goes by it, even when Riot's

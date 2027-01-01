@@ -78,7 +78,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 .ToList();
 
             var duration = DurationOf(game, me);
-            var team = (game.LeagueOfLegendsGameTeams ?? new List<LoLGameTeam>()).FirstOrDefault(t => t.TeamId == me.TeamId);
+            var teams = game.LeagueOfLegendsGameTeams ?? new List<LoLGameTeam>();
+            var team = teams.FirstOrDefault(t => t.TeamId == me.TeamId);
             return new PokelolNormalizedGame
             {
                 GameId = GameIdOf(game),
@@ -106,7 +107,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     Objectives = me.Challenges is { } done ? done.DragonTakedowns + done.RiftHeraldTakedowns + done.BaronTakedowns + done.TurretTakedowns : null,
                 },
                 Enemies = enemies,
-                Banned = (game.LeagueOfLegendsGameTeams ?? new List<LoLGameTeam>()).SelectMany(t => Split(t.BannedChampionIds)).Select(PokelolRuleBook.KeyOf).ToHashSet(),
+                EnemyBans = BansOf(teams.Where(t => t.TeamId != me.TeamId)),
+                TeamBans = BansOf(teams.Where(t => t.TeamId == me.TeamId)),
                 Taken = participants
                     .Where(p => p != me && (p.TeamId == me.TeamId || PokelolRuleBook.IsDraft(game.QueueId)))
                     .Select(p => PokelolRuleBook.KeyOf(p.ChampionId))
@@ -118,6 +120,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 Ace = game.AceParticipantId is not null && game.AceParticipantId == me.Id,
             };
         }
+
+        private static HashSet<string> BansOf(IEnumerable<LoLGameTeam> teams) => teams.SelectMany(t => Split(t.BannedChampionIds)).Select(PokelolRuleBook.KeyOf).ToHashSet();
 
         private static int DurationOf(LoLGame game, LoLGameParticipant me)
         {

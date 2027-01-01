@@ -275,6 +275,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         private static DateTime LaunchedOn(PokelolNormalizedGame g) => g.EndedOn.AddSeconds(-g.Duration);
 
+        private static DateTime LaunchedOn(PokelolGameRecord rec) => rec.EndedOn.AddSeconds(-rec.Duration);
+
         private static string NoTeamChange(PokelolRunState run)
         {
             var when = run.Version >= RulesV5

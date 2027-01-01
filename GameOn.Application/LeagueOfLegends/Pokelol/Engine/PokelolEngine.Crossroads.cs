@@ -29,10 +29,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             new PokelolPathInfo { Kind = "dojo", Name = "Le Dojo", Text = "Un vieux maître d’Ionia entraîne l’équipe : une demi-barre d’expérience de plus par victoire. Il refuse les remèdes : aucun objet de soin pendant les 3 games." },
         };
 
-        // A crossroads comes this many games that count after the last path, drawn between the two.
-        private const int CrossroadsMin = 6;
-        private const int CrossroadsMax = 9;
-
         // How many games at least separate the Pokémon Center a path leads to from the last one.
         private const int CenterTruce = 8;
 
@@ -87,7 +83,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             var path = Paths.First(p => p.Kind == kind);
             run.Crossroads = null;
-            run.Path = new PokelolPath { Kind = kind, On = now, Left = PathGames, Trials = kind == "center" ? crossroads.Trials : new List<PokelolTrial>() };
+            run.Path = new PokelolPath { Kind = kind, On = now, Left = PathGames, SkyBefore = kind == "cave" ? run.Weather : null, Trials = kind == "center" ? crossroads.Trials : new List<PokelolTrial>() };
             Log(run, "crossroads", $"Au carrefour, l’équipe prend : {path.Name}", now);
             var outcome = new PokelolOutcome { Toasts = { Toast("info", path.Name, path.Text) } };
             if (kind == "cave")
@@ -103,7 +99,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             return outcome;
         }
 
-        private static int CrossroadsWait(PokelolRunState run) => GamesLeft(run, "crossroads", CrossroadsMin, CrossroadsMax, run.LastCrossroads);
+        private static int CrossroadsWait(PokelolRunState run) => GamesLeft(run, "crossroads", run.Rules.CrossroadsMin, run.Rules.CrossroadsMax, run.LastCrossroads);
 
         // The storm of the cave lasts as long as the path.
         private static PokelolWeather CaveStorm(PokelolPath path) => new PokelolWeather { Kind = "storm", Left = path.Left, On = path.On };
@@ -147,7 +143,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             return trial;
         }
 
-        // After a game that counts: one game less on the path, what stands at its end, then the next crossroads once it is due.
+        // After a game that counts: one game less on the path, then what stands at its end (the merchant of the town: MerchantPasses).
         private static void WalkPath(PokelolRunState run, PokelolGameRecord rec, PokelolPath? path, DateTime now, List<PokelolToast> toasts)
         {
             if (path is not null && --path.Left <= 0)
@@ -164,15 +160,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                         run.Weather = new PokelolWeather { Kind = "storm", Left = 1, On = path.On };
                         FindHeldItem(run, rec, now, toasts);
                         break;
-                    case "town":
-                        MeetMerchant(run, rec, now, toasts);
-                        break;
                     default:
                         Log(run, "crossroads", $"{Paths.First(p => p.Kind == path.Kind).Name} : le chemin rejoint la route", now, rec.No);
                         break;
                 }
             }
+        }
 
+        // The next crossroads, once it is due.
+        private static void ReachCrossroads(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
+        {
             if (run.Version < RulesV6 || !IsLive(run) || run.Path is not null || run.Crossroads is not null || CrossroadsWait(run) > 0)
             {
                 return;

@@ -78,22 +78,27 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
             var ownedInLeague = me is not null && (played is null || PokelolRuleBook.IsOut(played))
                 ? (await this.runs.CreateContext(player.Id, run.Account?.Puuid, cancellationToken)).OwnedChampions
                 : null;
-            var gone = run.Version >= PokelolEngine.RulesV6 ? live.Unavailable?.Take(MaxUnavailable).Select(PokelolRuleBook.KeyOf).ToHashSet() : null;
+            var told = run.LiveSkins?.GameId == live.GameId ? run.LiveSkins : null;
+            var ownBan = live.OwnBan is { } banned ? PokelolRuleBook.KeyOf(banned) : told?.OwnBan;
+            var teamBans = (live.TeamBans ?? new List<int>()).Take(MaxUnavailable).Select(PokelolRuleBook.KeyOf).ToList();
+            var gone = run.Version >= PokelolEngine.RulesV6 && live.Unavailable is { } unavailable
+                ? PokelolRuleBook.Unpickable(unavailable.Take(MaxUnavailable).Select(PokelolRuleBook.KeyOf), teamBans, ownBan)
+                : null;
             var offTeam = me is not null && played is null && PokelolRuleBook.MustPlayOffTeam(run, ownedInLeague, gone);
 
             // The champion an armed Poké Ball is thrown at: the first one not in the run seen killed, in a game that counts.
             var held = run.Champions.Select(c => c.Key).ToHashSet();
             int Rolls(PokelolLiveEnemyDto enemy) => PokelolRuleBook.DropRolls(run.Rules, enemy.KillsByMe, enemy.AssistsByMe, live.Position);
-            var told = run.LiveSkins?.GameId == live.GameId ? run.LiveSkins : null;
+            var launchedOn = DateTime.UtcNow.AddSeconds(-live.GameTime);
             var ballKey = told?.BallKey;
-            var factor = PokelolRuleBook.DropFactor(run, played);
+            var factor = PokelolRuleBook.DropFactor(run, played, launchedOn);
             if (run.BallArmed && ballKey is null && factor > 0 && (played is not null || offTeam))
             {
                 ballKey = enemies.Where(e => Rolls(e) > 0).OrderByDescending(e => e.KillsByMe > 0).Select(e => catalog.ChampionById(e.ChampionId)?.Key).FirstOrDefault(key => key is not null && !held.Contains(key));
             }
 
-            // The skins the enemies wear (a kill drop takes the one of the champion killed) and the autofill asked by the fog:
-            // only the client knows them. Remembered on the run until the game is applied.
+            // The skins the enemies wear (a kill drop takes the one of the champion killed), the autofill asked by the fog and the
+            // player's own ban: only the client knows them. Remembered on the run until the game is applied.
             if (!string.IsNullOrWhiteSpace(live.GameId))
             {
                 var skins = new Dictionary<string, int>();
@@ -106,10 +111,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                     }
                 }
 
-                var autofill = run.Weather?.Kind == "fog" ? live.Autofill ?? told?.Autofill : null;
-                if (skins.Count > 0 || ballKey is not null || autofill is not null)
+                var autofill = PokelolEngine.SkyOf(run, launchedOn)?.Kind == "fog" ? live.Autofill ?? told?.Autofill : null;
+                if (skins.Count > 0 || ballKey is not null || autofill is not null || ownBan is not null)
                 {
-                    await this.runs.RememberLiveSkins(entity.Id, new PokelolLiveSkins { GameId = live.GameId, Skins = skins, BallKey = ballKey, Autofill = autofill }, cancellationToken);
+                    await this.runs.RememberLiveSkins(entity.Id, new PokelolLiveSkins { GameId = live.GameId, Skins = skins, BallKey = ballKey, Autofill = autofill, OwnBan = ownBan }, cancellationToken);
                 }
             }
 
@@ -135,18 +140,19 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 var unless = gone is null && run.Version >= PokelolEngine.RulesV6 ? ", sauf si personne de ton équipe n’était jouable" : string.Empty;
                 return new PokelolLiveStatusDto
                 {
-                    Reason = me is null ? null : $"{me.Name} n’est pas dans ton équipe : la game ne comptera pas{unless}.",
+                    Reason = me is null ? null : $"{me.Name} n’est pas dans ton équipe{PokelolEngine.GivenUpText(run, ownedInLeague, gone, teamBans, ownBan)} : la game ne comptera pas{unless}.",
                 };
             }
 
+            var worth = PokelolEngine.EventOf(run, launchedOn);
             var status = new PokelolLiveStatusDto
             {
                 Counts = true,
                 OffTeam = offTeam,
-                Capture = PokelolEngine.NextIsCapture(run),
+                Capture = worth?.Kind == "capture",
                 DropOnDefeat = run.Rules.DropOnDefeat,
-                Event = PokelolEngine.NextIsCapture(run) ? PokelolRuleBook.CaptureEvent() : run.NextEvent,
-                Build = played is null ? null : LiveBuild(run, played, PokelolEngine.NextIsCapture(run) ? null : run.NextEvent?.Item),
+                Event = worth,
+                Build = played is null ? null : LiveBuild(run, played, worth?.Item),
                 Version = catalog.Version,
                 Nemesis = PokelolEngine.Nemesis(run) is { Id: { } id } nemesis && enemies.Any(e => catalog.ChampionById(e.ChampionId)?.Id == id) ? nemesis : null,
             };

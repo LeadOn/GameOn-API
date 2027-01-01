@@ -12,6 +12,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
     public static partial class PokelolEngine
     {
         /// <summary>
+        /// How many games that count a champion keeps the item it was given before it may be taken back.
+        /// </summary>
+        public const int HeldGames = 3;
+
+        /// <summary>
         /// The items a champion may hold: one of each in a run at a time, never in the shop nor in a chest. Their price is the
         /// merchant's.
         /// </summary>
@@ -27,17 +32,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             Holdable("scopeLens", "Lentille Scope", 500, "Ses chances de capture par kill sont doublées."),
         };
 
-        // How long a champion keeps the item it was given before it may be taken back.
-        private const int HeldGames = 3;
-
         private const int LeftoversHp = 4;
         private const int AmuletGold = 20;
         private const int PowderDodgeChance = 15;
         private const double VestFactor = 0.8;
 
-        // The merchant comes this many games that count after the last time, drawn between the two, and stays a few.
-        private const int MerchantMin = 15;
-        private const int MerchantMax = 20;
+        // How many games that count the merchant stays.
         private const int MerchantStay = 3;
         private const double MerchantDiscount = 0.7;
 
@@ -46,12 +46,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         private static readonly (string Item, int Price)[] FromChests = { ("pcKey", 300), ("ball", 400), ("lure", 500) };
 
         /// <summary>
-        /// In how many games that count the team meets the travelling merchant.
+        /// In how many games that count the team meets the travelling merchant: he waits at the end of the way to the town.
         /// </summary>
         /// <param name="run">Run.</param>
         /// <returns>1 when the next game leads to him; null while he is there and before rules version 6.</returns>
         public static int? MerchantIn(PokelolRunState run)
-            => run.Version < RulesV6 || run.Merchant is not null ? null : Math.Max(1, MerchantWait(run));
+            => run.Version < RulesV6 || run.Merchant is not null ? null : run.Path is { Kind: "town" } town ? town.Left : Math.Max(1, MerchantWait(run));
+
+        /// <summary>
+        /// The item a champion held when a game started: one given while it was going on only works from the next.
+        /// </summary>
+        /// <param name="c">Champion.</param>
+        /// <param name="launchedOn">When the game started.</param>
+        /// <returns>The item, or null.</returns>
+        public static string? HeldIn(PokelolChampion? c, DateTime launchedOn) => c?.Held is { } held && held.On <= launchedOn ? held.Id : null;
 
         /// <summary>
         /// Gives a champion of the team an item to hold, in exchange for the one it has, when that one may be taken back.
@@ -104,7 +112,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             run.Inventory[item.Id]--;
-            c.Held = new PokelolHeldItem { Id = item.Id, Since = run.ValidGames };
+            c.Held = new PokelolHeldItem { Id = item.Id, Since = run.ValidGames, On = now };
             Log(run, "held", $"{Short(c)} tient : {item.Name}", now, champ: uid);
             return new PokelolOutcome { Toasts = { Toast("info", $"{Short(c)} tient : {item.Name}", item.Description, c.ChampionId) } };
         }
@@ -156,11 +164,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         private static PokelolShopItem Holdable(string id, string name, int price, string description)
             => new PokelolShopItem { Id = id, Category = "held", Name = name, Price = price, Description = description, Target = "hold", Rarity = "epic", MinVersion = RulesV6 };
 
-        private static bool Holds(PokelolChampion? c, string itemId) => c?.Held?.Id == itemId;
-
         // The held items nobody in the run has, in the bag or on a champion.
         private static IEnumerable<PokelolShopItem> FreeHeldItems(PokelolRunState run)
-            => HeldItems.Where(i => Count(run.Inventory, i.Id) == 0 && !run.Champions.Any(c => Holds(c, i.Id)));
+            => HeldItems.Where(i => Count(run.Inventory, i.Id) == 0 && !run.Champions.Any(c => c.Held?.Id == i.Id));
 
         // Back to the bag.
         private static void DropHeld(PokelolRunState run, PokelolChampion c)
@@ -188,20 +194,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             toasts.Add(Toast("loot", $"Trouvé : {item.Name}", $"{item.Description} À confier à un champion de l’équipe."));
         }
 
-        private static int MerchantWait(PokelolRunState run) => GamesLeft(run, "merchant", MerchantMin, MerchantMax, run.LastMerchant);
+        private static int MerchantWait(PokelolRunState run) => GamesLeft(run, "merchant", run.Rules.MerchantMin, run.Rules.MerchantMax, run.LastMerchant);
 
-        // After a game that counts: the merchant leaves once his stay is over, or arrives when he is due.
-        private static void MerchantPasses(PokelolRunState run, PokelolGameRecord rec, DateTime launchedOn, DateTime now, List<PokelolToast> toasts)
+        // After a game that counts: the merchant leaves once his stay is over, or arrives when he is due, or at the end of the way to
+        // the town (`path`, the one the game was played on), where he waits for a team on its way.
+        private static void MerchantPasses(PokelolRunState run, PokelolGameRecord rec, PokelolPath? path, DateTime launchedOn, DateTime now, List<PokelolToast> toasts)
         {
-            if (run.Merchant is { } merchant)
+            if (run.Merchant is { } merchant && launchedOn >= merchant.On && --merchant.Left <= 0)
             {
-                if (launchedOn >= merchant.On && --merchant.Left <= 0)
-                {
-                    run.Merchant = null;
-                    Log(run, "merchant", "Le marchand reprend la route", now, rec.No);
-                }
+                run.Merchant = null;
+                Log(run, "merchant", "Le marchand reprend la route", now, rec.No);
             }
-            else if (run.Version >= RulesV6 && IsLive(run) && MerchantWait(run) <= 0)
+
+            var due = path is { Kind: "town", Left: <= 0 } || (run.Path?.Kind != "town" && MerchantWait(run) <= 0);
+            if (run.Version >= RulesV6 && IsLive(run) && run.Merchant is null && due)
             {
                 MeetMerchant(run, rec, now, toasts);
             }
@@ -213,11 +219,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var offers = new List<PokelolOffer>();
             if (DrawHeldItem(run) is { } held)
             {
-                offers.Add(new PokelolOffer { Item = held.Id, Price = held.Price });
+                offers.Add(new PokelolOffer { Item = held.Id, Price = PokelolRuleBook.PriceOf(run.Rules, held) });
             }
 
             var cheap = PokelolRuleBook.ShopItems.First(i => i.Id == Draw("shop", Discounted));
-            var full = run.Rules.Prices.GetValueOrDefault(cheap.Id, cheap.Price);
+            var full = PokelolRuleBook.PriceOf(run.Rules, cheap);
             offers.Add(new PokelolOffer { Item = cheap.Id, Price = (int)Math.Round(full * MerchantDiscount), FullPrice = full });
             var (rare, price) = Draw("chest", FromChests);
             offers.Add(new PokelolOffer { Item = rare, Price = price });
@@ -230,9 +236,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         // A champion of the PC learns from a win of the one who holds the Multi Exp: the one with the lowest level.
-        private static void ShareExperience(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now)
+        private static void ShareExperience(PokelolRunState run, PokelolGameRecord rec, DateTime now)
         {
-            var pupil = Holds(played, "expShare") ? PcChamps(run).Where(c => c.Status == "alive" && c.Level < run.Rules.MaxLevel).MinBy(c => c.Level) : null;
+            var pupil = rec.Held == "expShare" ? PcChamps(run).Where(c => c.Status == "alive" && c.Level < run.Rules.MaxLevel).MinBy(c => c.Level) : null;
             if (pupil is not null)
             {
                 Learn(run, pupil, 1, now, rec.No);

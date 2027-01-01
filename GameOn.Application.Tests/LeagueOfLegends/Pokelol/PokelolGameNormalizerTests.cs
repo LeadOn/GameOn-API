@@ -79,12 +79,13 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 LeagueOfLegendsGameTeams = new List<LoLGameTeam>
                 {
                     new LoLGameTeam { TeamId = 100, BannedChampionIds = "350,240" },
-                    new LoLGameTeam { TeamId = 200, BannedChampionIds = null },
+                    new LoLGameTeam { TeamId = 200, BannedChampionIds = "17" },
                 },
             };
 
             var draft = PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!;
-            Assert.Equal(new[] { "240", "350" }, draft.Banned.Order());
+            Assert.Equal(new[] { "240", "350" }, draft.TeamBans.Order());
+            Assert.Equal(new[] { "17" }, draft.EnemyBans);
             Assert.Equal(new[] { "1", "86" }, draft.Taken.Order());
 
             game.QueueId = 430;

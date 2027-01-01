@@ -28,6 +28,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Left { get; set; }
 
         /// <summary>
+        /// Gets or sets the weather before the storm of the cave: a game going on when it was chosen ends under it.
+        /// </summary>
+        public PokelolWeather? SkyBefore { get; set; }
+
+        /// <summary>
         /// Gets or sets its challenges, one per game (the path to the Pokémon Center only).
         /// </summary>
         public List<PokelolTrial> Trials { get; set; } = new List<PokelolTrial>();

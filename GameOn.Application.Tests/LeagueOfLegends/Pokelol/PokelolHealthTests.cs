@@ -804,13 +804,13 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             PokelolEngine.WearSkin(run, annie.Uid, 0, ctx.Catalog);
             Assert.Throws<PokelolEngineException>(() => PokelolEngine.WearSkin(run, annie.Uid, 101, ctx.Catalog));
 
-            Assert.Equal(2, PokelolRuleBook.DropFactor(run, annie));
+            Assert.Equal(2, PokelolRuleBook.DropFactor(run, annie, DateTime.UtcNow));
             Assert.Equal(6, PokelolRuleBook.KillDropChanceAt(run.Rules, 2, 2));
 
             var (old, oldAnnie) = Run(PokelolEngine.RulesV5);
             oldAnnie.Shiny = true;
             Assert.Null(PokelolEngine.FreeSkins(old, oldAnnie, ctx.Catalog));
-            Assert.Equal(1, PokelolRuleBook.DropFactor(old, oldAnnie));
+            Assert.Equal(1, PokelolRuleBook.DropFactor(old, oldAnnie, DateTime.UtcNow));
         }
 
         /// <summary>
@@ -1086,11 +1086,52 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             }
 
             Assert.True(Counts((_, _, _) => { }));
-            Assert.True(Counts((_, _, game) => (game.Banned, game.Taken) = (new HashSet<string>(), new HashSet<string> { Annie })));
-            Assert.False(Counts((_, _, game) => game.Banned.Clear()));
+            Assert.True(Counts((_, _, game) => (game.EnemyBans, game.Taken) = (new HashSet<string>(), new HashSet<string> { Annie })));
+            Assert.False(Counts((_, _, game) => game.EnemyBans.Clear()));
             Assert.False(Counts((_, ctx, _) => ctx.OwnedChampions = null));
             Assert.False(Counts((run, _, _) => run.Team.Clear()));
             Assert.False(Counts((_, _, _) => { }, PokelolEngine.RulesV5));
+        }
+
+        /// <summary>
+        /// A ban of the player's own never excuses a game off the team. Riot only gives the side of a ban: without the desktop app to
+        /// say which one was the player's, a ban of their side excuses nothing either.
+        /// </summary>
+        /// <param name="ownBan">The champion the app saw the player ban.</param>
+        /// <param name="counts">Whether the game counts.</param>
+        /// <param name="reason">Why it does not.</param>
+        [Theory]
+        [InlineData(Annie, false, "Teemo n’est pas dans l’équipe (tu as banni Annie toi-même)")]
+        [InlineData(Lux, true, null)]
+        [InlineData(null, false, "Teemo n’est pas dans l’équipe (ton équipe a banni Annie : sans l’app à jour, impossible de savoir si c’est toi)")]
+        public void TheOwnBanExcusesNothing(string? ownBan, bool counts, string? reason)
+        {
+            var (run, _) = Run();
+            var (ctx, game) = OffTeam(run, false, banned: Lux);
+            game.TeamBans.Add(Annie);
+            run.LiveSkins = new PokelolLiveSkins { GameId = game.GameId, OwnBan = ownBan };
+
+            var rec = PokelolEngine.ApplyGame(run, game, ctx).Game!;
+
+            Assert.Equal((counts, reason), (rec.Valid, rec.InvalidReason));
+            Assert.Equal(counts ? 1 : 0, run.ValidGames);
+        }
+
+        /// <summary>
+        /// Banning one's own healthy champion does not free the one resting.
+        /// </summary>
+        [Fact]
+        public void TheOwnBanFreesNobody()
+        {
+            var (run, _) = Run();
+            var (ctx, game) = OffTeam(run, true, banned: Lux);
+            ctx.OwnedChampions!.Add(Garen);
+            run.Champions[1].RestLeft = 2;
+            game.Me.ChampionKey = Garen;
+            game.TeamBans.Add(Annie);
+            run.LiveSkins = new PokelolLiveSkins { GameId = game.GameId, OwnBan = Annie };
+
+            Assert.False(PokelolEngine.ApplyGame(run, game, ctx).Game!.Valid);
         }
 
         /// <summary>
@@ -1119,7 +1160,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         {
             var (ctx, game) = (Context(), Game(run, Teemo, win, 3, null));
             ctx.OwnedChampions = new HashSet<string> { Annie };
-            game.Banned.Add(banned);
+            game.EnemyBans.Add(banned);
             return (ctx, game);
         }
 

@@ -124,7 +124,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// </summary>
         /// <param name="playerId">Player ID.</param>
         /// <param name="cancellationToken">Aborted when the client goes away.</param>
-        /// <returns>Whose it is and the champions they had; no content for an unknown player.</returns>
+        /// <returns>Whose it is and the champions they had; no content for an unknown player, or one without access to PokeLoL.</returns>
         [HttpGet("player/{playerId:int}/pokedex")]
         public async Task<ActionResult<PokelolPokedexDto?>> GetPokedex(int playerId, CancellationToken cancellationToken)
             => this.Ok(await this.mediator.Send(new GetPokelolPokedexQuery { PlayerId = playerId }, cancellationToken));

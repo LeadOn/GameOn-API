@@ -115,12 +115,12 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         public void TheKillDropsGoByTheWeatherAndTheItem()
         {
             var (run, annie) = Run("noxus", "storm");
-            Assert.Equal(2, PokelolRuleBook.DropFactor(run, annie));
+            Assert.Equal(2, PokelolRuleBook.DropFactor(run, annie, DateTime.UtcNow));
             annie.Held = new PokelolHeldItem { Id = "scopeLens" };
-            Assert.Equal(4, PokelolRuleBook.DropFactor(run, annie));
+            Assert.Equal(4, PokelolRuleBook.DropFactor(run, annie, DateTime.UtcNow));
 
             (annie.Region, run.Weather!.Kind) = ("demacia", "fog");
-            Assert.Equal(0, PokelolRuleBook.DropFactor(run, annie));
+            Assert.Equal(0, PokelolRuleBook.DropFactor(run, annie, DateTime.UtcNow));
         }
 
         /// <summary>
@@ -297,6 +297,107 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// The cave chosen while a game was going on: that game ends under the fog it began with, ignored, and the storm waits for
+        /// the next one.
+        /// </summary>
+        [Fact]
+        public void TheCaveChosenDuringAGameWaitsForTheNext()
+        {
+            var (run, _) = Run(null, "fog");
+            run.Weather!.On = DateTime.UtcNow.AddHours(-2);
+            run.LiveSkins = new PokelolLiveSkins { GameId = "7000000000", Autofill = false };
+            run.Crossroads = new PokelolCrossroads { Paths = new List<string> { "cave", "dojo" } };
+            PokelolEngine.TakePath(run, "cave", DateTime.UtcNow);
+
+            var rec = Play(run, win: true, during: true);
+            Assert.Equal(("fog", null, 0, 0), (rec.Weather, rec.Path, rec.Gold, rec.Xp));
+            Assert.Equal(("storm", 3), (run.Weather!.Kind, run.Path!.Left));
+
+            rec = Play(run, win: true);
+            Assert.Equal(("storm", "cave", 2), (rec.Weather, rec.Path, run.Path.Left));
+        }
+
+        /// <summary>
+        /// The tall grass chosen while a game was going on: that game keeps its own event, and the next is the capture game.
+        /// </summary>
+        [Fact]
+        public void TheGrassChosenDuringAGameWaitsForTheNext()
+        {
+            var (run, _) = Run(null, null);
+            (run.Rules.EventChance, run.Rules.DoubleXpShare) = (100, 100);
+            run.Crossroads = new PokelolCrossroads { Paths = new List<string> { "grass", "dojo" } };
+            PokelolEngine.TakePath(run, "grass", DateTime.UtcNow);
+
+            var rec = Play(run, win: true, during: true);
+            Assert.Equal((false, "doubleXp", null), (rec.Capture, rec.Event!.Kind, rec.Path));
+            Assert.Equal((1, 3, "capture"), (run.Rounds.Pending, run.Path!.Left, run.NextEvent!.Kind));
+
+            rec = Play(run, win: true);
+            Assert.Equal((true, "grass", 0), (rec.Capture, rec.Path, run.Rounds.Pending));
+        }
+
+        /// <summary>
+        /// An item given while a game was going on does nothing in it: the band does not save from a defeat already on its way.
+        /// </summary>
+        /// <param name="during">Whether the game was going on.</param>
+        /// <param name="status">What becomes of the champion.</param>
+        [Theory]
+        [InlineData(true, "dead")]
+        [InlineData(false, "alive")]
+        public void AnItemGivenDuringAGameWaitsForTheNext(bool during, string status)
+        {
+            var (run, annie) = Run(null, null);
+            annie.Hp = 1;
+            run.Inventory["focusBand"] = 1;
+            PokelolEngine.HoldItem(run, annie.Uid, "focusBand", DateTime.UtcNow);
+
+            var rec = Play(run, win: false, deaths: 5, during: during);
+
+            Assert.Equal((status, during ? null : "focusBand"), (annie.Status, rec.Held));
+        }
+
+        /// <summary>
+        /// The merchant waits at the end of the way to the town: due before it, he still comes once, and never to a run that just
+        /// ended.
+        /// </summary>
+        [Fact]
+        public void TheMerchantOfTheTownComesOnce()
+        {
+            var (run, annie) = Run(null, null);
+            run.LastMerchant = -20;
+            run.Path = new PokelolPath { Kind = "town", Left = 2 };
+            Assert.Equal(2, PokelolEngine.MerchantIn(run));
+            Assert.Empty(Play(run, win: true).Arrives);
+            Assert.Equal(new[] { "merchant" }, Play(run, win: true).Arrives);
+            Assert.Equal(3, run.Merchant!.Left);
+
+            var (lost, last) = Run(null, null);
+            (lost.LastMerchant, lost.LastCrossroads, last.Hp) = (-20, -20, 1);
+            lost.Team.Remove("c2");
+            var rec = Play(lost, win: false, deaths: 5);
+            Assert.Equal(("over", 0), (lost.Status, rec.Arrives.Count));
+            Assert.Equal((null, null), (lost.Merchant, lost.Crossroads));
+        }
+
+        /// <summary>
+        /// How often a crossroads and the merchant come, and the price of what a champion holds, are rules.
+        /// </summary>
+        [Fact]
+        public void TheJourneyIsSetByTheRules()
+        {
+            var (run, _) = Run(null, null);
+            (run.Rules.CrossroadsMin, run.Rules.CrossroadsMax, run.Rules.MerchantMin, run.Rules.MerchantMax) = (2, 1, 4, 4);
+            run.Rules.Prices = PokelolEngine.HeldItems.ToDictionary(i => i.Id, _ => 7);
+            PokelolEngine.UpdateRules(run, run.Rules, DateTime.UtcNow);
+            Assert.Equal((2, 4), (PokelolEngine.CrossroadsIn(run), PokelolEngine.MerchantIn(run)));
+
+            run.LastMerchant = -20;
+            Play(run, win: true);
+            Assert.Equal(7, run.Merchant!.Offers[0].Price);
+            Assert.Equal(450, PokelolRuleBook.DefaultRules().Prices["leftovers"]);
+        }
+
+        /// <summary>
         /// What each item held does in a game.
         /// </summary>
         /// <param name="item">Item held.</param>
@@ -339,6 +440,11 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Play(run, win: true);
             Play(run, win: false);
             Assert.Equal((4, false, 2, true), (run.Champions[2].Level, run.Champions[2].HalfLevel, run.Champions[3].Level, run.Champions[3].HalfLevel));
+
+            // Its holder at the maximum still teaches.
+            annie.Level = run.Rules.MaxLevel;
+            Play(run, win: true);
+            Assert.Equal((3, false), (run.Champions[3].Level, run.Champions[3].HalfLevel));
 
             var garen = run.Champions[1];
             (garen.Affinity, garen.Held) = (2, new PokelolHeldItem { Id = "sootheBell" });
@@ -523,8 +629,9 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal((40, 40), (run.LastCrossroads, run.LastMerchant));
         }
 
-        private static PokelolGameRecord Play(PokelolRunState run, bool win, int deaths = 0, int kills = 0, string? by = null, bool seedless = false)
+        private static PokelolGameRecord Play(PokelolRunState run, bool win, int deaths = 0, int kills = 0, string? by = null, bool seedless = false, bool during = false)
         {
+            // Every choice is made now: a game that ends in an hour was launched after it, one that ends now was going on.
             // A seed without a freeze from the snow, when a test counts health points.
             var id = seedless ? "7000000021" : $"{7000000000 + run.Games.Count}";
             return PokelolEngine.ApplyGame(
@@ -534,7 +641,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                     GameId = id,
                     MatchId = $"EUW1_{id}",
                     QueueId = 420,
-                    EndedOn = DateTime.UtcNow.AddHours(1),
+                    EndedOn = DateTime.UtcNow.AddHours(during ? 0 : 1),
                     Duration = 1800,
                     Me = new PokelolNormalizedPlayer { ChampionKey = Annie, Win = win, Deaths = deaths, Kills = kills, KillParticipation = 30 },
                     Enemies = by is null ? new List<PokelolNormalizedEnemy>() : new List<PokelolNormalizedEnemy> { new PokelolNormalizedEnemy { ChampionKey = by, KilledMe = deaths, KillsByMe = kills } },

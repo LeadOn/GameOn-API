@@ -77,7 +77,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var r = run.Rules;
             var hurt = new PokelolWounds { Factor = rec.Win || rec.AfkTeammate ? 1 : rec.Surrender ? r.SurrenderHpFactor : rec.Ace ? Math.Min(r.AceHpFactor, r.DefeatHpFactor) : r.DefeatHpFactor };
             var sky = rec.Region?.Id;
-            var dodge = Chance(r.DodgeChance, (rec.Weather == "fog", PokelolRuleBook.FogDodgeChance), (sky == "dodge", SunDodgeChance), (sky == "shadow", ShadowDodgeChance), (Holds(played, "brightPowder"), PowderDodgeChance), (sky == "lost", 0));
+            var dodge = Chance(r.DodgeChance, (rec.Weather == "fog", PokelolRuleBook.FogDodgeChance), (sky == "dodge", SunDodgeChance), (sky == "shadow", ShadowDodgeChance), (rec.Held == "brightPowder", PowderDodgeChance), (sky == "lost", 0));
             var criticalChance = Chance(r.CriticalChance, (rec.Weather == "storm", PokelolRuleBook.StormCriticalChance), (rec.Path == "grass", GrassCriticalChance), (sky == "insulated", 0));
 
             // The first deaths are critical hits for sure: the lightning's, then the first to the nemesis.
@@ -102,7 +102,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             hurt.Trial = rec.Trial is { Done: false } missed ? missed.Hp : 0;
             var before = played.Hp ?? MaxHp(run, played);
             var deaths = units * r.DeathHp * hurt.Factor;
-            deaths = !rec.Win && Holds(played, "assaultVest") ? (int)Math.Round(deaths * VestFactor) : deaths;
+            deaths = !rec.Win && rec.Held == "assaultVest" ? (int)Math.Round(deaths * VestFactor) : deaths;
             var hits = deaths + hurt.Blizzard + hurt.Trial;
 
             // The poison only works while the champion plays, the burn on the bench too (Burn). The poison never kills by itself,
@@ -116,7 +116,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             hurt.Lost = Math.Min(before, hits + hurt.Ailment);
-            if (hurt.Lost == before && Holds(played, "focusBand"))
+            if (hurt.Lost == before && rec.Held == "focusBand")
             {
                 // It holds on by a thread, and the band breaks for good.
                 hurt.Lost--;
@@ -158,7 +158,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // What the item held and a weather its region likes give back after the game.
         private static void Recover(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now)
         {
-            var given = (Holds(played, "leftovers") ? LeftoversHp : 0) + rec.Region?.Id switch
+            var given = (rec.Held == "leftovers" ? LeftoversHp : 0) + rec.Region?.Id switch
             {
                 "heal" => LikedHeal,
                 "healWin" when rec.Win => LikedHeal,

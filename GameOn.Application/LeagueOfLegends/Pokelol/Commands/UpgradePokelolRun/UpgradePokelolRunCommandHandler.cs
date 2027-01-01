@@ -46,6 +46,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.UpgradePokelolRun
             var payload = request.Request ?? new PokelolAdminRunUpgradeRequest();
             var targetVersion = payload.TargetVersion ?? PokelolEngine.CurrentVersion;
 
+            await this.runs.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(request.RunId, cancellationToken))
             {
                 var entity = await this.context.PokelolRuns

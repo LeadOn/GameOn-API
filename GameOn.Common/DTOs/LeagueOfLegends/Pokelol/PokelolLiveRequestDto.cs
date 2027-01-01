@@ -51,10 +51,22 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool? Autofill { get; set; }
 
         /// <summary>
-        /// Gets or sets the champions (Riot IDs) banned, or picked by someone else, as the desktop app read them in the champion
-        /// select; null unless it saw it. The end of the game reads them from Riot.
+        /// Gets or sets the champions (Riot IDs) banned by the other side, or picked by someone else, as the desktop app read them in
+        /// the champion select; null unless it saw it. The end of the game reads them from Riot.
         /// </summary>
         public List<int>? Unavailable { get; set; }
+
+        /// <summary>
+        /// Gets or sets the champions (Riot IDs) the player's side banned, the player's own ban among them; null as
+        /// <see cref="Unavailable"/>.
+        /// </summary>
+        public List<int>? TeamBans { get; set; }
+
+        /// <summary>
+        /// Gets or sets the champion (Riot ID) the player banned, 0 for none, which only the champion select tells (desktop app
+        /// 1.5.3); null when unknown.
+        /// </summary>
+        public int? OwnBan { get; set; }
 
         /// <summary>
         /// Gets or sets the enemies.

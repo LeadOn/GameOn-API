@@ -303,11 +303,16 @@ Persistence`.
     Tout ce qui en donne passe par `GiveTeamChanges`.
   - **Région et météo** (`Engine/PokelolEngine.Regions.cs`, 9.4.0) : chaque région aime une météo et en craint une autre, pour le champion **joué**
     seulement (`RegionEffect`). La région est écrite sur le champion dès qu'elle est connue (`LearnRegions`) : elle ne dépend plus d'un site de Riot ensuite.
-  - **Carrefours** (`Engine/PokelolEngine.Crossroads.cs`, 9.4.0) : toutes les 6 à 9 games, deux chemins sur cinq, choisis par l'action `path` avant la prochaine
+  - **Choix fait pendant une game** : il ne vaut qu'à partir de la suivante, comme `PathOf` pour un chemin. L'orage de la grotte (`SkyOf`), la capture
+    des hautes herbes (`EventOf`, `RoundsFor`) et un objet confié (`HeldIn`) se lisent avec l'heure de lancement (`LaunchedOn`), jamais directement
+    sur `run.Weather`, `run.NextEvent` ou `champion.Held` : sinon une game déjà perdue se sauve en cliquant avant la fin.
+  - **Carrefours** (`Engine/PokelolEngine.Crossroads.cs`, 9.4.0) : toutes les 6 à 9 games (`Rules.CrossroadsMin` / `Max`), deux chemins sur cinq, choisis par l'action `path` avant la prochaine
     game, sinon l'équipe reste sur la route (`PassCrossroads`) ; `path` sans chemin refuse les deux tout de suite. La game garde les deux chemins proposés (`Fork`). Un chemin dure `PathGames` ; une game lancée avant le choix n'en fait pas partie (`PathOf`). Celui du
     Centre ne part jamais à moins de 8 games du dernier (`CenterTruce`), sinon les soins seraient gratuits.
   - **Objets tenus et marchand** (`Engine/PokelolEngine.Held.cs`, 9.4.0) : un par champion, un exemplaire de chaque par run, trois games au moins
     (`HoldItem`), perdu avec le champion s'il meurt. Jamais en boutique ni en coffre : l'utilisateur ne veut pas d'une run trop simple.
+    Leur prix chez le marchand est dans `Rules.Prices` (`PriceOf`), sa fréquence dans `MerchantMin` / `Max`. Sur le chemin de la ville il attend au bout : il ne passe pas avant,
+    jamais deux fois dans une game, ni sur une run qui vient de finir (`MerchantPasses` vient après `CheckRunOver`).
   - **Némésis** (`Engine/PokelolEngine.Nemesis.cs`, 9.4.0) : l'ennemi qui a le plus tué le joueur (5 fois au moins, `KilledMe`). `DeathAgainst` reste l'adversaire
     de ligne : règle voulue, à ne pas remplacer par le tueur.
   - **Runs déjà commencées** : le carrefour et le marchand y arrivent comme sur une run neuve (`JourneyUpgrade`), pas tous deux à la prochaine game.
@@ -331,8 +336,8 @@ Persistence`.
     champions de chaque parent sont relevés à la ponte (`PokelolEggParent.Pool`) : une synchro n'a pas les `Traits`.
   - **Classement** : `GetPokelolLeaderboardQueryHandler.Rank` met les runs d'anciennes règles après les autres, sans place
     (`Position` nul). `currentRuns` : les runs en cours du joueur, une par file au plus, la meilleure comprise.
-  - **Or** : une victoire vaut 50, une défaite 25 et 25 de plus pour l'ACE (`AceGold`, 9.3.0, v6), rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (3 la
-    potion et le Super Bonbon, 15 le Rappel). Le **Super Bonbon** (`candy`) donne un niveau par `GainLevels`, comme une victoire : cadeaux et paliers compris. « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
+  - **Or** : une victoire vaut 50, une défaite 25 et 25 de plus pour l'ACE (`AceGold`, 9.3.0, v6), rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (2 la
+    potion, 3 le Super Bonbon, 15 le Rappel). Le **Super Bonbon** (`candy`) donne un niveau par `GainLevels`, comme une victoire : cadeaux et paliers compris. « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
   - **Builds** : le 2e build arrive au niveau 5 et le changement du 1er au niveau 8 (`BuildPerkLevel`). Une game se joue avec
     un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
     plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
@@ -360,7 +365,8 @@ Persistence`.
   dit pourquoi et `rec.Uid` est nul : tout est gagné sauf les niveaux, personne ne perd de PV, et le reste de la run avance comme à
   chaque game (affinité, repos, météo). Du code qui lit une game valide ne suppose donc jamais un champion de la run. Les bans viennent de
   `LoLGameTeam.BannedChampionIds` (nul sur une game importée avant la 9.3.0 : personne n'est alors tenu pour banni) ; pendant la game, de
-  `Unavailable`, que l'app a lu dans la sélection. Un pick adverse n'enlève un champion qu'en draft (`IsDraft`).
+  `Unavailable` et `TeamBans`, que l'app a lus dans la sélection. **Un ban du joueur lui-même n'excuse rien** (règle de l'utilisateur, `Unpickable`) :
+  Riot ne dit que le côté d'un ban, l'app dit lequel est le sien (`OwnBan`, retenu dans `LiveSkins`) ; sans elle, aucun ban de son côté n'excuse. Un pick adverse n'enlève un champion qu'en draft (`IsDraft`).
 - **LP d'une game** : une game classée compte dès qu'elle est importée (victoire, niveaux, MVP, or, drops, capture) ;
   sans les LP de Riot (`RankChange`), elle est marquée `LpPending` et `PokelolEngine.SettleLp` lui rend ensuite son
   rang, les LP du champion, les rounds tous les `RoundEveryLP`, les badges et Challenger. Les games en attente se
@@ -460,7 +466,8 @@ Persistence`.
 - **Une seule instance en prod** : les files (coach, Valorant), les verrous de run PokeLoL et les caches vivent
   en mémoire. Plusieurs conteneurs casseraient tout ça. Derrière le verrou, `PokelolRun.RowVersion` refuse une
   écriture faite depuis une lecture périmée (409 via `[PokelolErrors]`) : une run se relit **sous** son verrou
-  et s'enregistre avant de le rendre.
+  et s'enregistre avant de le rendre. Ce qui vient d'un autre site (Data Dragon, OP.GG, Riot Universe) se lit **avant** de le
+  prendre (`IPokelolRunService.WarmUp`).
 - `BACKGROUND_JOBS_DISABLED=true` coupe tous les jobs de fond. **Obligatoire** pour toute instance lancée à
   côté de la prod sur la même base — un `launchSettings.json` local peut pointer sur la base de prod.
 - Un job de fond attrape et logue l'erreur de chaque tick : une exception qui sort d'un `ExecuteAsync` arrête

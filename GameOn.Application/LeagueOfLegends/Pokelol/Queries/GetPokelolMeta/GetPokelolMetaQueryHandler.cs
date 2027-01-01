@@ -76,6 +76,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMeta
                 ShopItems = PokelolRuleBook.ShopItems.ToList(),
                 LootItems = PokelolRuleBook.Loot.Select(x => x.Item).ToList(),
                 HeldItems = PokelolEngine.HeldItems.ToList(),
+                HeldGames = PokelolEngine.HeldGames,
+                RevengeGold = PokelolEngine.RevengeGold,
                 Paths = PokelolEngine.Paths.ToList(),
                 RegionWeathers = PokelolEngine.RegionWeathers(),
                 LevelPerks = PokelolRuleBook.LevelPerksOf(PokelolEngine.CurrentVersion),

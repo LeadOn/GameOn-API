@@ -62,7 +62,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolPokedex
         /// <inheritdoc/>
         public async Task<PokelolPokedexDto?> Handle(GetPokelolPokedexQuery request, CancellationToken cancellationToken)
         {
-            var player = await this.context.Players.AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.PlayerId, cancellationToken);
+            var player = await this.context.Players.AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.PlayerId && x.PokelolAccess, cancellationToken);
             if (player is null)
             {
                 return null;

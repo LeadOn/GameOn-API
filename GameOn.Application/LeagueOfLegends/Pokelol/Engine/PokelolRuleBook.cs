@@ -294,7 +294,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 rules.ShinyOdds = defaults.ShinyOdds;
                 (rules.PcAccessMin, rules.PcAccessMax) = (defaults.PcAccessMin, defaults.PcAccessMax);
                 rules.RestGames = defaults.RestGames;
-                rules.Prices = ShopItems.ToDictionary(item => item.Id, item => item.Price);
+                rules.Prices = Priced().ToDictionary(item => item.Id, item => item.Price);
             }
 
             Rebalance(rules);
@@ -347,7 +347,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="rules">Rules.</param>
         /// <param name="champion">Champion.</param>
         /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
-        public static void Decay(PokelolRules rules, PokelolChampion champion, ISet<string>? ownedChampions)
+        /// <param name="soothed">Whether it held the Soothe Bell.</param>
+        public static void Decay(PokelolRules rules, PokelolChampion champion, ISet<string>? ownedChampions, bool soothed = false)
         {
             if (champion.Affinity <= 0)
             {
@@ -356,7 +357,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return;
             }
 
-            if (DecaysAtHalf(rules, champion, ownedChampions) || champion.Held?.Id == "sootheBell")
+            if (DecaysAtHalf(rules, champion, ownedChampions) || soothed)
             {
                 champion.HalfDecay = !champion.HalfDecay;
                 if (champion.HalfDecay)
@@ -389,16 +390,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="played">Champion played.</param>
+        /// <param name="launchedOn">When the game started.</param>
         /// <returns>The factor.</returns>
-        public static int DropFactor(PokelolRunState run, PokelolChampion? played)
+        public static int DropFactor(PokelolRunState run, PokelolChampion? played, DateTime launchedOn)
         {
             if (played is null || run.Version < PokelolEngine.RulesV6)
             {
                 return 1;
             }
 
-            var sky = PokelolEngine.RegionEffect(run, played)?.Id switch { "hunt" => 2, "lost" => 0, _ => 1 };
-            return sky * (played.Shiny ? run.Rules.ShinyDropFactor : 1) * (played.Held?.Id == "scopeLens" ? 2 : 1);
+            var sky = PokelolEngine.RegionEffect(run, played, launchedOn)?.Id switch { "hunt" => 2, "lost" => 0, _ => 1 };
+            return sky * (played.Shiny ? run.Rules.ShinyDropFactor : 1) * (PokelolEngine.HeldIn(played, launchedOn) == "scopeLens" ? 2 : 1);
         }
 
         /// <summary>
@@ -517,6 +519,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             r.CenterMax = Clamp(r.CenterMax, r.CenterMin, 50);
             r.DaycareMin = Clamp(r.DaycareMin, 1, 100);
             r.DaycareMax = Clamp(r.DaycareMax, r.DaycareMin, 100);
+            r.CrossroadsMin = Clamp(r.CrossroadsMin, 1, 50);
+            r.CrossroadsMax = Clamp(r.CrossroadsMax, r.CrossroadsMin, 50);
+            r.MerchantMin = Clamp(r.MerchantMin, 1, 100);
+            r.MerchantMax = Clamp(r.MerchantMax, r.MerchantMin, 100);
             r.PcTrapChance = Clamp(r.PcTrapChance, 0, 100);
             r.ShinyDropFactor = Clamp(r.ShinyDropFactor, 1, 20);
             var chances = r.WeatherChances ?? new Dictionary<string, int>();
@@ -526,19 +532,19 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             r.LossGold = Clamp(r.LossGold, 0, 5000);
             r.KillGold = Clamp(r.KillGold, 0, 1000);
             r.Prices ??= new Dictionary<string, int>();
-            foreach (var item in ShopItems)
-            {
-                r.Prices[item.Id] = r.Prices.TryGetValue(item.Id, out var price) ? Clamp(price, 0, 100000) : item.Price;
-            }
-
-            foreach (var unknown in r.Prices.Keys.Where(k => ShopItems.All(i => i.Id != k)).ToList())
-            {
-                r.Prices.Remove(unknown);
-            }
+            r.Prices = Priced().ToDictionary(item => item.Id, item => Clamp(PriceOf(r, item), 0, 100000));
 
             r.Queues = ModeQueues(mode).ToList();
             return r;
         }
+
+        /// <summary>
+        /// The price of an item under a run's rules: the shop's, or the merchant's for an item to hold.
+        /// </summary>
+        /// <param name="rules">Rules.</param>
+        /// <param name="item">Item.</param>
+        /// <returns>The price.</returns>
+        public static int PriceOf(PokelolRules rules, PokelolShopItem item) => rules.Prices.GetValueOrDefault(item.Id, item.Price);
 
         /// <summary>
         /// Normalises a mode name.
@@ -750,6 +756,18 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <returns>True when a game played with it does not count.</returns>
         public static bool IsBlocked(PokelolRunState run, PokelolChampion? champion, ISet<string>? ownedChampions = null, ISet<string>? gone = null)
             => IsOut(champion) && HasOtherPlayable(run, champion!, ownedChampions, gone);
+
+        /// <summary>
+        /// The champions the player could not pick in a game. The one they banned themselves does not count: it was theirs to keep. As
+        /// Riot only says which side made a ban, and not who, every ban of their side may be theirs until the desktop app, which
+        /// reads the champion select, tells which one is.
+        /// </summary>
+        /// <param name="gone">Keys of the champions banned by the other side, or picked by someone else.</param>
+        /// <param name="teamBans">Keys of the champions the player's side banned.</param>
+        /// <param name="ownBan">Key of the champion the player banned, null when unknown.</param>
+        /// <returns>The keys.</returns>
+        public static HashSet<string> Unpickable(IEnumerable<string> gone, IEnumerable<string> teamBans, string? ownBan)
+            => gone.Concat(teamBans.Where(key => ownBan is not null && key != ownBan)).ToHashSet();
 
         /// <summary>
         /// Whether the player had to play off the team (from rules version 6): the team has living champions, and none could be
@@ -1055,5 +1073,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         // A support is not asked for kills: twice as many assists do.
         private static double SupportAssists(double kills) => kills * 2;
+
+        // What the rules set a price for: the shop's items, and those the merchant sells to hold.
+        private static IEnumerable<PokelolShopItem> Priced() => ShopItems.Concat(PokelolEngine.HeldItems);
     }
 }

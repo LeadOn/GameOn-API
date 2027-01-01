@@ -73,6 +73,16 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public List<PokelolShopItem> HeldItems { get; set; } = new List<PokelolShopItem>();
 
         /// <summary>
+        /// Gets or sets how many games that count a champion keeps the item it was given.
+        /// </summary>
+        public int HeldGames { get; set; }
+
+        /// <summary>
+        /// Gets or sets the gold the revenge on the nemesis pays, while the shop is open.
+        /// </summary>
+        public int RevengeGold { get; set; }
+
+        /// <summary>
         /// Gets or sets the paths of a crossroads.
         /// </summary>
         public List<PokelolPathInfo> Paths { get; set; } = new List<PokelolPathInfo>();

@@ -84,6 +84,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         }
 
         /// <inheritdoc/>
+        public async Task WarmUp(CancellationToken cancellationToken)
+        {
+            await this.skinValues.Get(await this.dataDragon.GetCatalog(cancellationToken), cancellationToken);
+            await this.traits.Get(cancellationToken);
+        }
+
+        /// <inheritdoc/>
         public async Task<PokelolContext> CreateContext(int playerId, string? puuid, CancellationToken cancellationToken)
         {
             var catalog = await this.dataDragon.GetCatalog(cancellationToken);
@@ -128,6 +135,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <inheritdoc/>
         public async Task<PokelolActionResultDto> Act(int runId, int playerId, bool keepUndo, Func<PokelolRunState, PokelolContext, PokelolOutcome> action, CancellationToken cancellationToken)
         {
+            await this.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
                 var entity = await this.LoadOwned(runId, playerId, cancellationToken);
@@ -182,6 +190,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
                 var entity = await this.Load(runId, cancellationToken);
+                if (!entity.Player.PokelolAccess)
+                {
+                    throw new PokelolEngineException($"{entity.Player.Nickname} n’a plus accès à PokeLoL : ses tombes ne reçoivent plus de fleurs.", 409, PokelolErrorCodes.Conflict);
+                }
+
                 var run = Read(entity);
                 PokelolEngine.LeaveFlower(run, uid, visitor.Id, visitor.Nickname, DateTime.UtcNow);
                 entity.State = PokelolJson.Write(run);
@@ -205,6 +218,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <inheritdoc/>
         public async Task<bool> DrawPendingSkins(int runId, string puuid, CancellationToken cancellationToken)
         {
+            await this.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
                 var entity = await this.context.PokelolRuns.FirstOrDefaultAsync(x => x.Id == runId, cancellationToken);
@@ -346,6 +360,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 await this.Refresh(head.PlayerId, cancellationToken);
             }
 
+            await this.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
                 var entity = await this.Load(runId, cancellationToken);
