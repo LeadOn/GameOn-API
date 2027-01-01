@@ -243,7 +243,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 var newStreak = g.Win && run.Rules.StreakBonus && PokelolRuleBook.StreakBonus(g.Streak, targetVersion) is { Gold: > 0 } ns ? ns.Gold : 0;
                 var gameNew = (g.Win ? run.Rules.WinGold : run.Rules.LossGold)
                     + (g.Kills * run.Rules.KillGold)
-                    + (g.Mvp ? run.Rules.MvpGold : 0);
+                    + (g.Mvp ? run.Rules.MvpGold : g.Ace ? run.Rules.AceGold : 0);
                 newEarned += gameNew + newStreak;
             }
 

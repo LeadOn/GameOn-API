@@ -72,5 +72,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// Gets or sets the kill participation, in percent.
         /// </summary>
         public double KillParticipation { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many dragons, heralds, barons and turrets the player took part in, null when Riot did not tell.
+        /// </summary>
+        public int? Objectives { get; set; }
     }
 }

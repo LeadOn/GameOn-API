@@ -111,6 +111,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Level { get; set; } = 1;
 
         /// <summary>
+        /// Gets or sets a value indicating whether it is halfway to the next level: a defeat is worth half a level from
+        /// rules version 6 (a whole one for the best of the losers), the second one raises it.
+        /// </summary>
+        public bool HalfLevel { get; set; }
+
+        /// <summary>
         /// Gets or sets the status: alive, dead (lost a game), gone (left from neglect), traded (given to another
         /// player's run, see <see cref="TradedWith"/>) or stolen (by Team Rocket, for a while: it keeps its place in the
         /// team, see <see cref="PokelolRunState.Rocket"/>).
@@ -267,5 +273,30 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// its next one (from rules version 6).
         /// </summary>
         public bool ExtraItemsOpen { get; set; }
+
+        /// <summary>
+        /// Gets or sets the region slug (Riot Universe), null while unknown or for a champion without one: what the weather does to it goes by it.
+        /// </summary>
+        public string? Region { get; set; }
+
+        /// <summary>
+        /// Gets or sets the item it holds (from rules version 6), null without one.
+        /// </summary>
+        public PokelolHeldItem? Held { get; set; }
+
+        /// <summary>
+        /// Gets or sets what its grave says, written once from what it lived when it falls.
+        /// </summary>
+        public string? Epitaph { get; set; }
+
+        /// <summary>
+        /// Gets or sets the flowers other players left on its grave, one each.
+        /// </summary>
+        public List<PokelolFlower> Flowers { get; set; } = new List<PokelolFlower>();
+
+        /// <summary>
+        /// Gets or sets the game in which the champion it fell to was avenged on, null until then.
+        /// </summary>
+        public int? AvengedGame { get; set; }
     }
 }

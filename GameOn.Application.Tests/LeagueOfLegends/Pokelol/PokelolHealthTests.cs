@@ -75,6 +75,100 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// A defeat is half a level, whatever the game is worth: the second one raises the champion, with what the level brings,
+        /// and a win in between leaves the half as it is.
+        /// </summary>
+        [Fact]
+        public void ADefeatIsHalfALevel()
+        {
+            var (run, annie) = Run();
+            run.NextEvent = new PokelolGameEvent { Kind = "doubleXp", Label = "Double XP" };
+            var rec = Play(run, Annie, win: false);
+            Assert.Equal((1, true), (annie.Level, annie.HalfLevel));
+            Assert.Equal((true, 0, null), (rec.HalfLevel, rec.Xp, rec.LevelUp));
+
+            rec = Play(run, Annie, win: true);
+            Assert.Equal((2, true, false), (annie.Level, annie.HalfLevel, rec.HalfLevel));
+
+            annie.Level = 19;
+            rec = Play(run, Annie, win: false);
+            Assert.Equal((20, false, 1), (annie.Level, annie.HalfLevel, run.Inventory["potion"]));
+            Assert.Equal((true, 1, 20), (rec.HalfLevel, rec.Xp, rec.LevelUp));
+        }
+
+        /// <summary>
+        /// No half level past the last one, for a build not respected, nor on a run of older rules.
+        /// </summary>
+        [Fact]
+        public void ADefeatDoesNotAlwaysGiveHalfALevel()
+        {
+            var (run, annie) = Run();
+            (annie.Level, annie.HalfLevel) = (run.Rules.MaxLevel - 1, true);
+            Play(run, Annie, win: true);
+            Assert.Equal((run.Rules.MaxLevel, false), (annie.Level, annie.HalfLevel));
+            Assert.False(Play(run, Annie, win: false).HalfLevel);
+            Assert.False(annie.HalfLevel);
+
+            var (strict, strictAnnie) = Run();
+            (strict.Rules.CheckBuild, strict.Rules.BuildPenalty) = (true, "noReward");
+            var game = Game(strict, Annie, win: false, 0, null);
+            game.Me.Items = Second.ToList();
+            var rec = PokelolEngine.ApplyGame(strict, game, Context()).Game!;
+            Assert.Equal(("noReward", 0, false), (rec.BuildPenalty, rec.Gold, strictAnnie.HalfLevel));
+
+            var (older, olderAnnie) = Run(PokelolEngine.RulesV5);
+            older.Rules.DefeatKills = false;
+            Play(older, Annie, win: false);
+            Assert.False(olderAnnie.HalfLevel);
+        }
+
+        /// <summary>
+        /// A defeat pays 25 gold, 25 more to the best of the losers, who gains a whole level too; an older run gives nothing for that.
+        /// </summary>
+        /// <param name="version">Rules version of the run.</param>
+        /// <param name="ace">Whether the player was the best of the losers.</param>
+        /// <param name="gold">What the game pays.</param>
+        /// <param name="level">The level of the champion after it, which was halfway to the second.</param>
+        /// <param name="half">Whether it is still halfway to the next.</param>
+        [Theory]
+        [InlineData(PokelolEngine.RulesV6, false, 25, 2, false)]
+        [InlineData(PokelolEngine.RulesV6, true, 50, 2, true)]
+        [InlineData(PokelolEngine.RulesV5, true, 25, 1, true)]
+        public void ADefeatPaysALittle(int version, bool ace, int gold, int level, bool half)
+        {
+            var (run, annie) = Run(version);
+            annie.HalfLevel = true;
+            var game = Game(run, Annie, win: false, 0, null);
+            game.Ace = ace;
+
+            var rec = PokelolEngine.ApplyGame(run, game, Context()).Game!;
+
+            Assert.Equal((gold, gold), (rec.Gold, run.Gold));
+            Assert.Equal((level, half), (annie.Level, annie.HalfLevel));
+        }
+
+        /// <summary>
+        /// With a teammate AFK a death costs 2 health points, as in a win: whatever the defeat, a surrender included.
+        /// </summary>
+        /// <param name="surrender">Whether the team gave up.</param>
+        /// <param name="ace">Whether the player was the best of the losers.</param>
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void AnAfkTeammateMakesDeathsCheaper(bool surrender, bool ace)
+        {
+            var (run, annie) = Run();
+            var game = Game(run, Annie, win: false, 3, null);
+            (game.AfkTeammate, game.Surrender, game.Ace) = (true, surrender, ace);
+
+            var rec = PokelolEngine.ApplyGame(run, game, Context()).Game!;
+
+            Assert.True(rec.AfkTeammate);
+            Assert.Equal((1, 6, 44), (rec.Wounds!.Factor, rec.Wounds.Lost, annie.Hp));
+        }
+
+        /// <summary>
         /// A team change is used before the next game or lost; a game already launched when it came takes nothing away.
         /// </summary>
         [Fact]
@@ -276,21 +370,26 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var (run, annie) = Run();
             (annie.EvolutionStage, annie.Hp) = (1, 40);
             (run.Rules.Revision, run.Rules.MvpGold, run.Rules.MaxLevel, run.Rules.Prices["revive"]) = (6, 10, 10, 500);
-            run.Rules.Prices["potion"] = 100;
+            (run.Rules.LossGold, run.Rules.Prices["potion"]) = (0, 150);
 
             var read = PokelolJson.ReadRun(PokelolJson.Write(run));
             Assert.Equal((50, 100, 8, 750), (read.Rules.MvpGold, read.Rules.MaxLevel, read.Rules.WeatherChances["sun"], read.Rules.Prices["revive"]));
-            Assert.Equal(150, read.Rules.Prices["potion"]);
+            Assert.Equal((25, 100), (read.Rules.LossGold, read.Rules.Prices["potion"]));
             Assert.Equal(new int?[] { 65, 50 }, read.Champions.Take(2).Select(c => c.Hp));
 
-            read.Rules.MvpGold = 20;
+            // One that had the balance of 2026-12-30 already takes the price of a potion and the gold of a defeat alone.
+            (read.Rules.Revision, read.Rules.MvpGold, read.Rules.LossGold, read.Rules.Prices["potion"]) = (8, 20, 0, 150);
             read = PokelolJson.ReadRun(PokelolJson.Write(read));
-            Assert.Equal((20, 65), (read.Rules.MvpGold, read.Champions[0].Hp));
+            Assert.Equal((20, 25, 100), (read.Rules.MvpGold, read.Rules.LossGold, read.Rules.Prices["potion"]));
+
+            read.Rules.Prices["potion"] = 120;
+            read = PokelolJson.ReadRun(PokelolJson.Write(read));
+            Assert.Equal((120, 65), (read.Rules.Prices["potion"], read.Champions[0].Hp));
 
             var (older, _) = Run(PokelolEngine.RulesV5);
-            (older.Rules.Revision, older.Rules.MvpGold, older.Rules.MaxLevel) = (5, 10, 10);
+            (older.Rules.Revision, older.Rules.MvpGold, older.Rules.LossGold, older.Rules.MaxLevel) = (5, 10, 0, 10);
             older = PokelolJson.ReadRun(PokelolJson.Write(older));
-            Assert.Equal((10, 10, 5), (older.Rules.MvpGold, older.Rules.MaxLevel, older.Rules.Revision));
+            Assert.Equal((10, 0, 10, 5), (older.Rules.MvpGold, older.Rules.LossGold, older.Rules.MaxLevel, older.Rules.Revision));
         }
 
         /// <summary>
@@ -385,13 +484,13 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// A potion gives 20 health points back, to the PC too, never over the most.
+        /// A potion gives 30 health points back, to the PC too, never over the most.
         /// </summary>
         [Fact]
         public void APotionHeals()
         {
             var (run, annie) = Run();
-            run.Gold = 450;
+            run.Gold = 300;
             PokelolEngine.BuyItem(run, "potion", null, Context());
             PokelolEngine.BuyItem(run, "potion", null, Context());
             PokelolEngine.BuyItem(run, "potion", null, Context());
@@ -402,9 +501,41 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             run.Pc.Add(annie.Uid);
             annie.Hp = 15;
             Use(run, "potion", annie);
-            Assert.Equal(35, annie.Hp);
+            Assert.Equal(45, annie.Hp);
             Use(run, "potion", annie);
             Assert.Equal(50, annie.Hp);
+        }
+
+        /// <summary>
+        /// A full restore, sold 250, gives 40 health points back and cures any status, even at full health; a potion cures nothing.
+        /// </summary>
+        /// <param name="kind">What the champion suffers from.</param>
+        [Theory]
+        [InlineData("poison")]
+        [InlineData("burn")]
+        [InlineData("freeze")]
+        public void AFullRestoreHealsAndCures(string kind)
+        {
+            var (run, annie) = Run();
+            run.Gold = 500;
+            PokelolEngine.BuyItem(run, "fullRestore", null, Context());
+            PokelolEngine.BuyItem(run, "fullRestore", null, Context());
+            Assert.Equal(0, run.Gold);
+            Assert.Throws<PokelolEngineException>(() => Use(run, "fullRestore", annie));
+
+            run.Inventory["potion"] = 1;
+            (annie.Hp, annie.Ailment) = (5, new PokelolAilment { Kind = kind, Left = 3 });
+            Use(run, "potion", annie);
+            Assert.Equal((35, kind), (annie.Hp, annie.Ailment?.Kind));
+
+            annie.Hp = 5;
+            Use(run, "fullRestore", annie);
+            Assert.Equal((45, null), (annie.Hp, annie.Ailment));
+
+            (annie.Hp, annie.Ailment) = (50, new PokelolAilment { Kind = kind, Left = 3 });
+            Use(run, "fullRestore", annie);
+            Assert.Equal((50, null), (annie.Hp, annie.Ailment));
+            Assert.Throws<PokelolEngineException>(() => PokelolEngine.BuyItem(Run(PokelolEngine.RulesV5).Run, "fullRestore", null, Context()));
         }
 
         /// <summary>
@@ -521,15 +652,15 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// With the default rules three wins pay a potion and fifteen a revive; an admin's defaults saved before take them, and
+        /// With the default rules two wins pay a potion and fifteen a revive; an admin's defaults saved before take them, and
         /// keep what else was chosen.
         /// </summary>
         [Fact]
         public void GoldIsScarce()
         {
             var rules = PokelolRuleBook.DefaultRules();
-            Assert.Equal((3 * rules.WinGold, 15 * rules.WinGold), (rules.Prices["potion"], rules.Prices["revive"]));
-            Assert.Equal((0, 0, 250), (rules.LossGold, rules.KillGold, rules.ShinyOdds));
+            Assert.Equal((2 * rules.WinGold, 15 * rules.WinGold), (rules.Prices["potion"], rules.Prices["revive"]));
+            Assert.Equal((25, 25, 0, 250), (rules.LossGold, rules.AceGold, rules.KillGold, rules.ShinyOdds));
 
             var saved = PokelolRuleBook.FillNewRules(new PokelolRules { Revision = 5, LeaveChances = new List<int>(), WinGold = 100, KillGold = 10, ShinyOdds = 1000, EventChance = 40, Prices = new Dictionary<string, int> { ["revive"] = 2000 } });
             Assert.Equal((50, 0, 250, 750, 40), (saved.WinGold, saved.KillGold, saved.ShinyOdds, saved.Prices["revive"], saved.EventChance));
@@ -673,13 +804,13 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             PokelolEngine.WearSkin(run, annie.Uid, 0, ctx.Catalog);
             Assert.Throws<PokelolEngineException>(() => PokelolEngine.WearSkin(run, annie.Uid, 101, ctx.Catalog));
 
-            Assert.Equal(2, PokelolRuleBook.DropFactor(run, annie));
+            Assert.Equal(2, PokelolRuleBook.DropFactor(run, annie, DateTime.UtcNow));
             Assert.Equal(6, PokelolRuleBook.KillDropChanceAt(run.Rules, 2, 2));
 
             var (old, oldAnnie) = Run(PokelolEngine.RulesV5);
             oldAnnie.Shiny = true;
             Assert.Null(PokelolEngine.FreeSkins(old, oldAnnie, ctx.Catalog));
-            Assert.Equal(1, PokelolRuleBook.DropFactor(old, oldAnnie));
+            Assert.Equal(1, PokelolRuleBook.DropFactor(old, oldAnnie, DateTime.UtcNow));
         }
 
         /// <summary>
@@ -905,6 +1036,132 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 edited.Weather = sky;
                 Assert.Throws<PokelolEngineException>(() => PokelolAdminEdits.Settle(run, edited, null, DateTime.UtcNow));
             }
+        }
+
+        /// <summary>
+        /// Nobody of the team can be picked, one banned and the others not owned: the game played with another champion counts and
+        /// brings everything but levels, won or lost, and costs nobody health points.
+        /// </summary>
+        /// <param name="win">Whether the game is won.</param>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AGameOffTheTeamCountsWhenNobodyCouldBePicked(bool win)
+        {
+            var (run, annie) = Run();
+            run.NextEvent = new PokelolGameEvent { Kind = "objective", Type = "deathless", Label = "Sans mourir", Reward = "loot" };
+            var (ctx, game) = OffTeam(run, win, banned: Annie);
+            (game.Mvp, game.Ace, game.LpPending) = (win, !win, true);
+
+            var rec = PokelolEngine.ApplyGame(run, game, ctx).Game!;
+
+            Assert.True(rec.Valid);
+            Assert.Null(rec.Uid);
+            Assert.Equal("Annie (banni), Garen (non possédé), Ahri (non possédé)", rec.OffTeam);
+            Assert.Equal((1, win ? 1 : 0, win ? 100 : 50), (run.ValidGames, run.Streak, rec.Gold));
+            Assert.Equal((0, null, false), (rec.Xp, rec.LevelUp, rec.HalfLevel));
+            Assert.All(run.Champions, c => Assert.Equal((1, false, 50, 0), (c.Level, c.HalfLevel, c.Hp, c.Stats.Games)));
+            Assert.False(rec.Died);
+            Assert.Equal(annie.Uid, run.Team[0]);
+
+            PokelolEngine.SettleLp(run, rec, win ? 20 : -20, null, DateTime.UtcNow);
+            Assert.Equal(win ? 20 : 0, run.Rounds.Progress);
+        }
+
+        /// <summary>
+        /// Off the team, a game does not count while someone of the team could be picked, while nothing says otherwise (bans or owned
+        /// champions unknown), with nobody left alive in the team, or on a run of older rules.
+        /// </summary>
+        [Fact]
+        public void AGameOffTheTeamDoesNotCountByChoice()
+        {
+            bool Counts(Action<PokelolRunState, PokelolContext, PokelolNormalizedGame> change, int version = PokelolEngine.RulesV6)
+            {
+                var (run, _) = Run(version);
+                var (ctx, game) = OffTeam(run, true, banned: Annie);
+                change(run, ctx, game);
+                var rec = PokelolEngine.ApplyGame(run, game, ctx).Game!;
+                Assert.Equal(rec.Valid, rec.OffTeam is not null);
+                return rec.Valid;
+            }
+
+            Assert.True(Counts((_, _, _) => { }));
+            Assert.True(Counts((_, _, game) => (game.EnemyBans, game.Taken) = (new HashSet<string>(), new HashSet<string> { Annie })));
+            Assert.False(Counts((_, _, game) => game.EnemyBans.Clear()));
+            Assert.False(Counts((_, ctx, _) => ctx.OwnedChampions = null));
+            Assert.False(Counts((run, _, _) => run.Team.Clear()));
+            Assert.False(Counts((_, _, _) => { }, PokelolEngine.RulesV5));
+        }
+
+        /// <summary>
+        /// A ban of the player's own never excuses a game off the team. Riot only gives the side of a ban: without the desktop app to
+        /// say which one was the player's, a ban of their side excuses nothing either.
+        /// </summary>
+        /// <param name="ownBan">The champion the app saw the player ban.</param>
+        /// <param name="counts">Whether the game counts.</param>
+        /// <param name="reason">Why it does not.</param>
+        [Theory]
+        [InlineData(Annie, false, "Teemo n’est pas dans l’équipe (tu as banni Annie toi-même)")]
+        [InlineData(Lux, true, null)]
+        [InlineData(null, false, "Teemo n’est pas dans l’équipe (ton équipe a banni Annie : sans l’app à jour, impossible de savoir si c’est toi)")]
+        public void TheOwnBanExcusesNothing(string? ownBan, bool counts, string? reason)
+        {
+            var (run, _) = Run();
+            var (ctx, game) = OffTeam(run, false, banned: Lux);
+            game.TeamBans.Add(Annie);
+            run.LiveSkins = new PokelolLiveSkins { GameId = game.GameId, OwnBan = ownBan };
+
+            var rec = PokelolEngine.ApplyGame(run, game, ctx).Game!;
+
+            Assert.Equal((counts, reason), (rec.Valid, rec.InvalidReason));
+            Assert.Equal(counts ? 1 : 0, run.ValidGames);
+        }
+
+        /// <summary>
+        /// Banning one's own healthy champion does not free the one resting.
+        /// </summary>
+        [Fact]
+        public void TheOwnBanFreesNobody()
+        {
+            var (run, _) = Run();
+            var (ctx, game) = OffTeam(run, true, banned: Lux);
+            ctx.OwnedChampions!.Add(Garen);
+            run.Champions[1].RestLeft = 2;
+            game.Me.ChampionKey = Garen;
+            game.TeamBans.Add(Annie);
+            run.LiveSkins = new PokelolLiveSkins { GameId = game.GameId, OwnBan = Annie };
+
+            Assert.False(PokelolEngine.ApplyGame(run, game, ctx).Game!.Valid);
+        }
+
+        /// <summary>
+        /// The only teammate fit to play is banned: the one resting may play, and nobody has to play it.
+        /// </summary>
+        /// <param name="key">Champion played.</param>
+        /// <param name="uid">The run's champion the game goes to.</param>
+        [Theory]
+        [InlineData(Garen, "c2")]
+        [InlineData(Teemo, null)]
+        public void ABanFreesTheChampionResting(string key, string? uid)
+        {
+            var (run, _) = Run();
+            var (ctx, game) = OffTeam(run, true, banned: Annie);
+            ctx.OwnedChampions!.Add(Garen);
+            run.Champions[1].RestLeft = 2;
+            game.Me.ChampionKey = key;
+
+            var rec = PokelolEngine.ApplyGame(run, game, ctx).Game!;
+
+            Assert.Equal((true, uid), (rec.Valid, rec.Uid));
+        }
+
+        // A game with Teemo, who is not in the run, by a player who owns Annie alone of the team.
+        private static (PokelolContext Context, PokelolNormalizedGame Game) OffTeam(PokelolRunState run, bool win, string banned)
+        {
+            var (ctx, game) = (Context(), Game(run, Teemo, win, 3, null));
+            ctx.OwnedChampions = new HashSet<string> { Annie };
+            game.EnemyBans.Add(banned);
+            return (ctx, game);
         }
 
         private static PokelolBuildCheck Build(PokelolRunState run, List<int> items, string key = Annie)

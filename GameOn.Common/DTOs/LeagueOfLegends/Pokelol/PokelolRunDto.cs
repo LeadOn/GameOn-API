@@ -127,5 +127,20 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the weather over the next games; null under a clear sky, and always before rules version 6.
         /// </summary>
         public PokelolWeatherDto? Weather { get; set; }
+
+        /// <summary>
+        /// Gets or sets in how many games the team reaches the next crossroads; null while one is open or a path is followed, and before rules version 6.
+        /// </summary>
+        public int? CrossroadsIn { get; set; }
+
+        /// <summary>
+        /// Gets or sets in how many games the team meets the travelling merchant; null while he is there and before rules version 6.
+        /// </summary>
+        public int? MerchantIn { get; set; }
+
+        /// <summary>
+        /// Gets or sets the nemesis, null without one.
+        /// </summary>
+        public PokelolNemesis? Nemesis { get; set; }
     }
 }

@@ -39,6 +39,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public bool Surrender { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the player's team lost with one of their teammates AFK, as Riot tells it.
+        /// </summary>
+        public bool AfkTeammate { get; set; }
+
+        /// <summary>
         /// Gets or sets when the game ended.
         /// </summary>
         public DateTime EndedOn { get; set; }
@@ -57,6 +62,21 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// Gets or sets the enemies.
         /// </summary>
         public List<PokelolNormalizedEnemy> Enemies { get; set; } = new List<PokelolNormalizedEnemy>();
+
+        /// <summary>
+        /// Gets or sets the keys of the champions the other side banned, empty when unknown.
+        /// </summary>
+        public HashSet<string> EnemyBans { get; set; } = new HashSet<string>();
+
+        /// <summary>
+        /// Gets or sets the keys of the champions the player's side banned, the player's own ban among them, empty when unknown.
+        /// </summary>
+        public HashSet<string> TeamBans { get; set; } = new HashSet<string>();
+
+        /// <summary>
+        /// Gets or sets the keys of the champions the player could not pick because someone else played them.
+        /// </summary>
+        public HashSet<string> Taken { get; set; } = new HashSet<string>();
 
         /// <summary>
         /// Gets or sets the LP won or lost, when the API could pin them on this game.

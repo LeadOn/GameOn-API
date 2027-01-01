@@ -66,5 +66,30 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the build archetypes.
         /// </summary>
         public List<string> Archetypes { get; set; } = new List<string>();
+
+        /// <summary>
+        /// Gets or sets the items a champion may hold, never in the shop.
+        /// </summary>
+        public List<PokelolShopItem> HeldItems { get; set; } = new List<PokelolShopItem>();
+
+        /// <summary>
+        /// Gets or sets how many games that count a champion keeps the item it was given.
+        /// </summary>
+        public int HeldGames { get; set; }
+
+        /// <summary>
+        /// Gets or sets the gold the revenge on the nemesis pays, while the shop is open.
+        /// </summary>
+        public int RevengeGold { get; set; }
+
+        /// <summary>
+        /// Gets or sets the paths of a crossroads.
+        /// </summary>
+        public List<PokelolPathInfo> Paths { get; set; } = new List<PokelolPathInfo>();
+
+        /// <summary>
+        /// Gets or sets what each weather does to the champions of a region, by region slug, then by weather.
+        /// </summary>
+        public Dictionary<string, Dictionary<string, PokelolRegionEffect>> RegionWeathers { get; set; } = new Dictionary<string, Dictionary<string, PokelolRegionEffect>>();
     }
 }

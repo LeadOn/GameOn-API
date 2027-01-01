@@ -104,6 +104,12 @@ namespace GameOn.Domain
         public bool FirstHorde { get; set; }
 
         /// <summary>
+        /// Gets or sets the champions this team banned (Riot IDs), comma-separated; null on a game imported before they were
+        /// stored, and on a custom game.
+        /// </summary>
+        public string? BannedChampionIds { get; set; }
+
+        /// <summary>
         /// Gets or sets the game this team belongs to.
         /// </summary>
         [JsonIgnore]

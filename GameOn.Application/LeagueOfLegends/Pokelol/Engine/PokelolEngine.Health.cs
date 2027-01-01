@@ -70,32 +70,40 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             => GamesLeft(run, "center", run.Rules.CenterMin, run.Rules.CenterMax, run.LastCenter);
 
         // What the game takes from the champion played: its deaths, more in a defeat (less for the best player of the losing
-        // team) and more still in a surrender, then the poison or the burn it already had. Dead for good at 0, won or lost.
+        // team) and more still in a surrender, but no more than in a win with a teammate AFK, then the poison or the burn it
+        // already had. Dead for good at 0, won or lost.
         private static void TakeDamage(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
             var r = run.Rules;
-            var hurt = new PokelolWounds { Factor = rec.Win ? 1 : rec.Surrender ? r.SurrenderHpFactor : rec.Ace ? Math.Min(r.AceHpFactor, r.DefeatHpFactor) : r.DefeatHpFactor };
-            var dodge = rec.Weather == "fog" ? Math.Max(r.DodgeChance, PokelolRuleBook.FogDodgeChance) : r.DodgeChance;
-            var criticalChance = rec.Weather == "storm" ? Math.Max(r.CriticalChance, PokelolRuleBook.StormCriticalChance) : r.CriticalChance;
+            var hurt = new PokelolWounds { Factor = rec.Win || rec.AfkTeammate ? 1 : rec.Surrender ? r.SurrenderHpFactor : rec.Ace ? Math.Min(r.AceHpFactor, r.DefeatHpFactor) : r.DefeatHpFactor };
+            var sky = rec.Region?.Id;
+            var dodge = Chance(r.DodgeChance, (rec.Weather == "fog", PokelolRuleBook.FogDodgeChance), (sky == "dodge", SunDodgeChance), (sky == "shadow", ShadowDodgeChance), (rec.Held == "brightPowder", PowderDodgeChance), (sky == "lost", 0));
+            var criticalChance = Chance(r.CriticalChance, (rec.Weather == "storm", PokelolRuleBook.StormCriticalChance), (rec.Path == "grass", GrassCriticalChance), (sky == "insulated", 0));
+
+            // The first deaths are critical hits for sure: the lightning's, then the first to the nemesis.
+            var sure = sky == "insulated" ? 0 : (sky == "struck" ? 1 : 0) + (rec.Nemesis?.Struck == true ? 1 : 0);
             var units = 0;
             for (var n = 1; n <= rec.Deaths; n++)
             {
                 var roll = PokelolRandom.Hash01($"hit:{rec.GameId}:{n}") * 100;
-                if (roll < dodge)
+                if (n > sure && roll < dodge)
                 {
                     hurt.Dodges++;
                 }
                 else
                 {
-                    var critical = roll < dodge + criticalChance;
+                    var critical = n <= sure || roll < dodge + criticalChance;
                     hurt.Criticals += critical ? 1 : 0;
                     units += critical ? 2 : 1;
                 }
             }
 
-            hurt.Blizzard = rec.Weather == "blizzard" ? rec.Duration / AilmentSeconds : 0;
+            hurt.Blizzard = rec.Weather == "blizzard" && sky != "coldproof" ? rec.Duration / AilmentSeconds : 0;
+            hurt.Trial = rec.Trial is { Done: false } missed ? missed.Hp : 0;
             var before = played.Hp ?? MaxHp(run, played);
-            var hits = (units * r.DeathHp * hurt.Factor) + hurt.Blizzard;
+            var deaths = units * r.DeathHp * hurt.Factor;
+            deaths = !rec.Win && rec.Held == "assaultVest" ? (int)Math.Round(deaths * VestFactor) : deaths;
+            var hits = deaths + hurt.Blizzard + hurt.Trial;
 
             // The poison only works while the champion plays, the burn on the bench too (Burn). The poison never kills by itself,
             // it leaves one health point; the burn may kill.
@@ -108,6 +116,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             hurt.Lost = Math.Min(before, hits + hurt.Ailment);
+            if (hurt.Lost == before && rec.Held == "focusBand")
+            {
+                // It holds on by a thread, and the band breaks for good.
+                hurt.Lost--;
+                hurt.Saved = true;
+                played.Held = null;
+                toasts.Add(Toast("warn", $"{Short(played)} s’accroche !", "La Ceinture Force encaisse le coup fatal, puis se casse.", played.ChampionId));
+            }
+
             hurt.Left = before - hurt.Lost;
             played.Hp = hurt.Left;
             rec.Wounds = hurt;
@@ -116,10 +133,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 var parts = new[]
                 {
                     rec.Surrender ? "abandon" : null,
+                    rec.AfkTeammate ? "allié AFK" : null,
                     hurt.Criticals > 0 ? $"{hurt.Criticals} coup{Plural(hurt.Criticals)} critique{Plural(hurt.Criticals)}" : null,
                     hurt.Dodges > 0 ? $"{hurt.Dodges} esquive{Plural(hurt.Dodges)}" : null,
                     hurt.Ailment > 0 ? $"{hurt.Ailment} PV de {Ailments[ailment!.Kind].Name}" : null,
                     hurt.Blizzard > 0 ? $"{hurt.Blizzard} PV de blizzard" : null,
+                    hurt.Trial > 0 ? $"{hurt.Trial} PV de défi raté" : null,
+                    hurt.Saved ? "sauvé par la Ceinture Force" : null,
                 }.OfType<string>().ToList();
                 var details = parts.Count > 0 ? $" ({string.Join(", ", parts)})" : string.Empty;
                 Log(run, "damage", $"{Short(played)} perd {hurt.Lost} PV{details} : {hurt.Left}/{MaxHp(run, played)}", now, rec.No, played.Uid);
@@ -131,7 +151,36 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return;
             }
 
+            Recover(run, played, rec, now);
             CatchAilment(run, played, rec, now, toasts);
+        }
+
+        // What the item held and a weather its region likes give back after the game.
+        private static void Recover(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now)
+        {
+            var given = (rec.Held == "leftovers" ? LeftoversHp : 0) + rec.Region?.Id switch
+            {
+                "heal" => LikedHeal,
+                "healWin" when rec.Win => LikedHeal,
+                "feast" => Math.Min(FeastMax, rec.Kills),
+                _ => 0,
+            };
+            var hp = Math.Min(MaxHp(run, played), played.Hp!.Value + given);
+            if (hp > played.Hp)
+            {
+                rec.Wounds!.Healed = hp - played.Hp.Value;
+                rec.Wounds.Left = hp;
+                played.Hp = hp;
+                Log(run, "healed", $"{Short(played)} récupère {rec.Wounds.Healed} PV : {hp}/{MaxHp(run, played)}", now, rec.No, played.Uid);
+            }
+        }
+
+        // The chance of something in a game: the rules', raised to the highest of what applies, or none at all when something
+        // rules it out.
+        private static int Chance(int usual, params (bool Applies, int Chance)[] others)
+        {
+            var applied = others.Where(x => x.Applies).Select(x => x.Chance).ToList();
+            return applied.Contains(0) ? 0 : applied.Append(usual).Max();
         }
 
         // The burnt champions who did not play burn all the same, in the team as in the PC, as long as the game lasted: it takes
@@ -165,14 +214,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // at a time: the first caught stays.
         private static void CatchAilment(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
-            if (played.Ailment is not null)
+            if (played.Ailment is not null || rec.Region?.Id == "statusproof")
             {
                 return;
             }
 
             foreach (var e in rec.Enemies)
             {
-                if (e.Id is null || !PokelolRuleBook.Ailing.TryGetValue(e.Id, out var kind) || kind == WardedOff(rec.Weather))
+                if (e.Id is null || !PokelolRuleBook.Ailing.TryGetValue(e.Id, out var kind) || kind == WardedOff(rec.Weather) || (kind == "freeze" && rec.Region?.Id == "coldproof"))
                 {
                     continue;
                 }
@@ -187,7 +236,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return;
             }
 
-            if (rec.Weather == "snow" && Enumerable.Range(1, rec.Deaths).Any(n => PokelolRandom.Hash01($"snow:{rec.GameId}:{n}") * 100 < PokelolRuleBook.SnowFreezeChance))
+            var snow = rec.Weather != "snow" ? 0 : rec.Region?.Id switch { "coldproof" => 0, "numb" => NumbFreezeChance, _ => PokelolRuleBook.SnowFreezeChance };
+            if (Enumerable.Range(1, rec.Deaths).Any(n => PokelolRandom.Hash01($"snow:{rec.GameId}:{n}") * 100 < snow))
             {
                 Ail(run, played, "freeze", "la neige", string.Empty, rec, now, toasts);
             }
@@ -274,26 +324,33 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             toasts.Add(Toast("rocket", "Le PC était piégé !", $"Il a échangé ton équipe au hasard : {rec.PcTrap}"));
         }
 
-        // A potion or a cure, on any living champion, the PC's included.
+        // A potion, a cure or both at once (the full restore), on any living champion, the PC's included.
         private static void Heal(PokelolRunState run, string itemId, PokelolChampion? c, DateTime now, PokelolOutcome outcome)
         {
+            if (run.Path is { Kind: "dojo" } dojo)
+            {
+                Fail($"Le maître du Dojo refuse les remèdes : encore {dojo.Left} game{Plural(dojo.Left)} d’entraînement.");
+            }
+
             if (c is null || c.Status != "alive")
             {
                 Fail("Choisis un champion vivant.");
             }
 
-            if (itemId == "potion")
+            if (itemId is "potion" or "fullRestore")
             {
+                var relief = itemId == "fullRestore" && c!.Ailment is { } ill ? $", {Ailments[ill.Kind].Cured}" : string.Empty;
                 var max = MaxHp(run, c!);
                 var hp = c!.Hp ?? max;
-                if (hp >= max)
+                if (hp >= max && relief.Length == 0)
                 {
                     Fail($"{Short(c)} a déjà tous ses PV.");
                 }
 
-                c.Hp = Math.Min(max, hp + PokelolRuleBook.PotionHp);
-                Log(run, "item", $"Potion pour {Short(c)} : {hp} → {c.Hp} PV", now, champ: c.Uid);
-                outcome.Toasts.Add(Toast("info", "Potion", $"{Short(c)} : {c.Hp}/{max} PV", c.ChampionId));
+                c.Hp = Math.Min(max, hp + (itemId == "potion" ? PokelolRuleBook.PotionHp : PokelolRuleBook.FullRestoreHp));
+                c.Ailment = relief.Length > 0 ? null : c.Ailment;
+                Log(run, "item", $"{ItemName(itemId)} pour {Short(c)} : {hp} → {c.Hp} PV{relief}", now, champ: c.Uid);
+                outcome.Toasts.Add(Toast("info", ItemName(itemId), $"{Short(c)} : {c.Hp}/{max} PV{relief}", c.ChampionId));
                 return;
             }
 
@@ -329,7 +386,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             return new[] { c.Kit, c.Kit2 }.OfType<PokelolKit>().OrderBy(Off).ThenByDescending(Shared).First();
         }
 
-        private static string ItemName(string id) => PokelolRuleBook.ShopItems.First(i => i.Id == id).Name;
+        private static string ItemName(string id) => PokelolRuleBook.ShopItems.Concat(PokelolRuleBook.Loot.Select(x => x.Item)).Concat(HeldItems).First(i => i.Id == id).Name;
 
         private static string Plural(int n) => n > 1 ? "s" : string.Empty;
     }

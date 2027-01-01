@@ -68,6 +68,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Valid { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets why no champion of the team could be played, on a game that counted all the same with another one (from
+        /// rules version 6): it brings everything but levels, and costs nobody health points. Null on any other game.
+        /// </summary>
+        public string? OffTeam { get; set; }
+
+        /// <summary>
         /// Gets or sets why it did not count.
         /// </summary>
         public string? InvalidReason { get; set; }
@@ -224,6 +230,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? LevelUp { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the game, a defeat, gave half a level (rules version 6): with
+        /// <see cref="LevelUp"/>, the half that completed a level.
+        /// </summary>
+        public bool HalfLevel { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the player was the game's MVP.
         /// </summary>
         public bool Mvp { get; set; }
@@ -270,6 +282,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Surrender { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the game was lost with a teammate AFK: its deaths cost no more than in a win
+        /// (from rules version 6).
+        /// </summary>
+        public bool AfkTeammate { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the team reached a Pokémon Center after this game.
         /// </summary>
         public bool Center { get; set; }
@@ -295,5 +313,40 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// the lobby; null when nobody could tell: the player is trusted.
         /// </summary>
         public bool? Autofill { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the weather did to the champion played because of its region, null for nothing.
+        /// </summary>
+        public PokelolRegionEffect? Region { get; set; }
+
+        /// <summary>
+        /// Gets or sets the path the game was played on, null on the main road.
+        /// </summary>
+        public string? Path { get; set; }
+
+        /// <summary>
+        /// Gets or sets the challenge of the wild monster met, null without one.
+        /// </summary>
+        public PokelolTrial? Trial { get; set; }
+
+        /// <summary>
+        /// Gets or sets the item the champion played held.
+        /// </summary>
+        public string? Held { get; set; }
+
+        /// <summary>
+        /// Gets or sets the nemesis, when it was among the enemies.
+        /// </summary>
+        public PokelolNemesisGame? Nemesis { get; set; }
+
+        /// <summary>
+        /// Gets or sets the two paths of the crossroads the game led to, the left one first; null without one.
+        /// </summary>
+        public List<string>? Fork { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the game led to: crossroads, merchant, or both.
+        /// </summary>
+        public List<string> Arrives { get; set; } = new List<string>();
     }
 }

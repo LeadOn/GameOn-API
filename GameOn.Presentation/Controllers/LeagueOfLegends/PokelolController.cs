@@ -8,6 +8,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.AnswerPokelolTrade;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.CreatePokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.EditPokelolRun;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Commands.FlowerPokelolGrave;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.OfferPokelolTrade;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SetPokelolOwnedSkins;
     using GameOn.Application.LeagueOfLegends.Pokelol.Commands.SyncPokelolRun;
@@ -21,6 +22,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMe;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolMeta;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolPlayerRuns;
+    using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolPokedex;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolRun;
     using GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolTradePartners;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
@@ -118,6 +120,16 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
             => this.Ok(await this.mediator.Send(new GetPokelolPlayerRunsQuery { PlayerId = playerId }, cancellationToken));
 
         /// <summary>
+        /// Gets a player's Pokédex: every champion they had over all their runs, and what they did with it.
+        /// </summary>
+        /// <param name="playerId">Player ID.</param>
+        /// <param name="cancellationToken">Aborted when the client goes away.</param>
+        /// <returns>Whose it is and the champions they had; no content for an unknown player, or one without access to PokeLoL.</returns>
+        [HttpGet("player/{playerId:int}/pokedex")]
+        public async Task<ActionResult<PokelolPokedexDto?>> GetPokedex(int playerId, CancellationToken cancellationToken)
+            => this.Ok(await this.mediator.Send(new GetPokelolPokedexQuery { PlayerId = playerId }, cancellationToken));
+
+        /// <summary>
         /// Gets the PokeLoL runs that recorded some crew games.
         /// </summary>
         /// <param name="matchIds">Match IDs, repeated or comma-separated (at most 50 are read).</param>
@@ -187,6 +199,17 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Authorize]
         public async Task<ActionResult<PokelolActionResultDto>> Act(int id, string name, [FromBody] PokelolActionRequest? request)
             => this.Ok(await this.mediator.Send(new ActOnPokelolRunCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), IsAdmin = this.User.IsInRole("gameon_admin"), RunId = id, Action = name, Request = request ?? new PokelolActionRequest() }));
+
+        /// <summary>
+        /// Leaves a flower on a grave of another player's run: one per player, for nothing but the gesture.
+        /// </summary>
+        /// <param name="id">Run ID.</param>
+        /// <param name="uid">UID of the fallen champion.</param>
+        /// <returns>The run.</returns>
+        [HttpPost("runs/{id:int}/flowers/{uid}")]
+        [Authorize]
+        public async Task<ActionResult<PokelolRunDto>> LeaveFlower(int id, string uid)
+            => this.Ok(await this.mediator.Send(new FlowerPokelolGraveCommand { ConnectedPlayer = this.User.GetConnectedPlayer(), RunId = id, Uid = uid }));
 
         /// <summary>
         /// The other players' runs a run of the signed-in player may trade with: in progress, in the same queue.

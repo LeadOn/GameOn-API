@@ -48,5 +48,20 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets what the champion caught in this game: poison, burn or freeze; null for nothing.
         /// </summary>
         public string? Caught { get; set; }
+
+        /// <summary>
+        /// Gets or sets the health points a missed challenge took.
+        /// </summary>
+        public int Trial { get; set; }
+
+        /// <summary>
+        /// Gets or sets the health points given back after the game: an item held, a weather its region likes.
+        /// </summary>
+        public int Healed { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the item held kept the champion alive, at one health point.
+        /// </summary>
+        public bool Saved { get; set; }
     }
 }

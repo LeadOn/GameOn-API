@@ -35,6 +35,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             Nickname = c.Nickname,
             SkinNum = c.SkinNum,
             Level = c.Level,
+            HalfLevel = c.HalfLevel,
             Shiny = c.Shiny,
             Build = c.Build,
             Hp = c.Hp,

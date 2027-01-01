@@ -189,7 +189,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the gold earned on a loss.
         /// </summary>
-        public int LossGold { get; set; }
+        public int LossGold { get; set; } = 25;
 
         /// <summary>
         /// Gets or sets the gold earned per kill.
@@ -197,7 +197,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int KillGold { get; set; }
 
         /// <summary>
-        /// Gets or sets the shop prices, by shop item ID.
+        /// Gets or sets the prices, by item ID: the shop's, and the merchant's for the items to hold.
         /// </summary>
         public Dictionary<string, int> Prices { get; set; } = new Dictionary<string, int>();
 
@@ -210,6 +210,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the gold earned on top for the game's MVP.
         /// </summary>
         public int MvpGold { get; set; } = 50;
+
+        /// <summary>
+        /// Gets or sets the gold earned on top by the best player of the losing team (from rules version 6).
+        /// </summary>
+        public int AceGold { get; set; } = 25;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that a game which is not a capture game carries an event (a double XP or a
@@ -313,6 +318,26 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the most games that count between two daycares.
         /// </summary>
         public int DaycareMax { get; set; } = 25;
+
+        /// <summary>
+        /// Gets or sets the fewest games that count between the end of a path and the next crossroads.
+        /// </summary>
+        public int CrossroadsMin { get; set; } = 6;
+
+        /// <summary>
+        /// Gets or sets the most games that count between the end of a path and the next crossroads.
+        /// </summary>
+        public int CrossroadsMax { get; set; } = 9;
+
+        /// <summary>
+        /// Gets or sets the fewest games that count between two visits of the travelling merchant.
+        /// </summary>
+        public int MerchantMin { get; set; } = 15;
+
+        /// <summary>
+        /// Gets or sets the most games that count between two visits of the travelling merchant.
+        /// </summary>
+        public int MerchantMax { get; set; } = 20;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that the PC is trapped when it opens.

@@ -287,19 +287,19 @@ Persistence`.
     repart). La durée tirée n'est **jamais servie au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
 - **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
-  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
+  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8, puis à 100 en 9.3.0, révision 9 ; 25 or par défaite, révision 10) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
     **à la demande de l'utilisateur**, aux runs v6 déjà commencées (`UpgradeRun`) ; ce qu'un admin règle ensuite reste. Une run plus
     ancienne n'y touche pas.
   - **Points de vie** : 50 par champion (`ChampionHp`), 25 de plus par évolution (`EvolutionHp`) : le maximum se lit par `MaxHp`, jamais
     dans `ChampionHp` seul. 2 perdus par mort, le double sur un critique (5 %), rien sur une
     esquive (5 %), le tout × 3 dans une défaite (`DefeatHpFactor`), × 2 pour l'ACE, le meilleur des perdants (`AceHpFactor`), × 5 dans un abandon (`SurrenderHpFactor`, lu
-    dans `GameEndedInSurrender` du participant, faux sur une game importée avant le 2026-12-29). Une défaite ne tue plus d'elle-même ; à 0 PV le
+    dans `GameEndedInSurrender` du participant, faux sur une game importée avant le 2026-12-29). Avec un allié AFK (`AfkTeammate`, 9.3.0, lu dans `Challenges.HadAfkTeammate` de Riot), rien n'est multiplié, même dans un abandon. Une défaite ne tue plus d'elle-même ; à 0 PV le
     champion est mort, même dans une victoire (`DeathCause` = `hp`). `rec.Wounds` dit ce que la game a coûté. `Hp` est
     `null` sur une run plus ancienne. `DefeatKills` et `AffinityShiny` ne servent plus qu'aux runs d'avant.
   - **Statuts** (`Ailment`, un seul à la fois) : mourir contre un champion de `PokelolRuleBook.Ailing` peut empoisonner
     ou brûler (20 % par mort : 1 PV par tranche de 5 minutes jouées, pendant 3 à 5 games ; le poison n'agit que sur les games **jouées avec lui** et ne tue jamais, il laisse 1 PV ; la brûlure agit et se décompte aussi sur un champion qui ne joue pas, PC compris (`Burn`), et peut tuer) ou geler (20 % :
     impossible à jouer à la prochaine game qui compte). Gelé et au repos se testent ensemble par `IsOut` / `IsBlocked`.
-  - **Soins** : Potion (20 PV, boutique et coffres, `LootOf`), Antidote, Anti-brûle, Antigel, au PC aussi. Le **Rappel** est le
+  - **Soins** : Potion (30 PV depuis la 9.3.0, boutique et coffres, `LootOf`), Antidote, Anti-brûle, Antigel, Guérison (`fullRestore`, 9.3.0 : 40 PV et n'importe quel statut, 250 or, en boutique seulement), au PC aussi. Le **Rappel** est le
     seul retour possible : niveau gardé, affinité à 0, la moitié des PV. Le **Centre Pokémon** est sur le chemin toutes
     les 12 à 18 games (`CenterIn`, annoncé) : il soigne toute l'équipe, PV et statuts, pas le PC. Rare exprès : toutes les
     8 à 12 games, il effaçait les trois quarts des statuts et les soins ne servaient à rien.
@@ -307,6 +307,22 @@ Persistence`.
     lieu de donner un changement d'équipe ; il reste toujours quelqu'un à jouer.
   - **Changements d'équipe** : à utiliser avant la prochaine game, sinon perdus (`LoseTeamChanges`), ticket et clé compris.
     Tout ce qui en donne passe par `GiveTeamChanges`.
+  - **Région et météo** (`Engine/PokelolEngine.Regions.cs`, 9.4.0) : chaque région aime une météo et en craint une autre, pour le champion **joué**
+    seulement (`RegionEffect`). La région est écrite sur le champion dès qu'elle est connue (`LearnRegions`) : elle ne dépend plus d'un site de Riot ensuite.
+  - **Choix fait pendant une game** : il ne vaut qu'à partir de la suivante, comme `PathOf` pour un chemin. L'orage de la grotte (`SkyOf`), la capture
+    des hautes herbes (`EventOf`, `RoundsFor`) et un objet confié (`HeldIn`) se lisent avec l'heure de lancement (`LaunchedOn`), jamais directement
+    sur `run.Weather`, `run.NextEvent` ou `champion.Held` : sinon une game déjà perdue se sauve en cliquant avant la fin.
+  - **Carrefours** (`Engine/PokelolEngine.Crossroads.cs`, 9.4.0) : toutes les 6 à 9 games (`Rules.CrossroadsMin` / `Max`), deux chemins sur cinq, choisis par l'action `path` avant la prochaine
+    game, sinon l'équipe reste sur la route (`PassCrossroads`) ; `path` sans chemin refuse les deux tout de suite. La game garde les deux chemins proposés (`Fork`). Un chemin dure `PathGames` ; une game lancée avant le choix n'en fait pas partie (`PathOf`). Celui du
+    Centre ne part jamais à moins de 8 games du dernier (`CenterTruce`), sinon les soins seraient gratuits.
+  - **Objets tenus et marchand** (`Engine/PokelolEngine.Held.cs`, 9.4.0) : un par champion, un exemplaire de chaque par run, trois games au moins
+    (`HoldItem`), perdu avec le champion s'il meurt. Jamais en boutique ni en coffre : l'utilisateur ne veut pas d'une run trop simple.
+    Leur prix chez le marchand est dans `Rules.Prices` (`PriceOf`), sa fréquence dans `MerchantMin` / `Max`. Sur le chemin de la ville il attend au bout : il ne passe pas avant,
+    jamais deux fois dans une game, ni sur une run qui vient de finir (`MerchantPasses` vient après `CheckRunOver`).
+  - **Némésis** (`Engine/PokelolEngine.Nemesis.cs`, 9.4.0) : l'ennemi qui a le plus tué le joueur (5 fois au moins, `KilledMe`). `DeathAgainst` reste l'adversaire
+    de ligne : règle voulue, à ne pas remplacer par le tueur.
+  - **Runs déjà commencées** : le carrefour et le marchand y arrivent comme sur une run neuve (`JourneyUpgrade`), pas tous deux à la prochaine game.
+  - **Demi-niveaux** : tout gain passe par `Learn`, compté en moitiés de barre.
   - **Météo** (`Engine/PokelolEngine.Weather.cs`, `dto.weather`) : tirée entre deux games (`WeatherChances`, plus l'effet pèse,
     plus elle est rare), elle dure 1 à 3 games et vaut pour la prochaine game quelle qu'elle soit. Soleil, pluie ou brouillard
     (`CommonWeathers`) reviennent au plus tard à la 3e, 4e ou 5e game après le dernier. Soleil et
@@ -326,18 +342,23 @@ Persistence`.
     champions de chaque parent sont relevés à la ponte (`PokelolEggParent.Pool`) : une synchro n'a pas les `Traits`.
   - **Classement** : `GetPokelolLeaderboardQueryHandler.Rank` met les runs d'anciennes règles après les autres, sans place
     (`Position` nul). `currentRuns` : les runs en cours du joueur, une par file au plus, la meilleure comprise.
-  - **Or** : une victoire vaut 50, rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (3 la
-    potion et le Super Bonbon, 15 le Rappel). Le **Super Bonbon** (`candy`) donne un niveau par `GainLevels`, comme une victoire : cadeaux et paliers compris. « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
+  - **Or** : une victoire vaut 50, une défaite 25 et 25 de plus pour l'ACE (`AceGold`, 9.3.0, v6), rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (2 la
+    potion, 3 le Super Bonbon, 15 le Rappel). Le **Super Bonbon** (`candy`) donne un niveau par `GainLevels`, comme une victoire : cadeaux et paliers compris. « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
   - **Builds** : le 2e build arrive au niveau 5 et le changement du 1er au niveau 8 (`BuildPerkLevel`). Une game se joue avec
     un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
     plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
     de la victime, même aucun ; ses places vides se fixent en jouant, jamais avec un build trouvé en ligne.
   - **Niveaux** : jusqu'à 100 (`TopLevel`) ; les évolutions restent aux niveaux 5 et 10 (`EvolutionLevel`). Dès le 20, chaque dizaine donne
-    un objet de plus en plus rare, le Rappel en dernier (`LevelGift`).
+    un objet de plus en plus rare, le Rappel en dernier (`LevelGift`). Une défaite vaut un demi-niveau (9.3.0) : `HalfLevel` sur le
+    champion, `Level` restant entier, et la deuxième le fait monter ; l'ACE gagne un niveau entier. Le double XP n'y change rien, un build ou un
+    brouillard non respecté l'enlève, une game hors équipe n'en donne pas.
   - **Ordre des objets** : l'action `order-items` range un build (`kit`, `kit2`, `extra`), sans aucun effet sur les règles.
   - **Shiny** : 1 sur 250. Il évolue pour les PV seuls, sans changer de skin. Il suit les règles de tous (build, affinité, repos) mais ses kills capturent deux fois plus
     souvent (`ShinyDropFactor`) et il porte n'importe quel skin de son champion (`FreeSkins`). Les anciens passe-droits se
     testent par `IsPrivileged`, jamais par `Shiny` seul.
+- **Tombes** (toutes versions, 9.4.0) : l'épitaphe (`PokelolEpitaphs`) est écrite une fois, à la mort, et ne dit que ce que la run a enregistré, sans genre. Une fleur par
+  visiteur (`LeaveFlower`), jamais sur sa propre run ; une annulation garde les fleurs (`KeepFlowers`).
+- **Pokédex** (`GET lol/pokelol/player/{id}/pokedex`, 9.4.0) : calculé depuis les runs, rien n'est stocké.
 - **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les
   juge plus, et la méta ne les sert plus (`SummonerSpells`, `ExtraSpellSlots`, l'action `spell` retirés). Un ancien
   document qui en porte se lit encore : les champs inconnus sont ignorés.
@@ -345,6 +366,13 @@ Persistence`.
   l'équipe ne peut être pris, chacun au repos ou non possédé dans League (`HasOtherPlayable`, avec la liste de
   `ctx.OwnedChampions` quand l'app l'a envoyée) : il joue alors normalement, et la run le dit
   (`ChampionStatus.RestWaived`). La même règle dit quand un repos commence.
+- **Game hors équipe** (9.3.0, v6) : une game jouée avec un champion hors équipe compte quand aucun champion vivant de l'équipe
+  n'était jouable (`PokelolRuleBook.MustPlayOffTeam` : banni, pris par un autre, non possédé, ou au repos / gelé avant la game). `rec.OffTeam`
+  dit pourquoi et `rec.Uid` est nul : tout est gagné sauf les niveaux, personne ne perd de PV, et le reste de la run avance comme à
+  chaque game (affinité, repos, météo). Du code qui lit une game valide ne suppose donc jamais un champion de la run. Les bans viennent de
+  `LoLGameTeam.BannedChampionIds` (nul sur une game importée avant la 9.3.0 : personne n'est alors tenu pour banni) ; pendant la game, de
+  `Unavailable` et `TeamBans`, que l'app a lus dans la sélection. **Un ban du joueur lui-même n'excuse rien** (règle de l'utilisateur, `Unpickable`) :
+  Riot ne dit que le côté d'un ban, l'app dit lequel est le sien (`OwnBan`, retenu dans `LiveSkins`) ; sans elle, aucun ban de son côté n'excuse. Un pick adverse n'enlève un champion qu'en draft (`IsDraft`).
 - **LP d'une game** : une game classée compte dès qu'elle est importée (victoire, niveaux, MVP, or, drops, capture) ;
   sans les LP de Riot (`RankChange`), elle est marquée `LpPending` et `PokelolEngine.SettleLp` lui rend ensuite son
   rang, les LP du champion, les rounds tous les `RoundEveryLP`, les badges et Challenger. Les games en attente se
@@ -444,7 +472,8 @@ Persistence`.
 - **Une seule instance en prod** : les files (coach, Valorant), les verrous de run PokeLoL et les caches vivent
   en mémoire. Plusieurs conteneurs casseraient tout ça. Derrière le verrou, `PokelolRun.RowVersion` refuse une
   écriture faite depuis une lecture périmée (409 via `[PokelolErrors]`) : une run se relit **sous** son verrou
-  et s'enregistre avant de le rendre.
+  et s'enregistre avant de le rendre. Ce qui vient d'un autre site (Data Dragon, OP.GG, Riot Universe) se lit **avant** de le
+  prendre (`IPokelolRunService.WarmUp`).
 - `BACKGROUND_JOBS_DISABLED=true` coupe tous les jobs de fond. **Obligatoire** pour toute instance lancée à
   côté de la prod sur la même base — un `launchSettings.json` local peut pointer sur la base de prod.
 - Un job de fond attrape et logue l'erreur de chaque tick : une exception qui sort d'un `ExecuteAsync` arrête

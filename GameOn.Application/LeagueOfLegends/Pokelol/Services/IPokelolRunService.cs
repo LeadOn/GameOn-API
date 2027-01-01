@@ -6,6 +6,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 {
     using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
+    using GameOn.Domain;
     using GameOn.External.DataDragon.Models;
 
     /// <summary>
@@ -13,6 +14,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     /// </summary>
     public interface IPokelolRunService
     {
+        /// <summary>
+        /// Reads what a context needs from outside (Data Dragon, OP.GG, Riot Universe), kept in memory after. Called before a run's
+        /// lock is taken: nothing waits for them under it.
+        /// </summary>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>Once read.</returns>
+        Task WarmUp(CancellationToken cancellationToken);
+
         /// <summary>
         /// Builds the engine context of a player: the patch data and the skins the player owns.
         /// </summary>
@@ -50,6 +59,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <param name="cancellationToken">Cancellation token.</param>
         /// <returns>The run, and its notifications.</returns>
         Task<PokelolActionResultDto> Undo(int runId, int playerId, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Leaves a flower on a grave of another player's run, whatever became of the run.
+        /// </summary>
+        /// <param name="runId">Run ID.</param>
+        /// <param name="uid">UID of the fallen champion.</param>
+        /// <param name="visitor">Who leaves it.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The run, as the visitor sees it.</returns>
+        Task<PokelolRunDto> LeaveFlower(int runId, string uid, Player visitor, CancellationToken cancellationToken);
 
         /// <summary>
         /// Applies the games the run has not seen yet, in order.

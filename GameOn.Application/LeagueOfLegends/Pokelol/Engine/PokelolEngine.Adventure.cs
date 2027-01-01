@@ -275,6 +275,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         private static DateTime LaunchedOn(PokelolNormalizedGame g) => g.EndedOn.AddSeconds(-g.Duration);
 
+        private static DateTime LaunchedOn(PokelolGameRecord rec) => rec.EndedOn.AddSeconds(-rec.Duration);
+
         private static string NoTeamChange(PokelolRunState run)
         {
             var when = run.Version >= RulesV5
@@ -290,11 +292,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 ? items
                 : items.Where(id => id != asked).ToList();
 
-        private static void EarnLoot(PokelolRunState run, PokelolGameEvent ev, PokelolGameRecord rec, PokelolChampion played, DateTime now, List<PokelolToast> toasts)
+        private static void EarnLoot(PokelolRunState run, PokelolGameEvent ev, PokelolGameRecord rec, string? art, DateTime now, List<PokelolToast> toasts)
         {
             run.Loot.Add(new PokelolLootBox { Id = $"l{++run.Seq}", GameNo = rec.No, Label = ev.Label });
-            Log(run, "objective", $"Objectif réussi : {ev.Label} (un coffre à ouvrir)", now, rec.No, played.Uid);
-            toasts.Add(Toast("loot", "Objectif réussi !", $"{ev.Label} · un coffre t’attend", played.ChampionId));
+            Log(run, "objective", $"Objectif réussi : {ev.Label} (un coffre à ouvrir)", now, rec.No, rec.Uid);
+            toasts.Add(Toast("loot", "Objectif réussi !", $"{ev.Label} · un coffre t’attend", art));
         }
 
         // ───────────────────────── Team Rocket ─────────────────────────
@@ -320,7 +322,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         {
             if (run.Version < RulesV5 || !IsLive(run) || run.Rocket is not null || run.NextEvent is not null
                 || run.ValidGames - (run.LastRocketGame ?? 0) < RocketTruce
-                || PokelolRandom.Hash01($"rocket:{run.Id}:{run.ValidGames}") * 100 >= run.Rules.RocketChance)
+                || PokelolRandom.Hash01($"rocket:{run.Id}:{run.ValidGames}") * 100 >= run.Rules.RocketChance * (run.Path?.Kind == "town" ? TownRocketFactor : 1))
             {
                 return;
             }

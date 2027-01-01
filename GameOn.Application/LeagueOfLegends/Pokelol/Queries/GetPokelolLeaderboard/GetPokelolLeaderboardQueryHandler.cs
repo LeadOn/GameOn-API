@@ -4,6 +4,7 @@
 
 namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboard
 {
+    using GameOn.Application.LeagueOfLegends.Pokelol.Engine;
     using GameOn.Application.LeagueOfLegends.Pokelol.Services;
     using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
     using GameOn.Common.Interfaces;
@@ -69,7 +70,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLeaderboa
             {
                 var state = PokelolJson.ReadRun(x.State);
                 state.Id = x.Id;
-                return PokelolRunViews.Card(state, x.Player, now);
+                var card = PokelolRunViews.Card(state, x.Player, now);
+                card.Graves = PokelolEngine.IsLive(state) ? PokelolRunViews.Graves(state) : null;
+                return card;
             }));
         }
 

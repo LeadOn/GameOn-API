@@ -1135,6 +1135,10 @@ namespace GameOn.Persistence
                 entity.Property(e => e.FirstHorde)
                     .HasColumnName("first_horde");
 
+                entity.Property(e => e.BannedChampionIds)
+                    .HasColumnName("banned_champion_ids")
+                    .HasMaxLength(100);
+
                 entity.HasOne(e => e.Game)
                     .WithMany(f => f.LeagueOfLegendsGameTeams)
                     .HasForeignKey(e => e.MatchId)

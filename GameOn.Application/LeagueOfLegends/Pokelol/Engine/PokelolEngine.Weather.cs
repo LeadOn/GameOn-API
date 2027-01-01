@@ -33,6 +33,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             return new PokelolWeatherDto { Kind = sky.Kind, Left = sky.Left, Effect = PokelolRuleBook.Weathers[sky.Kind].Effect };
         }
 
+        /// <summary>
+        /// The weather a game is played under: the storm of a cave chosen while the game was going on waits for the next one.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="launchedOn">When the game started.</param>
+        /// <returns>The weather; null under a clear sky.</returns>
+        public static PokelolWeather? SkyOf(PokelolRunState run, DateTime launchedOn)
+            => run.Path is { Kind: "cave" } cave && launchedOn < cave.On ? cave.SkyBefore : run.Weather;
+
         // Under the fog a game is played in autofill. Only a game the client is sure was not loses its rewards: without the
         // desktop app, without its answer, or launched before the fog was announced, the player is trusted.
         private static bool IgnoredFog(PokelolGameRecord rec) => rec.Weather == "fog" && rec.Autofill == false;
@@ -58,8 +67,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         // One weather per game, turning only between two games: it goes on, or the next is drawn, the same or another. It
         // covers the next game whatever it is worth, a capture or an objective included.
+        // The storm of the cave stays until its end.
         private static void TurnWeather(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
+            if (run.Path is { Kind: "cave" } cave)
+            {
+                run.Weather = CaveStorm(cave);
+                return;
+            }
+
             if (run.Weather is { } sky && --sky.Left > 0)
             {
                 WeatherCures(run, rec.No, now);

@@ -112,6 +112,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             SettleTheft(edited);
             SettleDaycare(edited);
             CheckWeather(edited);
+            CheckJourney(edited);
 
             if (edited.Gold < 0 || edited.TeamChanges < 0 || edited.SlotsBought < 0 || edited.Inventory.Values.Any(x => x < 0))
             {
@@ -255,6 +256,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     throw new PokelolEngineException($"{name} : niveau hors limites (1 à {maxLevel}).");
                 }
 
+                if (c.HalfLevel && c.Level == maxLevel)
+                {
+                    throw new PokelolEngineException($"{name} : pas de demi-niveau au niveau maximum.");
+                }
+
                 if (c.Affinity < 0 || c.RestLeft < 0 || c.Idle < 0 || c.PcIdle < 0)
                 {
                     throw new PokelolEngineException($"{name} : affinité, repos et inactivité ne sont jamais négatifs.");
@@ -288,6 +294,32 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             if (run.Weather is { } sky && (run.Version < PokelolEngine.RulesV6 || sky.Left < 1 || !PokelolRuleBook.Weathers.ContainsKey(sky.Kind)))
             {
                 throw new PokelolEngineException("Météo inconnue, déjà passée ou absente des règles de cette run (weather).");
+            }
+        }
+
+        // A held item, a path, a crossroads or a merchant by hand is one the engine knows.
+        private static void CheckJourney(PokelolRunState run)
+        {
+            bool Known(string kind) => PokelolEngine.Paths.Any(p => p.Kind == kind);
+            var holder = run.Champions.FirstOrDefault(c => c.Held is not null && (c.Status is "dead" or "gone" or "traded" || PokelolEngine.HeldItems.All(i => i.Id != c.Held.Id)));
+            if (holder is not null)
+            {
+                throw new PokelolEngineException($"{holder.Name} : objet tenu inconnu, ou champion qui n’est plus là pour le tenir (held).");
+            }
+
+            if (run.Path is { } path && (path.Left < 1 || !Known(path.Kind)))
+            {
+                throw new PokelolEngineException("Chemin inconnu ou déjà terminé (path).");
+            }
+
+            if (run.Crossroads is { } crossroads && (crossroads.Paths.Count == 0 || !crossroads.Paths.All(Known)))
+            {
+                throw new PokelolEngineException("Carrefour sans chemin connu (crossroads).");
+            }
+
+            if (run.Merchant is { } merchant && (merchant.Left < 1 || merchant.Offers.Any(o => o.Price < 0 || !PokelolEngine.Sells(o.Item))))
+            {
+                throw new PokelolEngineException("Marchand déjà parti, ou article inconnu (merchant).");
             }
         }
 

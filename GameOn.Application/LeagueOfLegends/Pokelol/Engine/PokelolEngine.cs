@@ -83,6 +83,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // The health points of the evolutions made before they gave any: applied once to the runs of rules version 6.
         private const string EvolutionHpUpgrade = "evolution-hp";
 
+        // The crossroads and the merchant, met from then on: applied once to the runs of rules version 6.
+        private const string JourneyUpgrade = "journey";
+
         private const string BaseSkinName = "Skin de base";
 
         // ───────────────────────── Helpers ─────────────────────────
@@ -455,6 +458,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var hasItems = catalog.Items.Count > 0;
             var meMeta = catalog.ChampionByKey(g.Me.ChampionKey);
             var no = run.Games.Count + 1;
+            var nemesis = Nemesis(run);
+            LearnRegions(run, ctx.Traits);
 
             var enemies = g.Enemies.Select(e =>
             {
@@ -487,6 +492,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 ChampionName = meMeta?.Name ?? "?",
                 Win = g.Me.Win,
                 Surrender = g.Surrender,
+                AfkTeammate = g.AfkTeammate,
                 Kills = g.Me.Kills,
                 Deaths = g.Me.Deaths,
                 Assists = g.Me.Assists,
@@ -531,8 +537,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 ApplyRank(run, g.RankAfter, rec, now, outcome.Toasts, g.SeasonReset);
             }
 
-            // Does the game count? Off the team (banned, taken, on the PC) or the run paused: no.
+            // Does the game count? Off the team or the run paused: no, unless nobody of the team could be picked.
             PokelolChampion? played = null;
+            var launchedOn = LaunchedOn(g);
+            var ownBan = run.LiveSkins?.GameId == gid ? run.LiveSkins.OwnBan : null;
+            var gone = run.Version >= RulesV6 ? PokelolRuleBook.Unpickable(g.EnemyBans.Union(g.Taken), g.TeamBans, ownBan) : null;
             if (run.Status == "paused")
             {
                 rec.Valid = false;
@@ -541,15 +550,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             else
             {
                 // A champion left at the daycare while its game was going on plays it all the same.
-                played = TeamChamps(run).FirstOrDefault(c => c.Key == rec.ChampionKey && (c.Status == "alive" || (c.Status == "daycare" && LaunchedOn(g) < run.Daycare?.On)));
-                if (played is null)
+                played = TeamChamps(run).FirstOrDefault(c => c.Key == rec.ChampionKey && (c.Status == "alive" || (c.Status == "daycare" && launchedOn < run.Daycare?.On)));
+                if (played is null && PokelolRuleBook.MustPlayOffTeam(run, ctx.OwnedChampions, gone))
+                {
+                    rec.OffTeam = string.Join(", ", TeamChamps(run).Where(c => c.Status == "alive").Select(c => $"{Display(c)} ({WhyNotPicked(c, g, ctx.OwnedChampions)})"));
+                }
+                else if (played is null)
                 {
                     var inPc = PcChamps(run).FirstOrDefault(c => c.Key == rec.ChampionKey);
                     var away = TeamChamps(run).FirstOrDefault(c => AwayText(c) is not null && c.Key == rec.ChampionKey);
                     rec.Valid = false;
                     rec.InvalidReason = away is not null ? $"{Display(away)} {AwayText(away)}" : inPc is not null ? $"{Display(inPc)} est au PC, pas dans l’équipe" : $"{rec.ChampionName} n’est pas dans l’équipe";
+                    rec.InvalidReason += GivenUpText(run, ctx.OwnedChampions, gone, g.TeamBans, ownBan);
                 }
-                else if (PokelolRuleBook.IsBlocked(run, played, ctx.OwnedChampions))
+                else if (PokelolRuleBook.IsBlocked(run, played, ctx.OwnedChampions, gone))
                 {
                     // At its affinity limit it rests, and it may be frozen: it cannot be played until the games without it
                     // are done, as long as someone else of the team can be.
@@ -566,7 +580,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 }
             }
 
-            if (!rec.Valid || played is null)
+            if (!rec.Valid)
             {
                 Log(run, "warning", $"Game #{no} ne compte pas : {rec.InvalidReason}", now, no, win: rec.Win);
                 outcome.Toasts.Add(Toast("warn", "La game ne compte pas", rec.InvalidReason ?? string.Empty));
@@ -575,66 +589,56 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return outcome;
             }
 
-            // ── A game that counts ──
-            rec.Uid = played.Uid;
+            // ── A game that counts: with a champion of the team, or without when none could be picked (OffTeam) ──
+            rec.Uid = played?.Uid;
+            var name = played is null ? rec.ChampionName : Short(played);
+            var art = played?.ChampionId ?? rec.ChampionId;
+
+            // What happens in this game: the capture game, or the event planned after the previous one.
+            rec.Event = EventOf(run, launchedOn);
+            rec.Capture = rec.Event?.Kind == "capture";
             run.ValidGames++;
             rec.Placement = run.ValidGames <= run.Rules.PlacementGames;
 
             // Whether this capture game uses up an open round: a placement game is a capture game without one, and
             // losing it has no round to lose or to retry.
-            var roundUsed = false;
-            if (run.Rounds.Pending > 0)
+            var roundUsed = RoundsFor(run, launchedOn) > 0;
+            if (roundUsed)
             {
                 run.Rounds.Pending--;
-                rec.Capture = true;
-                roundUsed = true;
-            }
-            else if (rec.Placement)
-            {
-                // Every placement game is a capture game, round open or not: no objective, no double XP there.
-                rec.Capture = true;
             }
 
-            // What happens in this game: the capture game, or the event planned after the previous one.
-            rec.Event = rec.Capture ? PokelolRuleBook.CaptureEvent() : CopyEvent(run.NextEvent);
-            rec.Weather = run.Weather?.Kind;
+            var sky = SkyOf(run, launchedOn);
+            rec.Weather = sky?.Kind;
+            rec.Region = RegionEffect(run, played, launchedOn);
+            rec.Held = HeldIn(played, launchedOn);
+            var path = PathOf(run, g);
+            rec.Path = path?.Kind;
+            rec.Trial = played is null ? null : MeetMonster(path, g);
             LoseTeamChanges(run, g, no, now);
             CloseDaycare(run, g, no, now);
-            rec.Autofill = run.Weather is { Kind: "fog" } fog && Follows(g, fog.On) && run.LiveSkins?.GameId == gid ? run.LiveSkins.Autofill : null;
+            PassCrossroads(run, g, no, now);
+            rec.Autofill = sky is { Kind: "fog" } && Follows(g, sky.On) && run.LiveSkins?.GameId == gid ? run.LiveSkins.Autofill : null;
 
             foreach (var e in enemies.Where(e => !run.Faced.Contains(e.Key)))
             {
                 run.Faced.Add(e.Key);
             }
 
-            played.RenameOpen = false;
-            played.PcIdle = 0;
-            var st = played.Stats;
-            st.Games++;
-            if (rec.Win)
+            if (played is not null)
             {
-                st.Wins++;
+                RecordStats(played, rec);
+
+                // Imposed build: items and runes, then the items kept too long during the game
+                if (hasItems)
+                {
+                    CheckKit(run, played, rec, catalog, now, outcome.Toasts);
+                }
             }
             else
             {
-                st.Losses++;
-            }
-
-            st.Mvps = (st.Mvps ?? 0) + (rec.Mvp ? 1 : 0);
-            st.Kills += rec.Kills;
-            st.Deaths += rec.Deaths;
-            st.Assists += rec.Assists;
-            st.Cs += rec.Cs;
-            st.Damage += rec.Damage;
-            st.Vision += rec.Vision;
-            st.Duration += rec.Duration;
-            st.Lp += rec.LpDelta ?? 0;
-            played.History.Add(no);
-
-            // Imposed build: items and runes, then the items kept too long during the game
-            if (hasItems)
-            {
-                CheckKit(run, played, rec, catalog, now, outcome.Toasts);
+                Log(run, "info", $"Personne de l’équipe n’était jouable : {rec.OffTeam}. La game avec {name} compte, sans niveau", now, no);
+                outcome.Toasts.Add(Toast("info", "Game hors équipe", $"Personne de l’équipe n’était jouable : la game avec {name} compte, sans niveau.", art));
             }
 
             var penalty = rec.BuildCheck is not null && !rec.BuildCheck.Ok ? run.Rules.BuildPenalty : "none";
@@ -643,23 +647,39 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var rewarded = penalty != "noReward" && !unfilled;
             if (unfilled)
             {
-                Log(run, "warning", "Brouillard ignoré : la game n’a pas été jouée en Remplissage, elle ne rapporte rien", now, no, played.Uid);
-                outcome.Toasts.Add(Toast("warn", "Brouillard ignoré", "Pas de Remplissage : la game compte, mais ne rapporte rien.", played.ChampionId));
+                Log(run, "warning", "Brouillard ignoré : la game n’a pas été jouée en Remplissage, elle ne rapporte rien", now, no, rec.Uid);
+                outcome.Toasts.Add(Toast("warn", "Brouillard ignoré", "Pas de Remplissage : la game compte, mais ne rapporte rien.", art));
             }
 
-            // Experience: a win is one level, plus one in a double XP game and one more for the MVP (3 at most)
-            if (rec.Win && rewarded && played.Level < run.Rules.MaxLevel)
+            // Experience, in halves of a level: a win is one level, plus one in a double XP game and one more for the MVP. From rules
+            // version 6 a defeat is one level too for the best of the losers, half of one for the others; the weather and the
+            // Dojo add or take a half.
+            if (played is not null && rewarded && (rec.Win || run.Version >= RulesV6) && played.Level < run.Rules.MaxLevel)
             {
-                var doubleXp = rec.Event?.Kind == "doubleXp";
-                var gain = 1 + (doubleXp ? 1 : 0) + (rec.Mvp ? 1 : 0);
+                var doubleXp = rec.Win && rec.Event?.Kind == "doubleXp";
+                var more = rec.Win ? HalvesMore(rec) : rec.Ace ? 0 : -1;
+                var halves = 2 + (doubleXp ? 2 : 0) + (rec.Mvp ? 2 : 0) + more;
                 var from = played.Level;
-                var perks = GainLevels(run, played, gain, now, no);
+                rec.HalfLevel = halves % 2 == 1;
+                var perks = Learn(run, played, halves, now, no);
                 rec.Xp = played.Level - from;
-                rec.LevelUp = played.Level;
-                var why = string.Join(" et ", new[] { doubleXp ? "Double XP" : null, rec.Mvp ? "MVP" : null }.OfType<string>());
-                var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux ({why})" : null;
-                var text = string.Join(" · ", new[] { head }.Concat(perks).OfType<string>());
-                outcome.Toasts.Add(Toast("level", $"{Short(played)} niveau {played.Level}", text.Length > 0 ? text : "Niveau supérieur", played.ChampionId));
+                if (rec.Xp == 0)
+                {
+                    outcome.Toasts.Add(Toast("level", $"{Short(played)} : expérience +50 %", rec.Win ? "Trempé : la victoire ne remplit que la moitié de sa barre d’expérience" : "Une défaite remplit la moitié de sa barre d’expérience", played.ChampionId));
+                }
+                else
+                {
+                    rec.LevelUp = played.Level;
+                    var why = string.Join(" et ", new[] { doubleXp ? "Double XP" : null, rec.Mvp ? "MVP" : null, more > 0 && rec.Path == "dojo" ? "Dojo" : null, rec.Region?.Id == "learn" ? "soleil de Shurima" : null }.OfType<string>());
+                    var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux{(why.Length > 0 ? $" ({why})" : string.Empty)}" : halves == 1 ? "Barre d’expérience remplie" : halves % 2 == 1 && why.Length > 0 ? $"Une demi-barre en plus ({why})" : rec.Win ? null : "ACE : un niveau entier";
+                    var text = string.Join(" · ", new[] { head }.Concat(perks).OfType<string>());
+                    outcome.Toasts.Add(Toast("level", $"{Short(played)} niveau {played.Level}", text.Length > 0 ? text : "Niveau supérieur", played.ChampionId));
+                }
+            }
+
+            if (rec.Win && rewarded)
+            {
+                ShareExperience(run, rec, now);
             }
 
             // Streak and bonuses
@@ -688,15 +708,23 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             if (run.Rules.ShopEnabled && rewarded)
             {
                 rec.Gold = (rec.Win ? run.Rules.WinGold : run.Rules.LossGold) + (rec.Kills * run.Rules.KillGold);
-                if (rec.Mvp && run.Rules.MvpGold > 0)
+                var (best, bonus) = rec.Mvp ? ("MVP de la game", run.Rules.MvpGold) : rec.Ace && run.Version >= RulesV6 ? ("ACE de la défaite", run.Rules.AceGold) : (string.Empty, 0);
+                if (bonus > 0)
                 {
-                    rec.Gold += run.Rules.MvpGold;
-                    Log(run, "mvp", $"MVP de la game avec {Short(played)} : +{run.Rules.MvpGold} or", now, no, played.Uid);
-                    outcome.Toasts.Add(Toast("level", "MVP de la game !", $"+{run.Rules.MvpGold} or pour la boutique", played.ChampionId));
+                    rec.Gold += bonus;
+                    Log(run, "mvp", $"{best} avec {name} : +{bonus} or", now, no, rec.Uid);
+                    outcome.Toasts.Add(Toast("level", $"{best} !", $"+{bonus} or pour la boutique", art));
+                }
+
+                if (rec.Win)
+                {
+                    rec.Gold += (rec.Held == "amuletCoin" ? AmuletGold : 0) + (rec.Region?.Id == "gold" ? LikedGold : 0);
                 }
 
                 run.Gold += rec.Gold;
             }
+
+            FaceNemesis(run, nemesis, rec, rewarded, now, outcome.Toasts);
 
             // The game's objective: a chest when it is met, shop gold before rules version 5
             if (rec.Event is { Kind: "objective" } ev)
@@ -704,40 +732,44 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 ev.Done = PokelolRuleBook.ObjectiveMet(ev, rec, g);
                 if (ev.Done == true && ev.Reward == "loot" && rewarded)
                 {
-                    EarnLoot(run, ev, rec, played, now, outcome.Toasts);
+                    EarnLoot(run, ev, rec, art, now, outcome.Toasts);
                 }
                 else if (ev.Done == true && run.Rules.ShopEnabled && rewarded && ev.Gold > 0)
                 {
                     rec.Gold += ev.Gold;
                     run.Gold += ev.Gold;
-                    Log(run, "objective", $"Objectif réussi : {ev.Label} (+{ev.Gold} or)", now, no, played.Uid);
-                    outcome.Toasts.Add(Toast("capture", "Objectif réussi !", $"{ev.Label} · +{ev.Gold} or", played.ChampionId));
+                    Log(run, "objective", $"Objectif réussi : {ev.Label} (+{ev.Gold} or)", now, no, rec.Uid);
+                    outcome.Toasts.Add(Toast("capture", "Objectif réussi !", $"{ev.Label} · +{ev.Gold} or", art));
                 }
                 else
                 {
-                    Log(run, "objective", $"Objectif {(ev.Done == true ? $"réussi, sans récompense ({(unfilled ? "brouillard ignoré" : "build non respecté")})" : "raté")} : {ev.Label}", now, no, played.Uid);
+                    Log(run, "objective", $"Objectif {(ev.Done == true ? $"réussi, sans récompense ({(unfilled ? "brouillard ignoré" : "build non respecté")})" : "raté")} : {ev.Label}", now, no, rec.Uid);
                 }
             }
 
-            Log(run, rec.Win ? "victory" : "defeat", $"{(rec.Win ? "Victoire" : "Défaite")} avec {Short(played)} ({rec.Kills}/{rec.Deaths}/{rec.Assists})", now, no, played.Uid);
+            Log(run, rec.Win ? "victory" : "defeat", $"{(rec.Win ? "Victoire" : "Défaite")} avec {name} ({rec.Kills}/{rec.Deaths}/{rec.Assists})", now, no, rec.Uid);
 
             // Affinity: the team's, then the PC's, which only cools down
-            UpdateAffinity(run, played, rec, ctx.OwnedChampions, now, outcome.Toasts);
-            PcAffinity(run, ctx.OwnedChampions);
+            UpdateAffinity(run, rec, ctx.OwnedChampions, now, outcome.Toasts);
+            PcAffinity(run, rec, ctx.OwnedChampions);
 
             // From rules version 6 the deaths cost health points. Before, a defeat is a death: one life, shiny included.
             if (run.Version >= RulesV6)
             {
                 Thaw(run, rec, now);
-                TakeDamage(run, played, rec, now, outcome.Toasts);
+                if (played is not null)
+                {
+                    TakeDamage(run, played, rec, now, outcome.Toasts);
+                }
+
                 Burn(run, rec, now, outcome.Toasts);
             }
-            else if (!rec.Win && run.Rules.DefeatKills && played.PreEvolution is not null)
+            else if (!rec.Win && run.Rules.DefeatKills && played?.PreEvolution is not null)
             {
                 // An evolved champion has a second life: it goes back to what it was before evolving, at level 1.
                 Devolve(run, played, rec, now, outcome.Toasts);
             }
-            else if (!rec.Win && run.Rules.DefeatKills)
+            else if (!rec.Win && run.Rules.DefeatKills && played is not null)
             {
                 Fall(run, played, "defeat", rec, now, outcome.Toasts);
             }
@@ -802,15 +834,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             LpRounds(run, rec, outcome.Toasts, now);
-            EggsProgress(run, rec, LaunchedOn(g), ctx, outcome.Toasts);
+            EggsProgress(run, rec, launchedOn, ctx, outcome.Toasts);
             CheckChallenger(run, tierBefore, rec, now, outcome.Toasts);
             RocketEnds(run, rec, now, outcome.Toasts);
+            WalkPath(run, rec, path, now, outcome.Toasts);
             if (run.Version >= RulesV6 && CenterWait(run) <= 0)
             {
                 ReachCenter(run, rec, now, outcome.Toasts);
             }
 
-            DaycarePasses(run, rec, LaunchedOn(g), g.EndedOn, now, outcome.Toasts);
+            DaycarePasses(run, rec, launchedOn, g.EndedOn, now, outcome.Toasts);
 
             if (trapped)
             {
@@ -818,6 +851,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             CheckRunOver(run, ctx.OwnedChampions, now, outcome.Toasts);
+
+            // Nobody is met any more on the way of a run that just ended.
+            MerchantPasses(run, rec, path, launchedOn, now, outcome.Toasts);
+            ReachCrossroads(run, rec, now, outcome.Toasts);
             PlanNextEvent(run);
             RocketStrikes(run, rec, ctx.OwnedChampions, now, outcome.Toasts);
             TurnWeather(run, rec, now, outcome.Toasts);
@@ -851,14 +888,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var tierBefore = PokelolRanks.NormTier(run.Rank?.Tier);
             ApplyRank(run, rankAfter, rec, now, outcome.Toasts, seasonReset);
 
-            var played = rec.Valid && rec.Uid is not null ? run.Champions.FirstOrDefault(c => c.Uid == rec.Uid) : null;
-            if (played is not null)
+            var played = rec.Uid is not null ? run.Champions.FirstOrDefault(c => c.Uid == rec.Uid) : null;
+            played?.Stats.Lp += rec.LpDelta ?? 0;
+            if (rec.Valid && IsLive(run))
             {
-                played.Stats.Lp += rec.LpDelta ?? 0;
-                if (IsLive(run))
-                {
-                    LpRounds(run, rec, outcome.Toasts, now);
-                }
+                LpRounds(run, rec, outcome.Toasts, now);
             }
 
             CheckChallenger(run, tierBefore, rec, now, outcome.Toasts, settled: true);
@@ -938,6 +972,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var limit = PokelolRuleBook.ObedienceLimitOf(run.Rules, null);
             foreach (var c in run.Champions)
             {
+                // A grave dug before the epitaphs gets its own.
+                c.Epitaph ??= c.Status is "dead" or "gone" ? PokelolEpitaphs.Write(run, c) : null;
                 c.Stats.Mvps ??= run.Games.Count(g => g.Valid && g.Mvp && g.Uid == c.Uid);
                 if (c.Whim is not null || c.WhimKit is not null)
                 {
@@ -966,6 +1002,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 if (run.Rocket is { } theft)
                 {
                     theft.Rescue = IsRescueNext(run, theft);
+                }
+
+                // The crossroads and the merchant come as if the run had just started: not both at once on its next game.
+                if (!run.Upgrades.Contains(JourneyUpgrade))
+                {
+                    run.Upgrades.Add(JourneyUpgrade);
+                    run.LastCrossroads = run.ValidGames;
+                    run.LastMerchant = run.ValidGames;
                 }
 
                 if (!run.Upgrades.Contains(EvolutionHpUpgrade))
@@ -1224,6 +1268,46 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="run">Run.</param>
         /// <returns>True for a capture game.</returns>
         public static bool NextIsCapture(PokelolRunState run) => run.Rounds.Pending > 0 || run.ValidGames < run.Rules.PlacementGames;
+
+        /// <summary>
+        /// What a game is worth: the capture game, or the event announced for it. The tall grass, chosen while a game was going on,
+        /// makes a capture game of the next one only.
+        /// </summary>
+        /// <param name="run">Run, before the game is counted.</param>
+        /// <param name="launchedOn">When the game started.</param>
+        /// <returns>The event; null for none.</returns>
+        public static PokelolGameEvent? EventOf(PokelolRunState run, DateTime launchedOn)
+        {
+            var rounds = RoundsFor(run, launchedOn);
+            if (rounds > 0 || run.ValidGames < run.Rules.PlacementGames)
+            {
+                return PokelolRuleBook.CaptureEvent();
+            }
+
+            return rounds == run.Rounds.Pending ? CopyEvent(run.NextEvent) : DrawEventFor(run, run.ValidGames);
+        }
+
+        /// <summary>
+        /// Why a game played off the team does not count although nobody of the team was left: a ban of the player's own.
+        /// </summary>
+        /// <param name="run">Run.</param>
+        /// <param name="ownedChampions">Keys of the champions owned, null when unknown.</param>
+        /// <param name="gone">What <see cref="PokelolRuleBook.Unpickable"/> keeps, null when nothing is known.</param>
+        /// <param name="teamBans">Keys of the champions the player's side banned.</param>
+        /// <param name="ownBan">Key of the champion the player banned, null when the desktop app did not tell.</param>
+        /// <returns>The end of the sentence; empty when the bans change nothing.</returns>
+        public static string GivenUpText(PokelolRunState run, ISet<string>? ownedChampions, ISet<string>? gone, IEnumerable<string> teamBans, string? ownBan)
+        {
+            if (gone is null || !PokelolRuleBook.MustPlayOffTeam(run, ownedChampions, gone.Union(teamBans).ToHashSet()))
+            {
+                return string.Empty;
+            }
+
+            var given = TeamChamps(run).Where(c => c.Status == "alive" && teamBans.Contains(c.Key) && !gone.Contains(c.Key)).Select(Short).ToList();
+            return ownBan is not null
+                ? $" (tu as banni {string.Join(", ", given)} toi-même)"
+                : $" (ton équipe a banni {string.Join(", ", given)} : sans l’app à jour, impossible de savoir si c’est toi)";
+        }
 
         /// <summary>
         /// What the next games that count are worth, the next one first: the capture games of the placements and of the
@@ -2110,7 +2194,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 Fail("Cet objet n’existe pas dans les règles de cette run.");
             }
 
-            var price = run.Rules.Prices.TryGetValue(itemId, out var p) ? p : item.Price;
+            var price = PokelolRuleBook.PriceOf(run.Rules, item);
 
             // An egg won through a win streak waits in the bag as a coupon: it is spent before any gold.
             var coupon = item.Egg is not null && Count(run.Inventory, itemId) > 0;
@@ -2192,6 +2276,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     c!.Status = "alive";
                     c.DiedOn = null;
                     c.DeathCause = null;
+                    c.Epitaph = null;
+                    c.Flowers.Clear();
+                    c.AvengedGame = null;
                     c.Idle = 0;
                     c.Sad = false;
                     c.RestLeft = 0;
@@ -2213,7 +2300,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
                     break;
 
-                case "potion" or "antidote" or "burnHeal" or "iceHeal":
+                case "potion" or "fullRestore" or "antidote" or "burnHeal" or "iceHeal":
                     Heal(run, itemId, c, now, outcome);
                     break;
 
@@ -2484,6 +2571,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             ch.Uid = $"c{++run.Seq}";
             ch.Affinity = StartAffinity(run, ch.Shiny);
             ch.Ailment = run.Version >= RulesV6 ? ch.Ailment : null;
+            ch.HalfLevel = ch.HalfLevel && run.Version >= RulesV6;
             ch.Idle = 0;
             ch.PcIdle = 0;
             ch.Sad = false;
@@ -2497,6 +2585,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             ch.ObtainedOn = now;
             ch.ObtainedHow = "trade";
             ch.ObtainedGame = run.ValidGames;
+
+            // What it held stays with the player who gave it.
+            ch.Held = null;
+            DropHeld(run, given);
 
             // Version 5 has no second life: an evolution from an older run counts as the first of the two, its skin earned.
             if (run.Version >= RulesV5 && ch.PreEvolution is not null)
@@ -2596,6 +2688,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             Recorded = true,
         };
 
+        // Fills a champion's experience bar by halves: two make a level, one left over stays in the bar.
+        private static List<string> Learn(PokelolRunState run, PokelolChampion c, int halves, DateTime now, int? gameNo)
+        {
+            var total = halves + (c.HalfLevel ? 1 : 0);
+            c.HalfLevel = total % 2 == 1;
+            if (total >= 2)
+            {
+                return GainLevels(run, c, total / 2, now, gameNo);
+            }
+
+            Log(run, "level", $"{Short(c)} gagne la moitié d’un niveau : sa barre d’expérience est à 50 %", now, gameNo, c.Uid);
+            return new List<string>();
+        }
+
         /// <summary>
         /// Raises a champion's level, up to the maximum, with the gifts and the journal lines of each level reached.
         /// </summary>
@@ -2605,6 +2711,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var perks = new List<string>();
             var from = c.Level;
             c.Level = Math.Min(run.Rules.MaxLevel, from + gain);
+            c.HalfLevel = c.HalfLevel && c.Level < run.Rules.MaxLevel;
             for (var lv = from + 1; lv <= c.Level; lv++)
             {
                 PokelolRuleBook.LevelPerksOf(run.Version).TryGetValue(lv, out var perk);
@@ -2757,6 +2864,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             c.DeathCause = cause;
             c.DeathAgainst = against;
             c.DeathKda = kda;
+            c.Epitaph = PokelolEpitaphs.Write(run, c);
+
+            // What it held is lost with it; one that left gave it back.
+            if (c.Status == "gone")
+            {
+                DropHeld(run, c);
+            }
+
+            c.Held = null;
             run.Team.Remove(c.Uid);
             run.Pc.Remove(c.Uid);
             OrphanEggGoals(run, c, now);
@@ -3005,18 +3121,18 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// LeaveAfter (for sure at 100 %). A champion the player does not own loses its point every other game
         /// (UnownedHalfDecay, rules from 2026-12-12).
         /// </summary>
-        private static void UpdateAffinity(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, ISet<string>? ownedChampions, DateTime now, List<PokelolToast> toasts)
+        private static void UpdateAffinity(PokelolRunState run, PokelolGameRecord rec, ISet<string>? ownedChampions, DateTime now, List<PokelolToast> toasts)
         {
             var r = run.Rules;
             foreach (var c in TeamChamps(run).Where(c => c.Status == "alive"))
             {
                 var limit = PokelolRuleBook.ObedienceLimitOf(r, c);
-                if (c.Uid == played.Uid)
+                if (c.Uid == rec.Uid)
                 {
                     c.Idle = 0;
                     c.Sad = false;
                     c.HalfDecay = false;
-                    c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
+                    c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + Tires(rec.Region));
 
                     // Played while resting: nobody else could be (PokelolRuleBook.BlockedByRest: resting too, or not owned in
                     // League), the rest goes on.
@@ -3052,8 +3168,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     continue;
                 }
 
+                if (rec.Region?.Id == "friends")
+                {
+                    continue;
+                }
+
                 var before = c.Affinity;
-                PokelolRuleBook.Decay(r, c, ownedChampions);
+                PokelolRuleBook.Decay(r, c, ownedChampions, HeldIn(c, LaunchedOn(rec)) == "sootheBell");
 
                 // Affinity does not count for a shiny (before rules version 6), and the game it drops to 0 does not count either.
                 if (PokelolRuleBook.IsPrivileged(run, c.Shiny) || before > 0)
@@ -3094,12 +3215,43 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // On the PC a champion never leaves (since 2026-12-10, whatever PcLeaveAfter says): every counted game takes one
         // affinity point, down to 0 and no lower — no neglect counter, no sadness there. A resting one's affinity waits. One
         // the player does not own loses its point every other game, as in the team. The champions stolen cool down the same.
-        private static void PcAffinity(PokelolRunState run, ISet<string>? ownedChampions)
+        private static void PcAffinity(PokelolRunState run, PokelolGameRecord rec, ISet<string>? ownedChampions)
         {
             foreach (var c in PcChamps(run).Where(c => c.Status == "alive").Concat(TeamChamps(run).Where(c => c.Status == "stolen")).Where(c => c.RestLeft == 0 && c.Affinity > 0))
             {
-                PokelolRuleBook.Decay(run.Rules, c, ownedChampions);
+                PokelolRuleBook.Decay(run.Rules, c, ownedChampions, HeldIn(c, LaunchedOn(rec)) == "sootheBell");
             }
+        }
+
+        // Why a living champion of the team could not be picked in a game played off the team.
+        private static string WhyNotPicked(PokelolChampion c, PokelolNormalizedGame g, ISet<string>? ownedChampions) => c switch
+        {
+            _ when g.EnemyBans.Contains(c.Key) || g.TeamBans.Contains(c.Key) => "banni",
+            _ when !PokelolRuleBook.CanPick(c, ownedChampions) => "non possédé",
+            _ when g.Taken.Contains(c.Key) => "déjà pris",
+            _ when PokelolRuleBook.IsResting(c) => "au repos",
+            _ => "gelé",
+        };
+
+        // What a game that counts adds to the champion that played it.
+        private static void RecordStats(PokelolChampion played, PokelolGameRecord rec)
+        {
+            played.RenameOpen = false;
+            played.PcIdle = 0;
+            played.History.Add(rec.No);
+            var st = played.Stats;
+            st.Games++;
+            st.Wins += rec.Win ? 1 : 0;
+            st.Losses += rec.Win ? 0 : 1;
+            st.Mvps = (st.Mvps ?? 0) + (rec.Mvp ? 1 : 0);
+            st.Kills += rec.Kills;
+            st.Deaths += rec.Deaths;
+            st.Assists += rec.Assists;
+            st.Cs += rec.Cs;
+            st.Damage += rec.Damage;
+            st.Vision += rec.Vision;
+            st.Duration += rec.Duration;
+            st.Lp += rec.LpDelta ?? 0;
         }
 
         private static void ApplyStreakBonus(PokelolRunState run, PokelolGameRecord rec, PokelolContext ctx, List<PokelolToast> toasts)
@@ -3280,20 +3432,21 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// Each kill on a champion may drop it, with the exact build of the player killed (items and runes): the chance
         /// grows with each takedown on the same champion, and a game played support rolls its assists too.
         /// </summary>
-        private static void KillDrops(PokelolRunState run, PokelolGameRecord rec, PokelolNormalizedGame g, PokelolChampion played, PokelolContext ctx, List<PokelolToast> toasts)
+        private static void KillDrops(PokelolRunState run, PokelolGameRecord rec, PokelolNormalizedGame g, PokelolChampion? played, PokelolContext ctx, List<PokelolToast> toasts)
         {
             var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            var factor = PokelolRuleBook.DropFactor(run, played, LaunchedOn(g));
             var ball = BallTarget(run, rec, g, owned);
             foreach (var e in rec.Enemies)
             {
                 var rolls = PokelolRuleBook.DropRolls(run.Rules, e.KillsByMe, e.AssistsByMe, rec.Position);
-                if (owned.Contains(e.Key) || rolls == 0)
+                if (owned.Contains(e.Key) || rolls == 0 || factor == 0)
                 {
                     continue;
                 }
 
                 // The luck of the takedowns first: a ball is only spent on a champion that would have got away.
-                var hit = PokelolRuleBook.DropHit(run.Rules, rec.GameId, e.Key, rolls, PokelolRuleBook.DropFactor(run, played));
+                var hit = PokelolRuleBook.DropHit(run.Rules, rec.GameId, e.Key, rolls, factor);
                 var thrown = hit == 0 && e.Key == ball;
                 if (thrown)
                 {
@@ -3372,6 +3525,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
             run.NextEvent = NextIsCapture(run) ? PokelolRuleBook.CaptureEvent() : DrawEventFor(run, run.ValidGames);
         }
+
+        // The capture rounds open when a game started: the one of the tall grass is for the games launched on that path.
+        private static int RoundsFor(PokelolRunState run, DateTime launchedOn)
+            => run.Rounds.Pending - (run.Path is { Kind: "grass", Left: PathGames } grass && launchedOn < grass.On ? 1 : 0);
 
         // The event of the game played once the run counts `validGames` valid games, when it is not a capture game:
         // derived from the run and the game's number, so every read announces the same.

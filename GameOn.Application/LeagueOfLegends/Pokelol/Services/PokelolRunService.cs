@@ -42,6 +42,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         private readonly IDataDragonService dataDragon;
         private readonly IPokelolBaseKitProvider baseKits;
         private readonly IPokelolSkinValueProvider skinValues;
+        private readonly IPokelolTraitProvider traits;
         private readonly IPokelolRunLock runLock;
         private readonly IServiceScopeFactory scopes;
         private readonly ILogger<PokelolRunService> logger;
@@ -53,15 +54,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <param name="dataDragon">Data Dragon client.</param>
         /// <param name="baseKits">Base builds.</param>
         /// <param name="skinValues">What the skins are worth.</param>
+        /// <param name="traits">Champion positions and regions.</param>
         /// <param name="runLock">Run locks.</param>
         /// <param name="scopes">Scope factory, for the Riot refresh.</param>
         /// <param name="logger">Logger.</param>
-        public PokelolRunService(IApplicationDbContext context, IDataDragonService dataDragon, IPokelolBaseKitProvider baseKits, IPokelolSkinValueProvider skinValues, IPokelolRunLock runLock, IServiceScopeFactory scopes, ILogger<PokelolRunService> logger)
+        public PokelolRunService(IApplicationDbContext context, IDataDragonService dataDragon, IPokelolBaseKitProvider baseKits, IPokelolSkinValueProvider skinValues, IPokelolTraitProvider traits, IPokelolRunLock runLock, IServiceScopeFactory scopes, ILogger<PokelolRunService> logger)
         {
             this.context = context;
             this.dataDragon = dataDragon;
             this.baseKits = baseKits;
             this.skinValues = skinValues;
+            this.traits = traits;
             this.runLock = runLock;
             this.scopes = scopes;
             this.logger = logger;
@@ -78,6 +81,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
             run.Id = entity.Id;
             run.PlayerId = entity.PlayerId;
             return run;
+        }
+
+        /// <inheritdoc/>
+        public async Task WarmUp(CancellationToken cancellationToken)
+        {
+            await this.skinValues.Get(await this.dataDragon.GetCatalog(cancellationToken), cancellationToken);
+            await this.traits.Get(cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -103,6 +113,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 OwnedSkins = owned,
                 OwnedChampions = champions?.ToHashSet(),
                 SkinValues = await this.skinValues.Get(catalog, cancellationToken),
+                Traits = await this.traits.Get(cancellationToken),
                 Rng = new Random(),
                 Now = DateTime.UtcNow,
             };
@@ -124,6 +135,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <inheritdoc/>
         public async Task<PokelolActionResultDto> Act(int runId, int playerId, bool keepUndo, Func<PokelolRunState, PokelolContext, PokelolOutcome> action, CancellationToken cancellationToken)
         {
+            await this.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
                 var entity = await this.LoadOwned(runId, playerId, cancellationToken);
@@ -131,6 +143,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 var ctx = await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken);
 
                 var outcome = action(run, ctx);
+                PokelolEngine.LearnRegions(run, ctx.Traits);
                 await this.baseKits.Fill(run, ctx, cancellationToken);
 
                 if (!keepUndo)
@@ -161,6 +174,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 restored.Id = entity.Id;
                 var now = DateTime.UtcNow;
                 var outcome = PokelolEngine.AfterUndo(restored, current.Games.LastOrDefault()?.GameId, now);
+                PokelolEngine.KeepFlowers(restored, current);
 
                 entity.UndoState = null;
                 PokelolRunViews.WriteColumns(entity, restored, now);
@@ -168,6 +182,26 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
                 return new PokelolActionResultDto { Run = await this.Complete(PokelolRunViews.Dto(entity, restored, entity.Player, playerId, now), entity.Player, cancellationToken), Toasts = outcome.Toasts };
             }
+        }
+
+        /// <inheritdoc/>
+        public async Task<PokelolRunDto> LeaveFlower(int runId, string uid, Player visitor, CancellationToken cancellationToken)
+        {
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.Load(runId, cancellationToken);
+                if (!entity.Player.PokelolAccess)
+                {
+                    throw new PokelolEngineException($"{entity.Player.Nickname} n’a plus accès à PokeLoL : ses tombes ne reçoivent plus de fleurs.", 409, PokelolErrorCodes.Conflict);
+                }
+
+                var run = Read(entity);
+                PokelolEngine.LeaveFlower(run, uid, visitor.Id, visitor.Nickname, DateTime.UtcNow);
+                entity.State = PokelolJson.Write(run);
+                await this.context.SaveChangesAsync(cancellationToken);
+            }
+
+            return await this.View(runId, visitor.Id, cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -184,6 +218,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <inheritdoc/>
         public async Task<bool> DrawPendingSkins(int runId, string puuid, CancellationToken cancellationToken)
         {
+            await this.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
                 var entity = await this.context.PokelolRuns.FirstOrDefaultAsync(x => x.Id == runId, cancellationToken);
@@ -325,6 +360,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 await this.Refresh(head.PlayerId, cancellationToken);
             }
 
+            await this.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(runId, cancellationToken))
             {
                 var entity = await this.Load(runId, cancellationToken);
@@ -344,6 +380,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     }
 
                     ctx = await this.CreateContext(entity.PlayerId, run.Account.Puuid, cancellationToken);
+                    PokelolEngine.LearnRegions(run, ctx.Traits);
                     await this.AdoptRank(run, entity.PlayerId, now, cancellationToken);
 
                     // A build is fixed before any game is judged.
@@ -463,7 +500,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                         Team = other.Team
                             .Select(uid => other.Champions.FirstOrDefault(c => c.Uid == uid))
                             .Where(c => c is not null)
-                            .Select(c => new PokelolMateChampionDto { ChampionId = c!.ChampionId, Name = c.Name, Nickname = c.Nickname, SkinNum = c.SkinNum, Level = c.Level, Shiny = c.Shiny })
+                            .Select(c => new PokelolMateChampionDto { ChampionId = c!.ChampionId, Name = c.Name, Nickname = c.Nickname, SkinNum = c.SkinNum, Level = c.Level, HalfLevel = c.HalfLevel, Shiny = c.Shiny })
                             .ToList(),
                     });
                 }
@@ -650,6 +687,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     .AsNoTracking()
                     .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.Stats)
                     .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.RankChange)
+                    .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.Challenges)
                     .Include(g => g.LeagueOfLegendsGameTeams)
                     .FirstOrDefaultAsync(g => g.MatchId == candidate.MatchId, cancellationToken);
                 if (game is null)

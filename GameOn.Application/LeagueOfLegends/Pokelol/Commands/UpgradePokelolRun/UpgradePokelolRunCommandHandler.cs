@@ -19,7 +19,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.UpgradePokelolRun
         private readonly IApplicationDbContext context;
         private readonly IPokelolRunLock runLock;
         private readonly IPokelolRunService runs;
-        private readonly IPokelolTraitProvider traits;
         private readonly IPokelolBaseKitProvider baseKits;
 
         /// <summary>
@@ -28,19 +27,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.UpgradePokelolRun
         /// <param name="context">Database context.</param>
         /// <param name="runLock">Run lock.</param>
         /// <param name="runs">Run service.</param>
-        /// <param name="traits">Champion positions and regions, needed when converting incubating eggs.</param>
         /// <param name="baseKits">Base build provider, so upgraded shinies without a recorded kit get one.</param>
         public UpgradePokelolRunCommandHandler(
             IApplicationDbContext context,
             IPokelolRunLock runLock,
             IPokelolRunService runs,
-            IPokelolTraitProvider traits,
             IPokelolBaseKitProvider baseKits)
         {
             this.context = context;
             this.runLock = runLock;
             this.runs = runs;
-            this.traits = traits;
             this.baseKits = baseKits;
         }
 
@@ -50,11 +46,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.UpgradePokelolRun
             var payload = request.Request ?? new PokelolAdminRunUpgradeRequest();
             var targetVersion = payload.TargetVersion ?? PokelolEngine.CurrentVersion;
 
-            // Load champion traits before acquiring the run lock (external HTTP call when cache is cold).
-            var traits = targetVersion >= PokelolEngine.RulesV6
-                ? await this.traits.Get(cancellationToken)
-                : null;
-
+            await this.runs.WarmUp(cancellationToken);
             using (await this.runLock.Acquire(request.RunId, cancellationToken))
             {
                 var entity = await this.context.PokelolRuns
@@ -70,7 +62,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.UpgradePokelolRun
 
                 var run = PokelolRunService.Read(entity);
                 var ctx = await this.runs.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken);
-                ctx.Traits = traits;
 
                 var fromVersion = run.Version;
                 var goldBefore = run.Gold;

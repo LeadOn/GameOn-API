@@ -86,5 +86,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets a value indicating whether the run was won (Challenger reached).
         /// </summary>
         public bool Won { get; set; }
+
+        /// <summary>
+        /// Gets or sets the latest graves of a run being played, told by the leaderboard alone: they stand on the others' road.
+        /// </summary>
+        public List<PokelolGraveDto>? Graves { get; set; }
     }
 }
