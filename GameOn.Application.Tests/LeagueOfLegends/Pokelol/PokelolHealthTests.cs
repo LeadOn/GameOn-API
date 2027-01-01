@@ -92,7 +92,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             annie.Level = 19;
             rec = Play(run, Annie, win: false);
-            Assert.Equal((20, false, 1), (annie.Level, annie.HalfLevel, run.Inventory["potion"]));
+            Assert.Equal((20, false, 1), (annie.Level, annie.HalfLevel, run.Inventory["fullRestore"]));
             Assert.Equal((true, 1, 20), (rec.HalfLevel, rec.Xp, rec.LevelUp));
         }
 
@@ -418,20 +418,21 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// Levels go up to 100: from 20 every tenth one gives an item, rarer and rarer, the revive last.
+        /// Levels go up to 100: from 15 every fifth one gives an item, the revive last.
         /// </summary>
         [Fact]
-        public void EveryTenthLevelGivesAnItem()
+        public void EveryFifthLevelGivesAnItem()
         {
             var gifts = Enumerable.Range(1, 110).Select(level => (level, PokelolRuleBook.LevelGift(PokelolEngine.RulesV6, level)?.Id)).Where(x => x.Id is not null).ToList();
-            Assert.Equal(Enumerable.Range(2, 9).Select(n => n * 10), gifts.Select(x => x.level));
+            Assert.Equal(Enumerable.Range(3, 18).Select(n => n * 5), gifts.Select(x => x.level));
             Assert.Equal(("potion", "revive"), (gifts[0].Id, gifts[^1].Id));
             Assert.Null(PokelolRuleBook.LevelGift(PokelolEngine.RulesV5, 20));
+            Assert.Equal("Cadeau : Super Bonbon", PokelolRuleBook.LevelPerksOf(PokelolEngine.RulesV6)[30]);
 
             var (run, annie) = Run();
-            annie.Level = 19;
+            annie.Level = 14;
             Play(run, Annie, win: true);
-            Assert.Equal((20, 1), (annie.Level, run.Inventory["potion"]));
+            Assert.Equal((15, 1), (annie.Level, run.Inventory["potion"]));
             annie.Level = 99;
             Play(run, Annie, win: true);
             Play(run, Annie, win: true);
@@ -554,7 +555,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal((0, 3), (run.Gold, run.Inventory["candy"]));
             annie.Level = 19;
             Use(run, "candy", annie);
-            Assert.Equal((20, 1), (annie.Level, run.Inventory["potion"]));
+            Assert.Equal((20, 1), (annie.Level, run.Inventory["fullRestore"]));
 
             var lux = run.Champions.First(c => c.Key == Lux);
             Use(run, "candy", lux);

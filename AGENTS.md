@@ -342,8 +342,8 @@ Persistence`.
     un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
     plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
     de la victime, même aucun ; ses places vides se fixent en jouant, jamais avec un build trouvé en ligne.
-  - **Niveaux** : jusqu'à 100 (`TopLevel`) ; les évolutions restent aux niveaux 5 et 10 (`EvolutionLevel`). Dès le 20, chaque dizaine donne
-    un objet de plus en plus rare, le Rappel en dernier (`LevelGift`). Une défaite vaut un demi-niveau (9.3.0) : `HalfLevel` sur le
+  - **Niveaux** : jusqu'à 100 (`TopLevel`) ; les évolutions restent aux niveaux 5 et 10 (`EvolutionLevel`). Dès le 15, un niveau sur
+    cinq donne un objet, le Rappel en dernier (`LevelGift`). Une défaite vaut un demi-niveau (9.3.0) : `HalfLevel` sur le
     champion, `Level` restant entier, et la deuxième le fait monter ; l'ACE gagne un niveau entier. Le double XP n'y change rien, un build ou un
     brouillard non respecté l'enlève, une game hors équipe n'en donne pas.
   - **Ordre des objets** : l'action `order-items` range un build (`kit`, `kit2`, `extra`), sans aucun effet sur les règles.
