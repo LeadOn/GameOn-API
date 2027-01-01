@@ -341,8 +341,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             => rules.UnownedHalfDecay == true && ownedChampions is not null && !ownedChampions.Contains(champion.Key);
 
         /// <summary>
-        /// Takes one affinity point from a champion that was not played, or half of one: a champion the player does not own
-        /// loses its point every other game. Never below 0.
+        /// Takes one affinity point from a champion that was not played, or half of one: a champion the player does not own, or
+        /// that holds the Soothe Bell, loses its point every other game. Never below 0.
         /// </summary>
         /// <param name="rules">Rules.</param>
         /// <param name="champion">Champion.</param>
@@ -356,7 +356,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return;
             }
 
-            if (DecaysAtHalf(rules, champion, ownedChampions))
+            if (DecaysAtHalf(rules, champion, ownedChampions) || champion.Held?.Id == "sootheBell")
             {
                 champion.HalfDecay = !champion.HalfDecay;
                 if (champion.HalfDecay)
@@ -384,13 +384,22 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             => Math.Min(100, factor * (rules.KillDropChance + ((Math.Max(1, n) - 1) * Math.Max(0, rules.KillDropStep ?? 0))));
 
         /// <summary>
-        /// What the chance of a kill drop is multiplied by with the champion played: a shiny's advantage from rules version 6.
+        /// What the chance of a kill drop is multiplied by with the champion played, from rules version 6: a shiny's advantage, the
+        /// item it holds, and the weather its region likes or fears (0: its kills capture nobody).
         /// </summary>
         /// <param name="run">Run.</param>
         /// <param name="played">Champion played.</param>
         /// <returns>The factor.</returns>
         public static int DropFactor(PokelolRunState run, PokelolChampion? played)
-            => played?.Shiny == true && run.Version >= PokelolEngine.RulesV6 ? run.Rules.ShinyDropFactor : 1;
+        {
+            if (played is null || run.Version < PokelolEngine.RulesV6)
+            {
+                return 1;
+            }
+
+            var sky = PokelolEngine.RegionEffect(run, played)?.Id switch { "hunt" => 2, "lost" => 0, _ => 1 };
+            return sky * (played.Shiny ? run.Rules.ShinyDropFactor : 1) * (played.Held?.Id == "scopeLens" ? 2 : 1);
+        }
 
         /// <summary>
         /// Whether a champion has a shiny's former privileges: any build, and an affinity that does not count (before rules

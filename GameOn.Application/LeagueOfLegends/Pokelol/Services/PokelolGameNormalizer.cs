@@ -103,6 +103,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     Perks = PerksOf(me),
                     Position = string.IsNullOrEmpty(me.TeamPosition) ? null : me.TeamPosition,
                     KillParticipation = me.Stats?.KillParticipationPercent ?? 0,
+                    Objectives = me.Challenges is { } done ? done.DragonTakedowns + done.RiftHeraldTakedowns + done.BaronTakedowns + done.TurretTakedowns : null,
                 },
                 Enemies = enemies,
                 Banned = (game.LeagueOfLegendsGameTeams ?? new List<LoLGameTeam>()).SelectMany(t => Split(t.BannedChampionIds)).Select(PokelolRuleBook.KeyOf).ToHashSet(),

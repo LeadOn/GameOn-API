@@ -320,7 +320,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         {
             if (run.Version < RulesV5 || !IsLive(run) || run.Rocket is not null || run.NextEvent is not null
                 || run.ValidGames - (run.LastRocketGame ?? 0) < RocketTruce
-                || PokelolRandom.Hash01($"rocket:{run.Id}:{run.ValidGames}") * 100 >= run.Rules.RocketChance)
+                || PokelolRandom.Hash01($"rocket:{run.Id}:{run.ValidGames}") * 100 >= run.Rules.RocketChance * (run.Path?.Kind == "town" ? TownRocketFactor : 1))
             {
                 return;
             }

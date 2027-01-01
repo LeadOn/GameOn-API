@@ -15,19 +15,16 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
     public class ActOnPokelolRunCommandHandler : IRequestHandler<ActOnPokelolRunCommand, PokelolActionResultDto>
     {
         private readonly IPokelolRunService runs;
-        private readonly IPokelolTraitProvider traits;
         private readonly ISender mediator;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ActOnPokelolRunCommandHandler"/> class.
         /// </summary>
         /// <param name="runs">Run service.</param>
-        /// <param name="traits">Champion positions and regions, for eggs.</param>
         /// <param name="mediator">Mediator.</param>
-        public ActOnPokelolRunCommandHandler(IPokelolRunService runs, IPokelolTraitProvider traits, ISender mediator)
+        public ActOnPokelolRunCommandHandler(IPokelolRunService runs, ISender mediator)
         {
             this.runs = runs;
-            this.traits = traits;
             this.mediator = mediator;
         }
 
@@ -51,18 +48,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
             // would otherwise buy a free redraw.
             // Setting a run aside or taking it back moves another run too: undoing one half would leave two runs
             // played in the same queue.
-            var keepUndo = request.Action is not "wheel-spin" and not "buy" and not "use" and not "evolve" and not "loot-open" and not "park" and not "activate";
+            var keepUndo = request.Action is not "wheel-spin" and not "buy" and not "use" and not "evolve" and not "loot-open" and not "path" and not "merchant" and not "park" and not "activate";
 
             if (request.Action == "activate")
             {
                 // One run played per queue: the one played until now is set aside first.
                 await this.runs.ParkOthers(request.RunId, player.Id, cancellationToken);
             }
-
-            // An egg fuses on positions and regions read from outside: loaded before the run's lock is taken.
-            var traits = request.Action == "daycare" || (request.Action == "buy" && p.Item is not null && p.Item.StartsWith("egg_", StringComparison.Ordinal))
-                ? await this.traits.Get(cancellationToken)
-                : null;
 
             Func<PokelolRunState, PokelolContext, PokelolOutcome> action = request.Action switch
             {
@@ -90,16 +82,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.ActOnPokelolRun
                 "build-perk" => (run, ctx) => PokelolEngine.UseBuildPerk(run, Required(p.Uid, "Champion"), Required(p.Perk, "Avantage"), ctx.Now),
                 "evolve" => (run, ctx) => PokelolEngine.Evolve(run, Required(p.Uid, "Champion"), p.Skin ?? 0, ctx),
                 "skin" => (run, ctx) => PokelolEngine.WearSkin(run, Required(p.Uid, "Champion"), p.Skin ?? 0, ctx.Catalog),
-                "buy" => (run, ctx) =>
-                {
-                    ctx.Traits = traits;
-                    return PokelolEngine.BuyItem(run, Required(p.Item, "Objet"), p.Parents, ctx);
-                },
-                "daycare" => (run, ctx) =>
-                {
-                    ctx.Traits = traits;
-                    return PokelolEngine.LeaveAtDaycare(run, p.Parents ?? new List<string>(), ctx);
-                },
+                "buy" => (run, ctx) => PokelolEngine.BuyItem(run, Required(p.Item, "Objet"), p.Parents, ctx),
+                "daycare" => (run, ctx) => PokelolEngine.LeaveAtDaycare(run, p.Parents ?? new List<string>(), ctx),
+                "path" => (run, ctx) => PokelolEngine.TakePath(run, p.Path, ctx.Now),
+                "merchant" => (run, ctx) => PokelolEngine.BuyFromMerchant(run, Required(p.Item, "Objet"), ctx.Now),
+                "hold" => (run, ctx) => PokelolEngine.HoldItem(run, Required(p.Uid, "Champion"), p.Item, ctx.Now),
                 "loot-open" => (run, ctx) => PokelolEngine.OpenLoot(run, Required(p.LootId, "Coffre"), ctx),
                 "use" => (run, ctx) => PokelolEngine.UseItem(run, Required(p.Item, "Objet"), p.Target, ctx.Now),
                 _ => throw new PokelolEngineException($"Action inconnue : {request.Action}.", 404, PokelolErrorCodes.UnknownAction),

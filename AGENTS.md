@@ -301,6 +301,17 @@ Persistence`.
     lieu de donner un changement d'équipe ; il reste toujours quelqu'un à jouer.
   - **Changements d'équipe** : à utiliser avant la prochaine game, sinon perdus (`LoseTeamChanges`), ticket et clé compris.
     Tout ce qui en donne passe par `GiveTeamChanges`.
+  - **Région et météo** (`Engine/PokelolEngine.Regions.cs`, 9.4.0) : chaque région aime une météo et en craint une autre, pour le champion **joué**
+    seulement (`RegionEffect`). La région est écrite sur le champion dès qu'elle est connue (`LearnRegions`) : elle ne dépend plus d'un site de Riot ensuite.
+  - **Carrefours** (`Engine/PokelolEngine.Crossroads.cs`, 9.4.0) : toutes les 6 à 9 games, deux chemins sur cinq, choisis par l'action `path` avant la prochaine
+    game, sinon l'équipe reste sur la route (`PassCrossroads`) ; `path` sans chemin refuse les deux tout de suite. La game garde les deux chemins proposés (`Fork`). Un chemin dure `PathGames` ; une game lancée avant le choix n'en fait pas partie (`PathOf`). Celui du
+    Centre ne part jamais à moins de 8 games du dernier (`CenterTruce`), sinon les soins seraient gratuits.
+  - **Objets tenus et marchand** (`Engine/PokelolEngine.Held.cs`, 9.4.0) : un par champion, un exemplaire de chaque par run, trois games au moins
+    (`HoldItem`), perdu avec le champion s'il meurt. Jamais en boutique ni en coffre : l'utilisateur ne veut pas d'une run trop simple.
+  - **Némésis** (`Engine/PokelolEngine.Nemesis.cs`, 9.4.0) : l'ennemi qui a le plus tué le joueur (5 fois au moins, `KilledMe`). `DeathAgainst` reste l'adversaire
+    de ligne : règle voulue, à ne pas remplacer par le tueur.
+  - **Runs déjà commencées** : le carrefour et le marchand y arrivent comme sur une run neuve (`JourneyUpgrade`), pas tous deux à la prochaine game.
+  - **Demi-niveaux** : tout gain passe par `Learn`, compté en moitiés de barre.
   - **Météo** (`Engine/PokelolEngine.Weather.cs`, `dto.weather`) : tirée entre deux games (`WeatherChances`, plus l'effet pèse,
     plus elle est rare), elle dure 1 à 3 games et vaut pour la prochaine game quelle qu'elle soit. Soleil, pluie ou brouillard
     (`CommonWeathers`) reviennent au plus tard à la 3e, 4e ou 5e game après le dernier. Soleil et
@@ -334,6 +345,9 @@ Persistence`.
   - **Shiny** : 1 sur 250. Il évolue pour les PV seuls, sans changer de skin. Il suit les règles de tous (build, affinité, repos) mais ses kills capturent deux fois plus
     souvent (`ShinyDropFactor`) et il porte n'importe quel skin de son champion (`FreeSkins`). Les anciens passe-droits se
     testent par `IsPrivileged`, jamais par `Shiny` seul.
+- **Tombes** (toutes versions, 9.4.0) : l'épitaphe (`PokelolEpitaphs`) est écrite une fois, à la mort, et ne dit que ce que la run a enregistré, sans genre. Une fleur par
+  visiteur (`LeaveFlower`), jamais sur sa propre run ; une annulation garde les fleurs (`KeepFlowers`).
+- **Pokédex** (`GET lol/pokelol/player/{id}/pokedex`, 9.4.0) : calculé depuis les runs, rien n'est stocké.
 - **Sorts d'invocateur** : libres sur toutes les runs depuis le 2026-12-13 ; le moteur ne les enregistre ni ne les
   juge plus, et la méta ne les sert plus (`SummonerSpells`, `ExtraSpellSlots`, l'action `spell` retirés). Un ancien
   document qui en porte se lit encore : les champs inconnus sont ignorés.

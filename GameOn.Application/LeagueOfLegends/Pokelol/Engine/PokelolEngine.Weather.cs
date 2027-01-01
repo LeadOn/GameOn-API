@@ -58,8 +58,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         // One weather per game, turning only between two games: it goes on, or the next is drawn, the same or another. It
         // covers the next game whatever it is worth, a capture or an objective included.
+        // The storm of the cave stays until its end.
         private static void TurnWeather(PokelolRunState run, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
+            if (run.Path is { Kind: "cave" } cave)
+            {
+                run.Weather = CaveStorm(cave);
+                return;
+            }
+
             if (run.Weather is { } sky && --sky.Left > 0)
             {
                 WeatherCures(run, rec.No, now);

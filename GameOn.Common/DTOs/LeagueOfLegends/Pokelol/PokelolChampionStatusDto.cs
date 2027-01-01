@@ -54,5 +54,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// null for any other.
         /// </summary>
         public List<PokelolSkinDto>? Skins { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the weather over the next game does to it because of its region, null for nothing.
+        /// </summary>
+        public PokelolRegionEffect? Region { get; set; }
     }
 }

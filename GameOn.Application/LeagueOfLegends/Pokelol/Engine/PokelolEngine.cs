@@ -83,6 +83,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // The health points of the evolutions made before they gave any: applied once to the runs of rules version 6.
         private const string EvolutionHpUpgrade = "evolution-hp";
 
+        // The crossroads and the merchant, met from then on: applied once to the runs of rules version 6.
+        private const string JourneyUpgrade = "journey";
+
         private const string BaseSkinName = "Skin de base";
 
         // ───────────────────────── Helpers ─────────────────────────
@@ -455,6 +458,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var hasItems = catalog.Items.Count > 0;
             var meMeta = catalog.ChampionByKey(g.Me.ChampionKey);
             var no = run.Games.Count + 1;
+            var nemesis = Nemesis(run);
+            LearnRegions(run, ctx.Traits);
 
             var enemies = g.Enemies.Select(e =>
             {
@@ -606,8 +611,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             // What happens in this game: the capture game, or the event planned after the previous one.
             rec.Event = rec.Capture ? PokelolRuleBook.CaptureEvent() : CopyEvent(run.NextEvent);
             rec.Weather = run.Weather?.Kind;
+            rec.Region = RegionEffect(run, played);
+            rec.Held = played?.Held?.Id;
+            var path = PathOf(run, g);
+            rec.Path = path?.Kind;
+            rec.Trial = played is null ? null : MeetMonster(path, g);
             LoseTeamChanges(run, g, no, now);
             CloseDaycare(run, g, no, now);
+            PassCrossroads(run, g, no, now);
             rec.Autofill = run.Weather is { Kind: "fog" } fog && Follows(g, fog.On) && run.LiveSkins?.GameId == gid ? run.LiveSkins.Autofill : null;
 
             foreach (var e in enemies.Where(e => !run.Faced.Contains(e.Key)))
@@ -641,30 +652,35 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 outcome.Toasts.Add(Toast("warn", "Brouillard ignoré", "Pas de Remplissage : la game compte, mais ne rapporte rien.", art));
             }
 
-            // Experience: a win is one level, plus one in a double XP game and one more for the MVP (3 at most). From rules
-            // version 6 a defeat is one level too for the best of the losers, half of one for the others: the second half
-            // raises the champion.
-            var learns = played is not null && rewarded && (rec.Win || run.Version >= RulesV6) && played.Level < run.Rules.MaxLevel;
-            rec.HalfLevel = learns && !rec.Win && !rec.Ace;
-            if (rec.HalfLevel && !played!.HalfLevel)
-            {
-                played.HalfLevel = true;
-                Log(run, "level", $"{Short(played)} gagne un demi-niveau (niveau {played.Level},5)", now, no, rec.Uid);
-                outcome.Toasts.Add(Toast("level", $"{Short(played)} : +0,5 niveau", "Une défaite vaut un demi-niveau", played.ChampionId));
-            }
-            else if (learns)
+            // Experience, in halves of a level: a win is one level, plus one in a double XP game and one more for the MVP. From rules
+            // version 6 a defeat is one level too for the best of the losers, half of one for the others; the weather and the
+            // Dojo add or take a half.
+            if (played is not null && rewarded && (rec.Win || run.Version >= RulesV6) && played.Level < run.Rules.MaxLevel)
             {
                 var doubleXp = rec.Win && rec.Event?.Kind == "doubleXp";
-                var gain = 1 + (doubleXp ? 1 : 0) + (rec.Mvp ? 1 : 0);
-                var from = played!.Level;
-                played.HalfLevel = played.HalfLevel && !rec.HalfLevel;
-                var perks = GainLevels(run, played, gain, now, no);
+                var more = rec.Win ? HalvesMore(rec) : rec.Ace ? 0 : -1;
+                var halves = 2 + (doubleXp ? 2 : 0) + (rec.Mvp ? 2 : 0) + more;
+                var from = played.Level;
+                rec.HalfLevel = halves % 2 == 1;
+                var perks = Learn(run, played, halves, now, no);
                 rec.Xp = played.Level - from;
-                rec.LevelUp = played.Level;
-                var why = string.Join(" et ", new[] { doubleXp ? "Double XP" : null, rec.Mvp ? "MVP" : null }.OfType<string>());
-                var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux ({why})" : rec.HalfLevel ? "+0,5 niveau" : rec.Win ? null : "ACE : un niveau entier";
-                var text = string.Join(" · ", new[] { head }.Concat(perks).OfType<string>());
-                outcome.Toasts.Add(Toast("level", $"{Short(played)} niveau {played.Level}", text.Length > 0 ? text : "Niveau supérieur", played.ChampionId));
+                if (rec.Xp == 0)
+                {
+                    outcome.Toasts.Add(Toast("level", $"{Short(played)} : expérience +50 %", rec.Win ? "Trempé : la victoire ne remplit que la moitié de sa barre d’expérience" : "Une défaite remplit la moitié de sa barre d’expérience", played.ChampionId));
+                }
+                else
+                {
+                    rec.LevelUp = played.Level;
+                    var why = string.Join(" et ", new[] { doubleXp ? "Double XP" : null, rec.Mvp ? "MVP" : null, more > 0 && rec.Path == "dojo" ? "Dojo" : null, rec.Region?.Id == "learn" ? "soleil de Shurima" : null }.OfType<string>());
+                    var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux{(why.Length > 0 ? $" ({why})" : string.Empty)}" : halves == 1 ? "Barre d’expérience remplie" : halves % 2 == 1 && why.Length > 0 ? $"Une demi-barre en plus ({why})" : rec.Win ? null : "ACE : un niveau entier";
+                    var text = string.Join(" · ", new[] { head }.Concat(perks).OfType<string>());
+                    outcome.Toasts.Add(Toast("level", $"{Short(played)} niveau {played.Level}", text.Length > 0 ? text : "Niveau supérieur", played.ChampionId));
+                }
+
+                if (rec.Win)
+                {
+                    ShareExperience(run, played, rec, now);
+                }
             }
 
             // Streak and bonuses
@@ -701,8 +717,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     outcome.Toasts.Add(Toast("level", $"{best} !", $"+{bonus} or pour la boutique", art));
                 }
 
+                if (rec.Win)
+                {
+                    rec.Gold += (Holds(played, "amuletCoin") ? AmuletGold : 0) + (rec.Region?.Id == "gold" ? LikedGold : 0);
+                }
+
                 run.Gold += rec.Gold;
             }
+
+            FaceNemesis(run, nemesis, rec, rewarded, now, outcome.Toasts);
 
             // The game's objective: a chest when it is met, shop gold before rules version 5
             if (rec.Event is { Kind: "objective" } ev)
@@ -815,6 +838,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             EggsProgress(run, rec, LaunchedOn(g), ctx, outcome.Toasts);
             CheckChallenger(run, tierBefore, rec, now, outcome.Toasts);
             RocketEnds(run, rec, now, outcome.Toasts);
+            MerchantPasses(run, rec, LaunchedOn(g), now, outcome.Toasts);
+            WalkPath(run, rec, path, now, outcome.Toasts);
             if (run.Version >= RulesV6 && CenterWait(run) <= 0)
             {
                 ReachCenter(run, rec, now, outcome.Toasts);
@@ -945,6 +970,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var limit = PokelolRuleBook.ObedienceLimitOf(run.Rules, null);
             foreach (var c in run.Champions)
             {
+                // A grave dug before the epitaphs gets its own.
+                c.Epitaph ??= c.Status is "dead" or "gone" ? PokelolEpitaphs.Write(run, c) : null;
                 c.Stats.Mvps ??= run.Games.Count(g => g.Valid && g.Mvp && g.Uid == c.Uid);
                 if (c.Whim is not null || c.WhimKit is not null)
                 {
@@ -973,6 +1000,14 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 if (run.Rocket is { } theft)
                 {
                     theft.Rescue = IsRescueNext(run, theft);
+                }
+
+                // The crossroads and the merchant come as if the run had just started: not both at once on its next game.
+                if (!run.Upgrades.Contains(JourneyUpgrade))
+                {
+                    run.Upgrades.Add(JourneyUpgrade);
+                    run.LastCrossroads = run.ValidGames;
+                    run.LastMerchant = run.ValidGames;
                 }
 
                 if (!run.Upgrades.Contains(EvolutionHpUpgrade))
@@ -2199,6 +2234,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     c!.Status = "alive";
                     c.DiedOn = null;
                     c.DeathCause = null;
+                    c.Epitaph = null;
+                    c.Flowers.Clear();
+                    c.AvengedGame = null;
                     c.Idle = 0;
                     c.Sad = false;
                     c.RestLeft = 0;
@@ -2506,6 +2544,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             ch.ObtainedHow = "trade";
             ch.ObtainedGame = run.ValidGames;
 
+            // What it held stays with the player who gave it.
+            ch.Held = null;
+            DropHeld(run, given);
+
             // Version 5 has no second life: an evolution from an older run counts as the first of the two, its skin earned.
             if (run.Version >= RulesV5 && ch.PreEvolution is not null)
             {
@@ -2603,6 +2645,20 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             Game = kit.Game,
             Recorded = true,
         };
+
+        // Fills a champion's experience bar by halves: two make a level, one left over stays in the bar.
+        private static List<string> Learn(PokelolRunState run, PokelolChampion c, int halves, DateTime now, int? gameNo)
+        {
+            var total = halves + (c.HalfLevel ? 1 : 0);
+            c.HalfLevel = total % 2 == 1;
+            if (total >= 2)
+            {
+                return GainLevels(run, c, total / 2, now, gameNo);
+            }
+
+            Log(run, "level", $"{Short(c)} gagne la moitié d’un niveau : sa barre d’expérience est à 50 %", now, gameNo, c.Uid);
+            return new List<string>();
+        }
 
         /// <summary>
         /// Raises a champion's level, up to the maximum, with the gifts and the journal lines of each level reached.
@@ -2766,6 +2822,15 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             c.DeathCause = cause;
             c.DeathAgainst = against;
             c.DeathKda = kda;
+            c.Epitaph = PokelolEpitaphs.Write(run, c);
+
+            // What it held is lost with it; one that left gave it back.
+            if (c.Status == "gone")
+            {
+                DropHeld(run, c);
+            }
+
+            c.Held = null;
             run.Team.Remove(c.Uid);
             run.Pc.Remove(c.Uid);
             OrphanEggGoals(run, c, now);
@@ -3025,7 +3090,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     c.Idle = 0;
                     c.Sad = false;
                     c.HalfDecay = false;
-                    c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + 1);
+                    c.Affinity = Math.Min(limit > 0 ? limit : 99, c.Affinity + Tires(rec.Region));
 
                     // Played while resting: nobody else could be (PokelolRuleBook.BlockedByRest: resting too, or not owned in
                     // League), the rest goes on.
@@ -3058,6 +3123,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                         toasts.Add(Toast("info", $"{Short(c)} est de retour", $"Repos terminé : jouable à nouveau, affinité {c.Affinity}.", c.ChampionId));
                     }
 
+                    continue;
+                }
+
+                if (rec.Region?.Id == "friends")
+                {
                     continue;
                 }
 
@@ -3323,17 +3393,18 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         private static void KillDrops(PokelolRunState run, PokelolGameRecord rec, PokelolNormalizedGame g, PokelolChampion? played, PokelolContext ctx, List<PokelolToast> toasts)
         {
             var owned = run.Champions.Select(c => c.Key).ToHashSet();
+            var factor = PokelolRuleBook.DropFactor(run, played);
             var ball = BallTarget(run, rec, g, owned);
             foreach (var e in rec.Enemies)
             {
                 var rolls = PokelolRuleBook.DropRolls(run.Rules, e.KillsByMe, e.AssistsByMe, rec.Position);
-                if (owned.Contains(e.Key) || rolls == 0)
+                if (owned.Contains(e.Key) || rolls == 0 || factor == 0)
                 {
                     continue;
                 }
 
                 // The luck of the takedowns first: a ball is only spent on a champion that would have got away.
-                var hit = PokelolRuleBook.DropHit(run.Rules, rec.GameId, e.Key, rolls, PokelolRuleBook.DropFactor(run, played));
+                var hit = PokelolRuleBook.DropHit(run.Rules, rec.GameId, e.Key, rolls, factor);
                 var thrown = hit == 0 && e.Key == ball;
                 if (thrown)
                 {

@@ -1,0 +1,31 @@
+// <copyright file="FlowerPokelolGraveCommand.cs" company="LeadOn's Corp'">
+// Copyright (c) LeadOn's Corp'. All rights reserved.
+// </copyright>
+
+namespace GameOn.Application.LeagueOfLegends.Pokelol.Commands.FlowerPokelolGrave
+{
+    using GameOn.Common.DTOs;
+    using GameOn.Common.DTOs.LeagueOfLegends.Pokelol;
+    using MediatR;
+
+    /// <summary>
+    /// Leaves a flower on a grave of another player's run.
+    /// </summary>
+    public class FlowerPokelolGraveCommand : IRequest<PokelolRunDto>
+    {
+        /// <summary>
+        /// Gets or sets the signed-in user.
+        /// </summary>
+        public ConnectedPlayerDto ConnectedPlayer { get; set; } = new ConnectedPlayerDto();
+
+        /// <summary>
+        /// Gets or sets the run.
+        /// </summary>
+        public int RunId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the UID of the fallen champion.
+        /// </summary>
+        public string Uid { get; set; } = string.Empty;
+    }
+}

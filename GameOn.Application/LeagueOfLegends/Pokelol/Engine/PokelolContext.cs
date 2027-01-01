@@ -45,7 +45,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public DateTime Now { get; set; } = DateTime.UtcNow;
 
         /// <summary>
-        /// Gets or sets the champions' positions and regions; only loaded for an egg purchase.
+        /// Gets or sets the champions' positions and regions, null when they could not be read.
         /// </summary>
         public PokelolTraits? Traits { get; set; }
     }

@@ -311,5 +311,35 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the weather over the next games (from rules version 6); null under a clear sky.
         /// </summary>
         public PokelolWeather? Weather { get; set; }
+
+        /// <summary>
+        /// Gets or sets the crossroads to choose at before the next game (from rules version 6), null without one.
+        /// </summary>
+        public PokelolCrossroads? Crossroads { get; set; }
+
+        /// <summary>
+        /// Gets or sets the path taken at the last crossroads, null once it ended.
+        /// </summary>
+        public PokelolPath? Path { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many games that count the run had when the last path ended, or its crossroads was passed without a choice.
+        /// </summary>
+        public int LastCrossroads { get; set; }
+
+        /// <summary>
+        /// Gets or sets the travelling merchant, while he is there.
+        /// </summary>
+        public PokelolMerchant? Merchant { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many games that count the run had when he was last met.
+        /// </summary>
+        public int LastMerchant { get; set; }
+
+        /// <summary>
+        /// Gets or sets the last game each nemesis was avenged on in, by champion key: its kills count from there.
+        /// </summary>
+        public Dictionary<string, int> Avenged { get; set; } = new Dictionary<string, int>();
     }
 }

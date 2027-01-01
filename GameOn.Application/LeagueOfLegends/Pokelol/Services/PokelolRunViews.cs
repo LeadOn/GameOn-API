@@ -13,6 +13,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
     /// </summary>
     public static class PokelolRunViews
     {
+        // Enough to meet some on the road, without turning it into a graveyard.
+        private const int GravesShown = 3;
+
         /// <summary>
         /// The run's report: survival is the score runs are compared on.
         /// </summary>
@@ -109,6 +112,27 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         }
 
         /// <summary>
+        /// The latest graves of a run, for the road of the other players.
+        /// </summary>
+        /// <param name="run">Run document.</param>
+        /// <returns>The graves, the latest first.</returns>
+        public static List<PokelolGraveDto> Graves(PokelolRunState run) => run.Champions
+            .Where(c => c.Status is "dead" or "gone" && c.Epitaph is not null)
+            .OrderByDescending(c => c.DiedOn)
+            .Take(GravesShown)
+            .Select(c => new PokelolGraveDto
+            {
+                Uid = c.Uid,
+                ChampionId = c.ChampionId,
+                Name = string.IsNullOrEmpty(c.Nickname) ? c.Name : c.Nickname,
+                Level = c.Level,
+                Epitaph = c.Epitaph!,
+                Rank = run.Games.LastOrDefault(g => g.No <= c.DeathGame && g.RankAfter is not null)?.RankAfter ?? run.Rank,
+                Flowers = c.Flowers,
+            })
+            .ToList();
+
+        /// <summary>
         /// A run as the run page reads it.
         /// </summary>
         /// <param name="entity">Stored run.</param>
@@ -133,6 +157,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     EggParent = PokelolRuleBook.CanParentEgg(run, c),
                     Evolution = ctx is null ? null : PokelolEngine.EvolutionOffer(run, c, ctx),
                     Skins = ctx is null ? null : PokelolEngine.FreeSkins(run, c, ctx.Catalog),
+                    Region = PokelolEngine.RegionEffect(run, c),
                 };
             }
 
@@ -156,6 +181,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 PcAccess = PokelolEngine.PcAccess(run),
                 CenterIn = PokelolEngine.CenterIn(run),
                 DaycareIn = PokelolEngine.DaycareIn(run),
+                CrossroadsIn = PokelolEngine.CrossroadsIn(run),
+                MerchantIn = PokelolEngine.MerchantIn(run),
+                Nemesis = PokelolEngine.Nemesis(run),
                 Weather = PokelolEngine.Weather(run),
                 SyncMessage = entity.SyncMessage,
                 LastSyncOn = entity.LastSyncOn,

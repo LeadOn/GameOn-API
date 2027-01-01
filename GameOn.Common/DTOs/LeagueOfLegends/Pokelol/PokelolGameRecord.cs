@@ -313,5 +313,40 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// the lobby; null when nobody could tell: the player is trusted.
         /// </summary>
         public bool? Autofill { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the weather did to the champion played because of its region, null for nothing.
+        /// </summary>
+        public PokelolRegionEffect? Region { get; set; }
+
+        /// <summary>
+        /// Gets or sets the path the game was played on, null on the main road.
+        /// </summary>
+        public string? Path { get; set; }
+
+        /// <summary>
+        /// Gets or sets the challenge of the wild monster met, null without one.
+        /// </summary>
+        public PokelolTrial? Trial { get; set; }
+
+        /// <summary>
+        /// Gets or sets the item the champion played held.
+        /// </summary>
+        public string? Held { get; set; }
+
+        /// <summary>
+        /// Gets or sets the nemesis, when it was among the enemies.
+        /// </summary>
+        public PokelolNemesisGame? Nemesis { get; set; }
+
+        /// <summary>
+        /// Gets or sets the two paths of the crossroads the game led to, the left one first; null without one.
+        /// </summary>
+        public List<string>? Fork { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the game led to: crossroads, merchant, or both.
+        /// </summary>
+        public List<string> Arrives { get; set; } = new List<string>();
     }
 }

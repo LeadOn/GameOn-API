@@ -42,6 +42,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         private readonly IDataDragonService dataDragon;
         private readonly IPokelolBaseKitProvider baseKits;
         private readonly IPokelolSkinValueProvider skinValues;
+        private readonly IPokelolTraitProvider traits;
         private readonly IPokelolRunLock runLock;
         private readonly IServiceScopeFactory scopes;
         private readonly ILogger<PokelolRunService> logger;
@@ -53,15 +54,17 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
         /// <param name="dataDragon">Data Dragon client.</param>
         /// <param name="baseKits">Base builds.</param>
         /// <param name="skinValues">What the skins are worth.</param>
+        /// <param name="traits">Champion positions and regions.</param>
         /// <param name="runLock">Run locks.</param>
         /// <param name="scopes">Scope factory, for the Riot refresh.</param>
         /// <param name="logger">Logger.</param>
-        public PokelolRunService(IApplicationDbContext context, IDataDragonService dataDragon, IPokelolBaseKitProvider baseKits, IPokelolSkinValueProvider skinValues, IPokelolRunLock runLock, IServiceScopeFactory scopes, ILogger<PokelolRunService> logger)
+        public PokelolRunService(IApplicationDbContext context, IDataDragonService dataDragon, IPokelolBaseKitProvider baseKits, IPokelolSkinValueProvider skinValues, IPokelolTraitProvider traits, IPokelolRunLock runLock, IServiceScopeFactory scopes, ILogger<PokelolRunService> logger)
         {
             this.context = context;
             this.dataDragon = dataDragon;
             this.baseKits = baseKits;
             this.skinValues = skinValues;
+            this.traits = traits;
             this.runLock = runLock;
             this.scopes = scopes;
             this.logger = logger;
@@ -103,6 +106,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 OwnedSkins = owned,
                 OwnedChampions = champions?.ToHashSet(),
                 SkinValues = await this.skinValues.Get(catalog, cancellationToken),
+                Traits = await this.traits.Get(cancellationToken),
                 Rng = new Random(),
                 Now = DateTime.UtcNow,
             };
@@ -131,6 +135,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 var ctx = await this.CreateContext(entity.PlayerId, run.Account?.Puuid, cancellationToken);
 
                 var outcome = action(run, ctx);
+                PokelolEngine.LearnRegions(run, ctx.Traits);
                 await this.baseKits.Fill(run, ctx, cancellationToken);
 
                 if (!keepUndo)
@@ -161,6 +166,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 restored.Id = entity.Id;
                 var now = DateTime.UtcNow;
                 var outcome = PokelolEngine.AfterUndo(restored, current.Games.LastOrDefault()?.GameId, now);
+                PokelolEngine.KeepFlowers(restored, current);
 
                 entity.UndoState = null;
                 PokelolRunViews.WriteColumns(entity, restored, now);
@@ -168,6 +174,21 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
 
                 return new PokelolActionResultDto { Run = await this.Complete(PokelolRunViews.Dto(entity, restored, entity.Player, playerId, now), entity.Player, cancellationToken), Toasts = outcome.Toasts };
             }
+        }
+
+        /// <inheritdoc/>
+        public async Task<PokelolRunDto> LeaveFlower(int runId, string uid, Player visitor, CancellationToken cancellationToken)
+        {
+            using (await this.runLock.Acquire(runId, cancellationToken))
+            {
+                var entity = await this.Load(runId, cancellationToken);
+                var run = Read(entity);
+                PokelolEngine.LeaveFlower(run, uid, visitor.Id, visitor.Nickname, DateTime.UtcNow);
+                entity.State = PokelolJson.Write(run);
+                await this.context.SaveChangesAsync(cancellationToken);
+            }
+
+            return await this.View(runId, visitor.Id, cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -344,6 +365,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     }
 
                     ctx = await this.CreateContext(entity.PlayerId, run.Account.Puuid, cancellationToken);
+                    PokelolEngine.LearnRegions(run, ctx.Traits);
                     await this.AdoptRank(run, entity.PlayerId, now, cancellationToken);
 
                     // A build is fixed before any game is judged.

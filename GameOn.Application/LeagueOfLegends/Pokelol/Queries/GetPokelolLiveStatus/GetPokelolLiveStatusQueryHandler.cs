@@ -86,7 +86,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
             int Rolls(PokelolLiveEnemyDto enemy) => PokelolRuleBook.DropRolls(run.Rules, enemy.KillsByMe, enemy.AssistsByMe, live.Position);
             var told = run.LiveSkins?.GameId == live.GameId ? run.LiveSkins : null;
             var ballKey = told?.BallKey;
-            if (run.BallArmed && ballKey is null && (played is not null || offTeam))
+            var factor = PokelolRuleBook.DropFactor(run, played);
+            if (run.BallArmed && ballKey is null && factor > 0 && (played is not null || offTeam))
             {
                 ballKey = enemies.Where(e => Rolls(e) > 0).OrderByDescending(e => e.KillsByMe > 0).Select(e => catalog.ChampionById(e.ChampionId)?.Key).FirstOrDefault(key => key is not null && !held.Contains(key));
             }
@@ -147,6 +148,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                 Event = PokelolEngine.NextIsCapture(run) ? PokelolRuleBook.CaptureEvent() : run.NextEvent,
                 Build = played is null ? null : LiveBuild(run, played, PokelolEngine.NextIsCapture(run) ? null : run.NextEvent?.Item),
                 Version = catalog.Version,
+                Nemesis = PokelolEngine.Nemesis(run) is { Id: { } id } nemesis && enemies.Any(e => catalog.ChampionById(e.ChampionId)?.Id == id) ? nemesis : null,
             };
 
             // The items held, against the build (desktop app): a warning, the game being judged on the items it ends with.
@@ -170,7 +172,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
                     continue;
                 }
 
-                if (meta.Key == ballKey || PokelolRuleBook.DropHit(run.Rules, live.GameId, meta.Key, Rolls(enemy), PokelolRuleBook.DropFactor(run, played)) > 0)
+                if (meta.Key == ballKey || PokelolRuleBook.DropHit(run.Rules, live.GameId, meta.Key, Rolls(enemy), factor) > 0)
                 {
                     status.Drops.Add(new PokelolChampionRef { Key = meta.Key, Id = meta.Id, Name = meta.Name });
                 }
@@ -187,7 +189,6 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
             ChampionId = played.ChampionId,
             Name = PokelolEngine.Display(played),
             Level = played.Level,
-            HalfLevel = played.HalfLevel,
             Shiny = PokelolRuleBook.IsPrivileged(run, played.Shiny),
             Archetype = played.Build,
             Kit = played.Kit,

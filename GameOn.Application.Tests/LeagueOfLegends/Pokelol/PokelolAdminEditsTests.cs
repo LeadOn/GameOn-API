@@ -100,6 +100,11 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         [InlineData("half-level")]
         [InlineData("team-size")]
         [InlineData("gold")]
+        [InlineData("held-unknown")]
+        [InlineData("held-dead")]
+        [InlineData("path")]
+        [InlineData("crossroads")]
+        [InlineData("merchant")]
         public void ADocumentTheEngineCannotReadIsRefused(string broken)
         {
             var edited = Run();
@@ -115,6 +120,11 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 case "half-level": (edited.Champions[0].Level, edited.Champions[0].HalfLevel) = (edited.Rules.MaxLevel, true); break;
                 case "team-size": edited.Rules.TeamSize = 0; break;
                 case "gold": edited.Gold = -5; break;
+                case "held-unknown": edited.Champions[0].Held = new PokelolHeldItem { Id = "potion" }; break;
+                case "held-dead": (edited.Champions[0].Status, edited.Champions[0].Held) = ("dead", new PokelolHeldItem { Id = "leftovers" }); break;
+                case "path": edited.Path = new PokelolPath { Kind = "dojo", Left = 0 }; break;
+                case "crossroads": edited.Crossroads = new PokelolCrossroads { Paths = { "dojo", "shortcut" } }; break;
+                case "merchant": edited.Merchant = new PokelolMerchant { Left = 3, Offers = { new PokelolOffer { Item = "slot", Price = 100 } } }; break;
             }
 
             var error = Assert.Throws<PokelolEngineException>(() => PokelolAdminEdits.Settle(Run(), edited, null, Now));

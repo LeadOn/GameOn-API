@@ -62,5 +62,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the Data Dragon version of the ids above, for their icons.
         /// </summary>
         public string? Version { get; set; }
+
+        /// <summary>
+        /// Gets or sets the nemesis, when it is among the enemies.
+        /// </summary>
+        public PokelolNemesis? Nemesis { get; set; }
     }
 }

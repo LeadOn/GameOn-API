@@ -117,5 +117,10 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the chest to open.
         /// </summary>
         public string? LootId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the path chosen at a crossroads, null to stay on the road.
+        /// </summary>
+        public string? Path { get; set; }
     }
 }
