@@ -48,8 +48,13 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             Assert.Equal(new List<int> { 3031, 3032, 6675, 3036, 3046, 3072, 3363, 3006 }, normalized.Me.Items);
             Assert.True(normalized.Surrender);
+            Assert.False(normalized.AfkTeammate);
+            me.Challenges = new LoLGameParticipantChallenge { HadAfkTeammate = 1 };
+            Assert.True(PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!.AfkTeammate);
+
             me.Win = true;
-            Assert.False(PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!.Surrender);
+            normalized = PokelolGameNormalizer.Normalize(game, "me", new List<LoLGameTimelineEvent>())!;
+            Assert.Equal((false, false), (normalized.Surrender, normalized.AfkTeammate));
         }
 
         /// <summary>

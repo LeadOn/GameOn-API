@@ -650,6 +650,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     .AsNoTracking()
                     .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.Stats)
                     .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.RankChange)
+                    .Include(g => g.LeagueOfLegendsGameParticipants).ThenInclude(p => p.Challenges)
                     .Include(g => g.LeagueOfLegendsGameTeams)
                     .FirstOrDefaultAsync(g => g.MatchId == candidate.MatchId, cancellationToken);
                 if (game is null)

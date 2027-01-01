@@ -276,6 +276,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public bool Surrender { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the game was lost with a teammate AFK: its deaths cost no more than in a win
+        /// (from rules version 6).
+        /// </summary>
+        public bool AfkTeammate { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the team reached a Pokémon Center after this game.
         /// </summary>
         public bool Center { get; set; }

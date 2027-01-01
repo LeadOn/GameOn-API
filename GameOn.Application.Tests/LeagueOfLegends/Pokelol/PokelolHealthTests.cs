@@ -75,6 +75,27 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// With a teammate AFK a death costs 2 health points, as in a win: whatever the defeat, a surrender included.
+        /// </summary>
+        /// <param name="surrender">Whether the team gave up.</param>
+        /// <param name="ace">Whether the player was the best of the losers.</param>
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void AnAfkTeammateMakesDeathsCheaper(bool surrender, bool ace)
+        {
+            var (run, annie) = Run();
+            var game = Game(run, Annie, win: false, 3, null);
+            (game.AfkTeammate, game.Surrender, game.Ace) = (true, surrender, ace);
+
+            var rec = PokelolEngine.ApplyGame(run, game, Context()).Game!;
+
+            Assert.True(rec.AfkTeammate);
+            Assert.Equal((1, 6, 44), (rec.Wounds!.Factor, rec.Wounds.Lost, annie.Hp));
+        }
+
+        /// <summary>
         /// A team change is used before the next game or lost; a game already launched when it came takes nothing away.
         /// </summary>
         [Fact]
@@ -276,16 +297,21 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var (run, annie) = Run();
             (annie.EvolutionStage, annie.Hp) = (1, 40);
             (run.Rules.Revision, run.Rules.MvpGold, run.Rules.MaxLevel, run.Rules.Prices["revive"]) = (6, 10, 10, 500);
-            run.Rules.Prices["potion"] = 100;
+            run.Rules.Prices["potion"] = 150;
 
             var read = PokelolJson.ReadRun(PokelolJson.Write(run));
             Assert.Equal((50, 100, 8, 750), (read.Rules.MvpGold, read.Rules.MaxLevel, read.Rules.WeatherChances["sun"], read.Rules.Prices["revive"]));
-            Assert.Equal(150, read.Rules.Prices["potion"]);
+            Assert.Equal(100, read.Rules.Prices["potion"]);
             Assert.Equal(new int?[] { 65, 50 }, read.Champions.Take(2).Select(c => c.Hp));
 
-            read.Rules.MvpGold = 20;
+            // One that had the balance of 2026-12-30 already takes the price of a potion alone.
+            (read.Rules.Revision, read.Rules.MvpGold, read.Rules.Prices["potion"]) = (8, 20, 150);
             read = PokelolJson.ReadRun(PokelolJson.Write(read));
-            Assert.Equal((20, 65), (read.Rules.MvpGold, read.Champions[0].Hp));
+            Assert.Equal((20, 100), (read.Rules.MvpGold, read.Rules.Prices["potion"]));
+
+            read.Rules.Prices["potion"] = 120;
+            read = PokelolJson.ReadRun(PokelolJson.Write(read));
+            Assert.Equal((120, 65), (read.Rules.Prices["potion"], read.Champions[0].Hp));
 
             var (older, _) = Run(PokelolEngine.RulesV5);
             (older.Rules.Revision, older.Rules.MvpGold, older.Rules.MaxLevel) = (5, 10, 10);
@@ -391,7 +417,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         public void APotionHeals()
         {
             var (run, annie) = Run();
-            run.Gold = 450;
+            run.Gold = 300;
             PokelolEngine.BuyItem(run, "potion", null, Context());
             PokelolEngine.BuyItem(run, "potion", null, Context());
             PokelolEngine.BuyItem(run, "potion", null, Context());
@@ -553,14 +579,14 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// With the default rules three wins pay a potion and fifteen a revive; an admin's defaults saved before take them, and
+        /// With the default rules two wins pay a potion and fifteen a revive; an admin's defaults saved before take them, and
         /// keep what else was chosen.
         /// </summary>
         [Fact]
         public void GoldIsScarce()
         {
             var rules = PokelolRuleBook.DefaultRules();
-            Assert.Equal((3 * rules.WinGold, 15 * rules.WinGold), (rules.Prices["potion"], rules.Prices["revive"]));
+            Assert.Equal((2 * rules.WinGold, 15 * rules.WinGold), (rules.Prices["potion"], rules.Prices["revive"]));
             Assert.Equal((0, 0, 250), (rules.LossGold, rules.KillGold, rules.ShinyOdds));
 
             var saved = PokelolRuleBook.FillNewRules(new PokelolRules { Revision = 5, LeaveChances = new List<int>(), WinGold = 100, KillGold = 10, ShinyOdds = 1000, EventChance = 40, Prices = new Dictionary<string, int> { ["revive"] = 2000 } });

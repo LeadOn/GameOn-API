@@ -281,13 +281,13 @@ Persistence`.
     repart). La durée tirée n'est **jamais servie au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
 - **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
-  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
+  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8, puis à 100 en 9.3.0, révision 9) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
     **à la demande de l'utilisateur**, aux runs v6 déjà commencées (`UpgradeRun`) ; ce qu'un admin règle ensuite reste. Une run plus
     ancienne n'y touche pas.
   - **Points de vie** : 50 par champion (`ChampionHp`), 25 de plus par évolution (`EvolutionHp`) : le maximum se lit par `MaxHp`, jamais
     dans `ChampionHp` seul. 2 perdus par mort, le double sur un critique (5 %), rien sur une
     esquive (5 %), le tout × 3 dans une défaite (`DefeatHpFactor`), × 2 pour l'ACE, le meilleur des perdants (`AceHpFactor`), × 5 dans un abandon (`SurrenderHpFactor`, lu
-    dans `GameEndedInSurrender` du participant, faux sur une game importée avant le 2026-12-29). Une défaite ne tue plus d'elle-même ; à 0 PV le
+    dans `GameEndedInSurrender` du participant, faux sur une game importée avant le 2026-12-29). Avec un allié AFK (`AfkTeammate`, 9.3.0, lu dans `Challenges.HadAfkTeammate` de Riot), rien n'est multiplié, même dans un abandon. Une défaite ne tue plus d'elle-même ; à 0 PV le
     champion est mort, même dans une victoire (`DeathCause` = `hp`). `rec.Wounds` dit ce que la game a coûté. `Hp` est
     `null` sur une run plus ancienne. `DefeatKills` et `AffinityShiny` ne servent plus qu'aux runs d'avant.
   - **Statuts** (`Ailment`, un seul à la fois) : mourir contre un champion de `PokelolRuleBook.Ailing` peut empoisonner

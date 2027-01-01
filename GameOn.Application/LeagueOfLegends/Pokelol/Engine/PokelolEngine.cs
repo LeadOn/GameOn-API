@@ -487,6 +487,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 ChampionName = meMeta?.Name ?? "?",
                 Win = g.Me.Win,
                 Surrender = g.Surrender,
+                AfkTeammate = g.AfkTeammate,
                 Kills = g.Me.Kills,
                 Deaths = g.Me.Deaths,
                 Assists = g.Me.Assists,

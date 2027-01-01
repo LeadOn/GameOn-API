@@ -39,6 +39,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         public bool Surrender { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the player's team lost with one of their teammates AFK, as Riot tells it.
+        /// </summary>
+        public bool AfkTeammate { get; set; }
+
+        /// <summary>
         /// Gets or sets when the game ended.
         /// </summary>
         public DateTime EndedOn { get; set; }

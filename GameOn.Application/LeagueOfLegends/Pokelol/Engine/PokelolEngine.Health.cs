@@ -70,11 +70,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             => GamesLeft(run, "center", run.Rules.CenterMin, run.Rules.CenterMax, run.LastCenter);
 
         // What the game takes from the champion played: its deaths, more in a defeat (less for the best player of the losing
-        // team) and more still in a surrender, then the poison or the burn it already had. Dead for good at 0, won or lost.
+        // team) and more still in a surrender, but no more than in a win with a teammate AFK, then the poison or the burn it already had. Dead for good at 0, won or lost.
         private static void TakeDamage(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
             var r = run.Rules;
-            var hurt = new PokelolWounds { Factor = rec.Win ? 1 : rec.Surrender ? r.SurrenderHpFactor : rec.Ace ? Math.Min(r.AceHpFactor, r.DefeatHpFactor) : r.DefeatHpFactor };
+            var hurt = new PokelolWounds { Factor = rec.Win || rec.AfkTeammate ? 1 : rec.Surrender ? r.SurrenderHpFactor : rec.Ace ? Math.Min(r.AceHpFactor, r.DefeatHpFactor) : r.DefeatHpFactor };
             var dodge = rec.Weather == "fog" ? Math.Max(r.DodgeChance, PokelolRuleBook.FogDodgeChance) : r.DodgeChance;
             var criticalChance = rec.Weather == "storm" ? Math.Max(r.CriticalChance, PokelolRuleBook.StormCriticalChance) : r.CriticalChance;
             var units = 0;
@@ -116,6 +116,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 var parts = new[]
                 {
                     rec.Surrender ? "abandon" : null,
+                    rec.AfkTeammate ? "allié AFK" : null,
                     hurt.Criticals > 0 ? $"{hurt.Criticals} coup{Plural(hurt.Criticals)} critique{Plural(hurt.Criticals)}" : null,
                     hurt.Dodges > 0 ? $"{hurt.Dodges} esquive{Plural(hurt.Dodges)}" : null,
                     hurt.Ailment > 0 ? $"{hurt.Ailment} PV de {Ailments[ailment!.Kind].Name}" : null,

@@ -86,6 +86,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                 QueueId = game.QueueId,
                 Remake = IsRemake(game, me),
                 Surrender = me.GameEndedInSurrender && !me.Win,
+                AfkTeammate = me.Challenges?.HadAfkTeammate > 0 && !me.Win,
                 EndedOn = game.GameEnd,
                 Duration = duration,
                 Me = new PokelolNormalizedPlayer

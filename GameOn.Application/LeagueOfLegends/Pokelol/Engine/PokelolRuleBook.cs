@@ -27,7 +27,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="PokelolRules.Revision"/>).
         /// </summary>
-        public const int RulesRevision = 8;
+        public const int RulesRevision = 9;
 
         /// <summary>
         /// The health points a potion gives back.
@@ -59,7 +59,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// </summary>
         public static readonly IReadOnlyList<PokelolShopItem> ShopItems = new List<PokelolShopItem>
         {
-            new PokelolShopItem { Id = "potion", Category = "care", Name = "Potion", Price = 150, Description = $"Rend {PotionHp} PV à un champion, dans l’équipe comme au PC.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
+            new PokelolShopItem { Id = "potion", Category = "care", Name = "Potion", Price = 100, Description = $"Rend {PotionHp} PV à un champion, dans l’équipe comme au PC.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "fullRestore", Category = "care", Name = "Guérison", Price = 250, Description = $"Rend {FullRestoreHp} PV à un champion et soigne son statut, quel qu’il soit : poison, brûlure ou gel.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "antidote", Category = "care", Name = "Antidote", Price = 50, Description = "Soigne un champion empoisonné.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
             new PokelolShopItem { Id = "burnHeal", Category = "care", Name = "Anti-brûle", Price = 50, Description = "Soigne un champion brûlé.", Target = "alive", MinVersion = PokelolEngine.RulesV6 },
@@ -288,7 +288,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                     rules.EventChance = 25;
                 }
 
-                // Revision 6: little gold (a win, one price unit: three for a potion, fifteen for a revive), shinies less rare, and a PC
+                // Revision 6: little gold (a win, one price unit: two for a potion, fifteen for a revive), shinies less rare, and a PC
                 // that opens less often, and a longer rest.
                 (rules.WinGold, rules.LossGold, rules.KillGold, rules.MvpGold) = (defaults.WinGold, defaults.LossGold, defaults.KillGold, defaults.MvpGold);
                 rules.ShinyOdds = defaults.ShinyOdds;
@@ -302,8 +302,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
-        /// Revisions 7 (more gold for the MVP, a dearer revive, a weather that changes more often, levels up to 100) and 8 (a dearer
-        /// potion), both of 2026-12-30, for the runs of rules version 6 already started too. Once, so that rules edited later stay as
+        /// Revisions 7 (more gold for the MVP, a dearer revive, a weather that changes more often, levels up to 100), 8 and
+        /// 9 (the price of a potion), from 2026-12-30 on, for the runs of rules version 6 already started too. Once, so that rules edited later stay as
         /// edited.
         /// </summary>
         /// <param name="rules">Rules, changed in place.</param>
