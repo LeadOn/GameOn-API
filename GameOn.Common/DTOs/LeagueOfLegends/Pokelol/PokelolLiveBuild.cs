@@ -33,6 +33,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Level { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether it is halfway to the next level.
+        /// </summary>
+        public bool HalfLevel { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether it plays whatever it likes: a shiny, before rules version 6.
         /// </summary>
         public bool Shiny { get; set; }

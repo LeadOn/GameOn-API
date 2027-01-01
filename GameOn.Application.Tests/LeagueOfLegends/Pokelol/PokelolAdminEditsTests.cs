@@ -97,6 +97,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         [InlineData("unknown-in-team")]
         [InlineData("team-and-pc")]
         [InlineData("level")]
+        [InlineData("half-level")]
         [InlineData("team-size")]
         [InlineData("gold")]
         public void ADocumentTheEngineCannotReadIsRefused(string broken)
@@ -111,6 +112,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 case "unknown-in-team": edited.Team.Add("c99"); break;
                 case "team-and-pc": edited.Pc.Add("c1"); break;
                 case "level": edited.Champions[0].Level = edited.Rules.MaxLevel + 1; break;
+                case "half-level": (edited.Champions[0].Level, edited.Champions[0].HalfLevel) = (edited.Rules.MaxLevel, true); break;
                 case "team-size": edited.Rules.TeamSize = 0; break;
                 case "gold": edited.Gold = -5; break;
             }

@@ -255,6 +255,11 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                     throw new PokelolEngineException($"{name} : niveau hors limites (1 à {maxLevel}).");
                 }
 
+                if (c.HalfLevel && c.Level == maxLevel)
+                {
+                    throw new PokelolEngineException($"{name} : pas de demi-niveau au niveau maximum.");
+                }
+
                 if (c.Affinity < 0 || c.RestLeft < 0 || c.Idle < 0 || c.PcIdle < 0)
                 {
                     throw new PokelolEngineException($"{name} : affinité, repos et inactivité ne sont jamais négatifs.");

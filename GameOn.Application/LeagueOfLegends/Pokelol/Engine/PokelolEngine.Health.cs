@@ -70,7 +70,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             => GamesLeft(run, "center", run.Rules.CenterMin, run.Rules.CenterMax, run.LastCenter);
 
         // What the game takes from the champion played: its deaths, more in a defeat (less for the best player of the losing
-        // team) and more still in a surrender, but no more than in a win with a teammate AFK, then the poison or the burn it already had. Dead for good at 0, won or lost.
+        // team) and more still in a surrender, but no more than in a win with a teammate AFK, then the poison or the burn it
+        // already had. Dead for good at 0, won or lost.
         private static void TakeDamage(PokelolRunState run, PokelolChampion played, PokelolGameRecord rec, DateTime now, List<PokelolToast> toasts)
         {
             var r = run.Rules;

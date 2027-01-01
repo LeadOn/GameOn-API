@@ -641,17 +641,28 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 outcome.Toasts.Add(Toast("warn", "Brouillard ignoré", "Pas de Remplissage : la game compte, mais ne rapporte rien.", art));
             }
 
-            // Experience: a win is one level, plus one in a double XP game and one more for the MVP (3 at most)
-            if (played is not null && rec.Win && rewarded && played.Level < run.Rules.MaxLevel)
+            // Experience: a win is one level, plus one in a double XP game and one more for the MVP (3 at most). From rules
+            // version 6 a defeat is one level too for the best of the losers, half of one for the others: the second half
+            // raises the champion.
+            var learns = played is not null && rewarded && (rec.Win || run.Version >= RulesV6) && played.Level < run.Rules.MaxLevel;
+            rec.HalfLevel = learns && !rec.Win && !rec.Ace;
+            if (rec.HalfLevel && !played!.HalfLevel)
             {
-                var doubleXp = rec.Event?.Kind == "doubleXp";
+                played.HalfLevel = true;
+                Log(run, "level", $"{Short(played)} gagne un demi-niveau (niveau {played.Level},5)", now, no, rec.Uid);
+                outcome.Toasts.Add(Toast("level", $"{Short(played)} : +0,5 niveau", "Une défaite vaut un demi-niveau", played.ChampionId));
+            }
+            else if (learns)
+            {
+                var doubleXp = rec.Win && rec.Event?.Kind == "doubleXp";
                 var gain = 1 + (doubleXp ? 1 : 0) + (rec.Mvp ? 1 : 0);
-                var from = played.Level;
+                var from = played!.Level;
+                played.HalfLevel = played.HalfLevel && !rec.HalfLevel;
                 var perks = GainLevels(run, played, gain, now, no);
                 rec.Xp = played.Level - from;
                 rec.LevelUp = played.Level;
                 var why = string.Join(" et ", new[] { doubleXp ? "Double XP" : null, rec.Mvp ? "MVP" : null }.OfType<string>());
-                var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux ({why})" : null;
+                var head = rec.Xp > 1 ? $"+{rec.Xp} niveaux ({why})" : rec.HalfLevel ? "+0,5 niveau" : rec.Win ? null : "ACE : un niveau entier";
                 var text = string.Join(" · ", new[] { head }.Concat(perks).OfType<string>());
                 outcome.Toasts.Add(Toast("level", $"{Short(played)} niveau {played.Level}", text.Length > 0 ? text : "Niveau supérieur", played.ChampionId));
             }
@@ -682,11 +693,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             if (run.Rules.ShopEnabled && rewarded)
             {
                 rec.Gold = (rec.Win ? run.Rules.WinGold : run.Rules.LossGold) + (rec.Kills * run.Rules.KillGold);
-                if (rec.Mvp && run.Rules.MvpGold > 0)
+                var (best, bonus) = rec.Mvp ? ("MVP de la game", run.Rules.MvpGold) : rec.Ace && run.Version >= RulesV6 ? ("ACE de la défaite", run.Rules.AceGold) : (string.Empty, 0);
+                if (bonus > 0)
                 {
-                    rec.Gold += run.Rules.MvpGold;
-                    Log(run, "mvp", $"MVP de la game avec {name} : +{run.Rules.MvpGold} or", now, no, rec.Uid);
-                    outcome.Toasts.Add(Toast("level", "MVP de la game !", $"+{run.Rules.MvpGold} or pour la boutique", art));
+                    rec.Gold += bonus;
+                    Log(run, "mvp", $"{best} avec {name} : +{bonus} or", now, no, rec.Uid);
+                    outcome.Toasts.Add(Toast("level", $"{best} !", $"+{bonus} or pour la boutique", art));
                 }
 
                 run.Gold += rec.Gold;
@@ -2479,6 +2491,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             ch.Uid = $"c{++run.Seq}";
             ch.Affinity = StartAffinity(run, ch.Shiny);
             ch.Ailment = run.Version >= RulesV6 ? ch.Ailment : null;
+            ch.HalfLevel = ch.HalfLevel && run.Version >= RulesV6;
             ch.Idle = 0;
             ch.PcIdle = 0;
             ch.Sad = false;
@@ -2600,6 +2613,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             var perks = new List<string>();
             var from = c.Level;
             c.Level = Math.Min(run.Rules.MaxLevel, from + gain);
+            c.HalfLevel = c.HalfLevel && c.Level < run.Rules.MaxLevel;
             for (var lv = from + 1; lv <= c.Level; lv++)
             {
                 PokelolRuleBook.LevelPerksOf(run.Version).TryGetValue(lv, out var perk);

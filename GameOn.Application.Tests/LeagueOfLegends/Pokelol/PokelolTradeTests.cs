@@ -54,6 +54,25 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// The half level a defeat gave follows the champion, but not into a run of older rules, where nothing would complete it.
+        /// </summary>
+        /// <param name="version">Rules version of the run that receives it.</param>
+        /// <param name="kept">Whether it keeps its half level.</param>
+        [Theory]
+        [InlineData(PokelolEngine.RulesV6, true)]
+        [InlineData(PokelolEngine.RulesV5, false)]
+        public void AHalfLevelFollowsTheChampionUnderTheSameRules(int version, bool kept)
+        {
+            var (mine, theirs) = Runs();
+            (mine.Version, theirs.Version) = (PokelolEngine.RulesV6, version);
+            PokelolEngine.GetChamp(mine, "c1")!.HalfLevel = true;
+
+            PokelolEngine.ApplyTrade(mine, "Julien", "c1", 0, null, theirs, "Léa", "c2", 0, null, DateTime.UtcNow);
+
+            Assert.Equal(kept, PokelolEngine.GetChamp(theirs, theirs.Team[0])!.HalfLevel);
+        }
+
+        /// <summary>
         /// A skin the receiving player does not own comes back to the base skin.
         /// </summary>
         [Fact]

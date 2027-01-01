@@ -187,6 +187,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Queries.GetPokelolLiveStatu
             ChampionId = played.ChampionId,
             Name = PokelolEngine.Display(played),
             Level = played.Level,
+            HalfLevel = played.HalfLevel,
             Shiny = PokelolRuleBook.IsPrivileged(run, played.Shiny),
             Archetype = played.Build,
             Kit = played.Kit,

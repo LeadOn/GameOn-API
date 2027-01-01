@@ -27,7 +27,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="PokelolRules.Revision"/>).
         /// </summary>
-        public const int RulesRevision = 9;
+        public const int RulesRevision = 10;
 
         /// <summary>
         /// The health points a potion gives back.
@@ -303,8 +303,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         /// <summary>
         /// Revisions 7 (more gold for the MVP, a dearer revive, a weather that changes more often, levels up to 100), 8 and
-        /// 9 (the price of a potion), from 2026-12-30 on, for the runs of rules version 6 already started too. Once, so that rules edited later stay as
-        /// edited.
+        /// 9 (the price of a potion) and 10 (gold for a defeat), from 2026-12-30 on, for the runs of rules version 6 already
+        /// started too. Once, so that rules edited later stay as edited.
         /// </summary>
         /// <param name="rules">Rules, changed in place.</param>
         public static void Rebalance(PokelolRules rules)
@@ -315,9 +315,9 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             void Reprice(string id) => rules.Prices[id] = ShopItems.First(i => i.Id == id).Price;
+            var defaults = new PokelolRules();
             if ((rules.Revision ?? 0) < 7)
             {
-                var defaults = new PokelolRules();
                 rules.MvpGold = defaults.MvpGold;
                 rules.WeatherChances = defaults.WeatherChances;
                 rules.MaxLevel = defaults.MaxLevel;
@@ -325,6 +325,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             }
 
             Reprice("potion");
+            rules.LossGold = defaults.LossGold;
             rules.Revision = RulesRevision;
         }
 
@@ -486,6 +487,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             r.MaxEggs = Clamp(r.MaxEggs, 1, 6);
             r.EggCooldown = Clamp(r.EggCooldown, 0, 50);
             r.MvpGold = Clamp(r.MvpGold, 0, 1000);
+            r.AceGold = Clamp(r.AceGold, 0, 1000);
             r.EventChance = Clamp(r.EventChance, 0, 100);
             r.DoubleXpShare = Clamp(r.DoubleXpShare, 0, 100);
             r.TradeEvery = Clamp(r.TradeEvery, 0, 50);

@@ -75,6 +75,79 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
+        /// A defeat is half a level, whatever the game is worth: the second one raises the champion, with what the level brings,
+        /// and a win in between leaves the half as it is.
+        /// </summary>
+        [Fact]
+        public void ADefeatIsHalfALevel()
+        {
+            var (run, annie) = Run();
+            run.NextEvent = new PokelolGameEvent { Kind = "doubleXp", Label = "Double XP" };
+            var rec = Play(run, Annie, win: false);
+            Assert.Equal((1, true), (annie.Level, annie.HalfLevel));
+            Assert.Equal((true, 0, null), (rec.HalfLevel, rec.Xp, rec.LevelUp));
+
+            rec = Play(run, Annie, win: true);
+            Assert.Equal((2, true, false), (annie.Level, annie.HalfLevel, rec.HalfLevel));
+
+            annie.Level = 19;
+            rec = Play(run, Annie, win: false);
+            Assert.Equal((20, false, 1), (annie.Level, annie.HalfLevel, run.Inventory["potion"]));
+            Assert.Equal((true, 1, 20), (rec.HalfLevel, rec.Xp, rec.LevelUp));
+        }
+
+        /// <summary>
+        /// No half level past the last one, for a build not respected, nor on a run of older rules.
+        /// </summary>
+        [Fact]
+        public void ADefeatDoesNotAlwaysGiveHalfALevel()
+        {
+            var (run, annie) = Run();
+            (annie.Level, annie.HalfLevel) = (run.Rules.MaxLevel - 1, true);
+            Play(run, Annie, win: true);
+            Assert.Equal((run.Rules.MaxLevel, false), (annie.Level, annie.HalfLevel));
+            Assert.False(Play(run, Annie, win: false).HalfLevel);
+            Assert.False(annie.HalfLevel);
+
+            var (strict, strictAnnie) = Run();
+            (strict.Rules.CheckBuild, strict.Rules.BuildPenalty) = (true, "noReward");
+            var game = Game(strict, Annie, win: false, 0, null);
+            game.Me.Items = Second.ToList();
+            var rec = PokelolEngine.ApplyGame(strict, game, Context()).Game!;
+            Assert.Equal(("noReward", 0, false), (rec.BuildPenalty, rec.Gold, strictAnnie.HalfLevel));
+
+            var (older, olderAnnie) = Run(PokelolEngine.RulesV5);
+            older.Rules.DefeatKills = false;
+            Play(older, Annie, win: false);
+            Assert.False(olderAnnie.HalfLevel);
+        }
+
+        /// <summary>
+        /// A defeat pays 25 gold, 25 more to the best of the losers, who gains a whole level too; an older run gives nothing for that.
+        /// </summary>
+        /// <param name="version">Rules version of the run.</param>
+        /// <param name="ace">Whether the player was the best of the losers.</param>
+        /// <param name="gold">What the game pays.</param>
+        /// <param name="level">The level of the champion after it, which was halfway to the second.</param>
+        /// <param name="half">Whether it is still halfway to the next.</param>
+        [Theory]
+        [InlineData(PokelolEngine.RulesV6, false, 25, 2, false)]
+        [InlineData(PokelolEngine.RulesV6, true, 50, 2, true)]
+        [InlineData(PokelolEngine.RulesV5, true, 25, 1, true)]
+        public void ADefeatPaysALittle(int version, bool ace, int gold, int level, bool half)
+        {
+            var (run, annie) = Run(version);
+            annie.HalfLevel = true;
+            var game = Game(run, Annie, win: false, 0, null);
+            game.Ace = ace;
+
+            var rec = PokelolEngine.ApplyGame(run, game, Context()).Game!;
+
+            Assert.Equal((gold, gold), (rec.Gold, run.Gold));
+            Assert.Equal((level, half), (annie.Level, annie.HalfLevel));
+        }
+
+        /// <summary>
         /// With a teammate AFK a death costs 2 health points, as in a win: whatever the defeat, a surrender included.
         /// </summary>
         /// <param name="surrender">Whether the team gave up.</param>
@@ -297,26 +370,26 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var (run, annie) = Run();
             (annie.EvolutionStage, annie.Hp) = (1, 40);
             (run.Rules.Revision, run.Rules.MvpGold, run.Rules.MaxLevel, run.Rules.Prices["revive"]) = (6, 10, 10, 500);
-            run.Rules.Prices["potion"] = 150;
+            (run.Rules.LossGold, run.Rules.Prices["potion"]) = (0, 150);
 
             var read = PokelolJson.ReadRun(PokelolJson.Write(run));
             Assert.Equal((50, 100, 8, 750), (read.Rules.MvpGold, read.Rules.MaxLevel, read.Rules.WeatherChances["sun"], read.Rules.Prices["revive"]));
-            Assert.Equal(100, read.Rules.Prices["potion"]);
+            Assert.Equal((25, 100), (read.Rules.LossGold, read.Rules.Prices["potion"]));
             Assert.Equal(new int?[] { 65, 50 }, read.Champions.Take(2).Select(c => c.Hp));
 
-            // One that had the balance of 2026-12-30 already takes the price of a potion alone.
-            (read.Rules.Revision, read.Rules.MvpGold, read.Rules.Prices["potion"]) = (8, 20, 150);
+            // One that had the balance of 2026-12-30 already takes the price of a potion and the gold of a defeat alone.
+            (read.Rules.Revision, read.Rules.MvpGold, read.Rules.LossGold, read.Rules.Prices["potion"]) = (8, 20, 0, 150);
             read = PokelolJson.ReadRun(PokelolJson.Write(read));
-            Assert.Equal((20, 100), (read.Rules.MvpGold, read.Rules.Prices["potion"]));
+            Assert.Equal((20, 25, 100), (read.Rules.MvpGold, read.Rules.LossGold, read.Rules.Prices["potion"]));
 
             read.Rules.Prices["potion"] = 120;
             read = PokelolJson.ReadRun(PokelolJson.Write(read));
             Assert.Equal((120, 65), (read.Rules.Prices["potion"], read.Champions[0].Hp));
 
             var (older, _) = Run(PokelolEngine.RulesV5);
-            (older.Rules.Revision, older.Rules.MvpGold, older.Rules.MaxLevel) = (5, 10, 10);
+            (older.Rules.Revision, older.Rules.MvpGold, older.Rules.LossGold, older.Rules.MaxLevel) = (5, 10, 0, 10);
             older = PokelolJson.ReadRun(PokelolJson.Write(older));
-            Assert.Equal((10, 10, 5), (older.Rules.MvpGold, older.Rules.MaxLevel, older.Rules.Revision));
+            Assert.Equal((10, 0, 10, 5), (older.Rules.MvpGold, older.Rules.LossGold, older.Rules.MaxLevel, older.Rules.Revision));
         }
 
         /// <summary>
@@ -587,7 +660,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         {
             var rules = PokelolRuleBook.DefaultRules();
             Assert.Equal((2 * rules.WinGold, 15 * rules.WinGold), (rules.Prices["potion"], rules.Prices["revive"]));
-            Assert.Equal((0, 0, 250), (rules.LossGold, rules.KillGold, rules.ShinyOdds));
+            Assert.Equal((25, 25, 0, 250), (rules.LossGold, rules.AceGold, rules.KillGold, rules.ShinyOdds));
 
             var saved = PokelolRuleBook.FillNewRules(new PokelolRules { Revision = 5, LeaveChances = new List<int>(), WinGold = 100, KillGold = 10, ShinyOdds = 1000, EventChance = 40, Prices = new Dictionary<string, int> { ["revive"] = 2000 } });
             Assert.Equal((50, 0, 250, 750, 40), (saved.WinGold, saved.KillGold, saved.ShinyOdds, saved.Prices["revive"], saved.EventChance));
@@ -978,16 +1051,16 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var (run, annie) = Run();
             run.NextEvent = new PokelolGameEvent { Kind = "objective", Type = "deathless", Label = "Sans mourir", Reward = "loot" };
             var (ctx, game) = OffTeam(run, win, banned: Annie);
-            (game.Mvp, game.LpPending) = (win, true);
+            (game.Mvp, game.Ace, game.LpPending) = (win, !win, true);
 
             var rec = PokelolEngine.ApplyGame(run, game, ctx).Game!;
 
             Assert.True(rec.Valid);
             Assert.Null(rec.Uid);
             Assert.Equal("Annie (banni), Garen (non possédé), Ahri (non possédé)", rec.OffTeam);
-            Assert.Equal((1, win ? 1 : 0, win ? 100 : 0), (run.ValidGames, run.Streak, rec.Gold));
-            Assert.Equal((0, null), (rec.Xp, rec.LevelUp));
-            Assert.All(run.Champions, c => Assert.Equal((1, 50, 0), (c.Level, c.Hp, c.Stats.Games)));
+            Assert.Equal((1, win ? 1 : 0, win ? 100 : 50), (run.ValidGames, run.Streak, rec.Gold));
+            Assert.Equal((0, null, false), (rec.Xp, rec.LevelUp, rec.HalfLevel));
+            Assert.All(run.Champions, c => Assert.Equal((1, false, 50, 0), (c.Level, c.HalfLevel, c.Hp, c.Stats.Games)));
             Assert.False(rec.Died);
             Assert.Equal(annie.Uid, run.Team[0]);
 

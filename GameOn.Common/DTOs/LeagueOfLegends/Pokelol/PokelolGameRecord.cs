@@ -230,6 +230,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int? LevelUp { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the game, a defeat, gave half a level (rules version 6): with
+        /// <see cref="LevelUp"/>, the half that completed a level.
+        /// </summary>
+        public bool HalfLevel { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the player was the game's MVP.
         /// </summary>
         public bool Mvp { get; set; }

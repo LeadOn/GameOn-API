@@ -111,6 +111,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public int Level { get; set; } = 1;
 
         /// <summary>
+        /// Gets or sets a value indicating whether it is halfway to the next level: a defeat is worth half a level from
+        /// rules version 6 (a whole one for the best of the losers), the second one raises it.
+        /// </summary>
+        public bool HalfLevel { get; set; }
+
+        /// <summary>
         /// Gets or sets the status: alive, dead (lost a game), gone (left from neglect), traded (given to another
         /// player's run, see <see cref="TradedWith"/>) or stolen (by Team Rocket, for a while: it keeps its place in the
         /// team, see <see cref="PokelolRunState.Rocket"/>).

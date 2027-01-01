@@ -463,7 +463,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Services
                         Team = other.Team
                             .Select(uid => other.Champions.FirstOrDefault(c => c.Uid == uid))
                             .Where(c => c is not null)
-                            .Select(c => new PokelolMateChampionDto { ChampionId = c!.ChampionId, Name = c.Name, Nickname = c.Nickname, SkinNum = c.SkinNum, Level = c.Level, Shiny = c.Shiny })
+                            .Select(c => new PokelolMateChampionDto { ChampionId = c!.ChampionId, Name = c.Name, Nickname = c.Nickname, SkinNum = c.SkinNum, Level = c.Level, HalfLevel = c.HalfLevel, Shiny = c.Shiny })
                             .ToList(),
                     });
                 }

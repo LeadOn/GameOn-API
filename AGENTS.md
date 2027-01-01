@@ -281,7 +281,7 @@ Persistence`.
     repart). La durée tirée n'est **jamais servie au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
 - **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
-  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8, puis à 100 en 9.3.0, révision 9) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
+  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8, puis à 100 en 9.3.0, révision 9 ; 25 or par défaite, révision 10) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
     **à la demande de l'utilisateur**, aux runs v6 déjà commencées (`UpgradeRun`) ; ce qu'un admin règle ensuite reste. Une run plus
     ancienne n'y touche pas.
   - **Points de vie** : 50 par champion (`ChampionHp`), 25 de plus par évolution (`EvolutionHp`) : le maximum se lit par `MaxHp`, jamais
@@ -320,14 +320,16 @@ Persistence`.
     champions de chaque parent sont relevés à la ponte (`PokelolEggParent.Pool`) : une synchro n'a pas les `Traits`.
   - **Classement** : `GetPokelolLeaderboardQueryHandler.Rank` met les runs d'anciennes règles après les autres, sans place
     (`Position` nul). `currentRuns` : les runs en cours du joueur, une par file au plus, la meilleure comprise.
-  - **Or** : une victoire vaut 50, rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (3 la
+  - **Or** : une victoire vaut 50, une défaite 25 et 25 de plus pour l'ACE (`AceGold`, 9.3.0, v6), rien d'autre que le MVP (50) et la série de 3 (20) ; les prix se lisent en victoires (3 la
     potion et le Super Bonbon, 15 le Rappel). Le **Super Bonbon** (`candy`) donne un niveau par `GainLevels`, comme une victoire : cadeaux et paliers compris. « Place en plus » n'est plus vendue, à personne ; `SlotsBought` garde les places achetées avant. Un objet que les runs d'avant ne vendent pas porte `MinVersion`.
   - **Builds** : le 2e build arrive au niveau 5 et le changement du 1er au niveau 8 (`BuildPerkLevel`). Une game se joue avec
     un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
     plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
     de la victime, même aucun ; ses places vides se fixent en jouant, jamais avec un build trouvé en ligne.
   - **Niveaux** : jusqu'à 100 (`TopLevel`) ; les évolutions restent aux niveaux 5 et 10 (`EvolutionLevel`). Dès le 20, chaque dizaine donne
-    un objet de plus en plus rare, le Rappel en dernier (`LevelGift`).
+    un objet de plus en plus rare, le Rappel en dernier (`LevelGift`). Une défaite vaut un demi-niveau (9.3.0) : `HalfLevel` sur le
+    champion, `Level` restant entier, et la deuxième le fait monter ; l'ACE gagne un niveau entier. Le double XP n'y change rien, un build ou un
+    brouillard non respecté l'enlève, une game hors équipe n'en donne pas.
   - **Ordre des objets** : l'action `order-items` range un build (`kit`, `kit2`, `extra`), sans aucun effet sur les règles.
   - **Shiny** : 1 sur 250. Il évolue pour les PV seuls, sans changer de skin. Il suit les règles de tous (build, affinité, repos) mais ses kills capturent deux fois plus
     souvent (`ShinyDropFactor`) et il porte n'importe quel skin de son champion (`FreeSkins`). Les anciens passe-droits se

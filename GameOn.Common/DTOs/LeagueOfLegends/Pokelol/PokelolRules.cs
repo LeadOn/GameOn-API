@@ -189,7 +189,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the gold earned on a loss.
         /// </summary>
-        public int LossGold { get; set; }
+        public int LossGold { get; set; } = 25;
 
         /// <summary>
         /// Gets or sets the gold earned per kill.
@@ -210,6 +210,11 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the gold earned on top for the game's MVP.
         /// </summary>
         public int MvpGold { get; set; } = 50;
+
+        /// <summary>
+        /// Gets or sets the gold earned on top by the best player of the losing team (from rules version 6).
+        /// </summary>
+        public int AceGold { get; set; } = 25;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that a game which is not a capture game carries an event (a double XP or a
