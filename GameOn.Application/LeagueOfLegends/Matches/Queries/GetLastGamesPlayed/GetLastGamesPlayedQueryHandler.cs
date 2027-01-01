@@ -121,8 +121,8 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Queries.GetLastGamesPlayed
                     // Getting IDs from Riot Games API
                     var matchesFromRiot = await this.matchService.GetLastGamesPlayed(playerInDb.RiotGamesPUUID ?? throw new NotImplementedException(), cancellationToken);
 
-                    // Updating those games in database. Not cancelled with the request: an import stopped half-way
-                    // would leave stub games behind.
+                    // Updating those games in database. Not cancelled with the request: the batch goes to its end. A game
+                    // Riot does not serve is only missing from the list, whatever the import answers.
                     await this.mediator.Send(new ImportLoLGamesCommand { MatchIDs = matchesFromRiot.ToList(), Player = playerInDb });
                 }
 

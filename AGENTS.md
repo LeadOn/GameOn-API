@@ -123,6 +123,12 @@ Persistence`.
 
 - **Un PUUID Riot est chiffré par clé d'API.** Une base remplie avec une autre clé (dev, clé régénérée) fait
   répondre `400 Exception decrypting` à tous les endpoints `by-puuid`. En prod la clé ne tourne pas.
+- **Un 403 de match-v5 ne dit pas s'il vise la partie ou la clé** (Riot le documente ainsi). `LoLMatchFetcher` ne le
+  retient contre la partie (`riot_refused`, 422, définitif pour l'appli desktop) qu'après un triple contrôle : refus, partie
+  témoin servie par la même route, nouveau refus. Tout doute répond 503, pour que l'appli réessaie. Une partie n'est
+  enregistrée qu'une fois lue en entier (`UpdateLoLGame`), chacune dans son propre scope ; dans un lot, seuls un 429, une
+  clé douteuse ou un réseau coupé arrêtent les suivantes (`LoLGameImportFailure.StopsBatch`). Les codes de
+  `LoLGameImportFailure` sont un contrat avec les fronts : en ajouter, ne jamais en renommer.
 - **Le client LoL (LCU) ne connaît pas ce PUUID** : il donne un UUID de 36 caractères. Les comptes venus du
   client se retrouvent par Riot ID (`LoLClientAccountResolver`), puis on stocke le PUUID de la base.
 - **Les LP par partie n'existent pas chez Riot** : déduits de deux snapshots de rang consécutifs

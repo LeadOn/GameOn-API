@@ -8,7 +8,6 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
     using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Common.Interfaces;
     using GameOn.Domain;
-    using GameOn.External.RiotGames.Interfaces;
     using GameOn.External.RiotGames.Models.DTOs;
     using MediatR;
     using Microsoft.EntityFrameworkCore;
@@ -16,53 +15,42 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
     /// <summary>
     /// UpdateLoLGameCommandHandler class.
     /// </summary>
-    public class UpdateLoLGameCommandHandler : IRequestHandler<UpdateLoLGameCommand, LoLGame>
+    public class UpdateLoLGameCommandHandler : IRequestHandler<UpdateLoLGameCommand, LoLGameImportStatus>
     {
         private readonly IApplicationDbContext context;
-        private readonly IMatchService matchService;
+        private readonly ILoLMatchFetcher fetcher;
         private readonly ISender mediator;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UpdateLoLGameCommandHandler"/> class.
         /// </summary>
         /// <param name="context">DbContext, injected.</param>
-        /// <param name="matchService">Riot Games Match Service, injected.</param>
+        /// <param name="fetcher">Riot match reader, injected.</param>
         /// <param name="mediator">Mediator interface, injected.</param>
-        public UpdateLoLGameCommandHandler(IApplicationDbContext context, IMatchService matchService, ISender mediator)
+        public UpdateLoLGameCommandHandler(IApplicationDbContext context, ILoLMatchFetcher fetcher, ISender mediator)
         {
             this.context = context;
-            this.matchService = matchService;
+            this.fetcher = fetcher;
             this.mediator = mediator;
         }
 
         /// <inheritdoc />
-        public async Task<LoLGame> Handle(UpdateLoLGameCommand request, CancellationToken cancellationToken)
+        public async Task<LoLGameImportStatus> Handle(UpdateLoLGameCommand request, CancellationToken cancellationToken)
         {
             var matchInDb = await this.context.LeagueOfLegendsGames.FirstOrDefaultAsync(x => x.MatchId == request.MatchId);
 
-            if (matchInDb is null)
+            if (matchInDb is null && !request.CreateIfMissing)
             {
-                throw new NotImplementedException("Game doesn't exist in database!");
+                return LoLGameImportStatus.NotStored;
             }
 
-            // Nulled out now (and persisted at the very next SaveChangesAsync, before old participants
-            // are removed below): both columns are Restrict FKs to LoLGameParticipant, so they'd block
-            // deletion of the old MVP/ACE participant otherwise.
-            matchInDb.MvpParticipantId = null;
-            matchInDb.AceParticipantId = null;
+            // Nothing is written, nor even tracked, before Riot has served both halves of the game: a failure leaves the
+            // database as it was, without an empty game.
+            var fetched = await this.fetcher.Fetch(request.MatchId, cancellationToken);
 
-            var matchFromRiot = await this.matchService.GetGameById(request.MatchId, cancellationToken);
-
-            if (matchFromRiot is null)
+            if (fetched.Match is not { } matchFromRiot || fetched.Timeline is not { } timelineFromRiot)
             {
-                throw new NotImplementedException("Game doesn't exist in Riot Games API!");
-            }
-
-            var timelineFromRiot = await this.matchService.GetGameTimelineById(request.MatchId, cancellationToken);
-
-            if (timelineFromRiot is null)
-            {
-                throw new NotImplementedException("Timeline doesn't exist in Riot Games API!");
+                return fetched.Status;
             }
 
             // The stored game is replaced over several SaveChanges (the order the Restrict FKs below impose): one
@@ -70,6 +58,20 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
             // participants, teams or timeline, and with its GameVersion still set, so no import ever refilled it.
             // Opened after the Riot calls, so that no lock is held during an HTTP request.
             await using var transaction = await this.context.BeginTransactionAsync(cancellationToken);
+
+            if (matchInDb is null)
+            {
+                // Inserted by the first SaveChanges below: when two imports of a game overlap, the primary key refuses the
+                // second one there, before it writes anything else.
+                matchInDb = new LoLGame { MatchId = request.MatchId };
+                this.context.LeagueOfLegendsGames.Add(matchInDb);
+            }
+
+            // Nulled out now (and persisted at the very next SaveChangesAsync, before old participants
+            // are removed below): both columns are Restrict FKs to LoLGameParticipant, so they'd block
+            // deletion of the old MVP/ACE participant otherwise.
+            matchInDb.MvpParticipantId = null;
+            matchInDb.AceParticipantId = null;
 
             // Removing old timeline frames (and, by DB cascade, their events) first and committing
             // before touching participants: LoLGameTimelineEvent has a Restrict FK to LoLGameParticipant,
@@ -327,7 +329,7 @@ namespace GameOn.Application.LeagueOfLegends.Matches.Commands.UpdateLoLGame
                 }
             }
 
-            return matchInDb;
+            return LoLGameImportStatus.Done;
         }
 
         private static LoLGameTeam MapTeam(string matchId, TeamDto dto)
