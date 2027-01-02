@@ -236,7 +236,8 @@ docker build -t gameon-api .
 dotnet test GameOn.Application.Tests
 ```
 
-They cover the LP calculator, the League client account resolver, the custom game import policy and the
+They cover the LP calculator, the League client account resolver, the custom game import policy, the game
+import (against a simulated Riot and an in-memory SQLite database, never a real key or database) and the
 PokeLoL engine. There is no CI pipeline: build and test before deploying.
 
 ## 🖥️ The JungleDiff desktop app

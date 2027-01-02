@@ -168,13 +168,14 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [Produces("application/json")]
         [SwaggerOperation(Summary = "Update Match information (retrieve data from Riot Games).")]
         [SwaggerResponse(204, "Success.")]
-        [SwaggerResponse(404, "Match not found")]
+        [SwaggerResponse(404, "Match not stored.")]
+        [SwaggerResponse(422, "Riot refuses this game for good (riot_refused).")]
+        [SwaggerResponse(429, "Riot's quota is used up, retry later (riot_rate_limited).")]
+        [SwaggerResponse(503, "Retry later (riot_key_unconfirmed, riot_not_available_yet, riot_unavailable).")]
         [SwaggerResponse(500, "Unknown error happened.")]
         public async Task<IActionResult> UpdateMatch(string matchId)
         {
-            await this.mediator.Send(new UpdateLoLGameCommand { MatchId = matchId });
-
-            return this.NoContent();
+            return this.RiotImportResult(await this.mediator.Send(new UpdateLoLGameCommand { MatchId = matchId }));
         }
 
         /// <summary>
@@ -182,7 +183,11 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         /// </summary>
         /// <param name="matchId">Match ID.</param>
         /// <param name="executeUpdate">If true, immediately retrieves the match's details from Riot Games after importing it.</param>
-        /// <returns>204 No Content.</returns>
+        /// <returns>204 No Content, or { message, code } when the game could not be read from Riot.</returns>
+        /// <remarks>
+        /// Nothing is stored when Riot does not serve the game. A 4xx other than 401 and 429 is final; the JungleDiff
+        /// desktop app retries everything else.
+        /// </remarks>
         [HttpPost]
         [Authorize]
         [Route("{matchId}/import")]
@@ -192,7 +197,10 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
         [SwaggerResponse(400, "Malformed match ID (expected PLATFORM_GAMEID, like EUW1_7412345678).")]
         [SwaggerResponse(401, "Unauthorized.")]
         [SwaggerResponse(404, "Connected player not found.")]
+        [SwaggerResponse(422, "Riot refuses this game for good (riot_refused).")]
+        [SwaggerResponse(429, "Riot's quota is used up, retry later (riot_rate_limited).")]
         [SwaggerResponse(500, "Unknown error happened.")]
+        [SwaggerResponse(503, "Retry later (riot_key_unconfirmed, riot_not_available_yet, riot_unavailable).")]
         public async Task<IActionResult> ImportMatch(string matchId, bool executeUpdate = true)
         {
             if (!LoLMatchIdFormat.IsValid(matchId))
@@ -207,9 +215,7 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
                 return this.NotFound();
             }
 
-            await this.mediator.Send(new ImportLoLGamesCommand { MatchIDs = new List<string> { matchId }, Player = connectedPlayer, ExecuteUpdate = executeUpdate });
-
-            return this.NoContent();
+            return this.RiotImportResult(await this.mediator.Send(new ImportLoLGamesCommand { MatchIDs = new List<string> { matchId }, Player = connectedPlayer, ExecuteUpdate = executeUpdate }));
         }
 
         /// <summary>
@@ -355,6 +361,19 @@ namespace GameOn.Presentation.Controllers.LeagueOfLegends
                 PlayerId = playerId,
                 MatchId = matchId,
             }));
+        }
+
+        private IActionResult RiotImportResult(LoLGameImportStatus status)
+        {
+            if (status == LoLGameImportStatus.NotStored)
+            {
+                return this.NotFound();
+            }
+
+            var failure = LoLGameImportFailure.For(status);
+            return failure is null
+                ? this.NoContent()
+                : this.StatusCode(failure.StatusCode, new { message = failure.Message, code = failure.Code });
         }
 
         private IActionResult CustomImportResult(ImportCustomLoLGameOutcome outcome)

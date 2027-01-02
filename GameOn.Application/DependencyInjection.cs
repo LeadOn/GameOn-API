@@ -8,6 +8,7 @@ namespace GameOn.Application
     using GameOn.Application.Common.Players.Services;
     using GameOn.Application.LeagueOfLegends.Coach.Services;
     using GameOn.Application.LeagueOfLegends.Live.Services;
+    using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Application.LeagueOfLegends.Pokelol.Services;
     using GameOn.Application.Services.Jobs;
     using GameOn.Application.Valorant.Background.Services;
@@ -47,6 +48,8 @@ namespace GameOn.Application
 
             // Refreshes asked by visitors share one delay per account and per crew, held in memory.
             services.AddSingleton<IRefreshThrottle, RefreshThrottle>();
+
+            services.AddScoped<ILoLMatchFetcher, LoLMatchFetcher>();
 
             // PokeLoL runs are documents changed under a per-run lock, which only holds within one instance.
             services.AddSingleton<IPokelolRunLock, PokelolRunLock>();

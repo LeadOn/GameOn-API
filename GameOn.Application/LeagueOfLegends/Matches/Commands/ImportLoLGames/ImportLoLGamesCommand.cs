@@ -4,13 +4,16 @@
 
 namespace GameOn.Application.LeagueOfLegends.Matches.Commands.ImportLoLGames
 {
+    using GameOn.Application.LeagueOfLegends.Matches.Services;
     using GameOn.Domain;
     using MediatR;
 
     /// <summary>
-    /// ImportLoLGamesCommand class.
+    /// Imports games from Riot. Answers <see cref="LoLGameImportStatus.Done"/> when every game is stored, or else the first
+    /// failure met: a failure costs its own game only, unless it would hit the others too
+    /// (<see cref="LoLGameImportFailure.StopsBatch"/>).
     /// </summary>
-    public class ImportLoLGamesCommand : IRequest<bool>
+    public class ImportLoLGamesCommand : IRequest<LoLGameImportStatus>
     {
         /// <summary>
         /// Gets or sets list of matches IDs.

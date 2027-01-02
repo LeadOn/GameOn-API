@@ -139,12 +139,16 @@ namespace GameOn.Application.LeagueOfLegends.Summoners.Commands.UpdatePlayerSumm
                     }
                 }
 
+                // Saved before the games: each one is imported in its own context, whose LP recompute reads this snapshot,
+                // and nothing that fails from here on may lose it.
+                await this.context.SaveChangesAsync(cancellationToken);
+
                 // Now that we have rank history, let's get thoses last games
                 var gamesFromRiot = await this.matchService.GetLastGamesPlayed(playerInDb.RiotGamesPUUID, cancellationToken);
 
                 if (gamesFromRiot is not null && gamesFromRiot.Count() > 0)
                 {
-                    // For each games found, importing them
+                    // For each games found, importing them. A game Riot does not serve does not stop the refresh.
                     await this.mediator.Send(new ImportLoLGamesCommand { MatchIDs = gamesFromRiot.ToList(), Player = playerInDb });
                 }
             }
