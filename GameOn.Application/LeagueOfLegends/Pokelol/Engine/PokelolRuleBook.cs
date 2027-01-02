@@ -27,7 +27,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="PokelolRules.Revision"/>).
         /// </summary>
-        public const int RulesRevision = 10;
+        public const int RulesRevision = 11;
 
         /// <summary>
         /// The health points a potion gives back.
@@ -311,8 +311,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         /// <summary>
         /// Revisions 7 (more gold for the MVP, a dearer revive, a weather that changes more often, levels up to 100), 8 and
-        /// 9 (the price of a potion) and 10 (gold for a defeat), from 2026-12-30 on, for the runs of rules version 6 already
-        /// started too. Once, so that rules edited later stay as edited.
+        /// 9 (the price of a potion), 10 (gold for a defeat) and 11 (a PC that opens more often, and is trapped more often),
+        /// from 2026-12-30 on, for the runs of rules version 6 already started too. Once, so that rules edited later stay as edited.
         /// </summary>
         /// <param name="rules">Rules, changed in place.</param>
         public static void Rebalance(PokelolRules rules)
@@ -332,8 +332,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 Reprice("revive");
             }
 
-            Reprice("potion");
-            rules.LossGold = defaults.LossGold;
+            if ((rules.Revision ?? 0) < 10)
+            {
+                Reprice("potion");
+                rules.LossGold = defaults.LossGold;
+            }
+
+            (rules.PcAccessMin, rules.PcAccessMax, rules.PcTrapChance) = (defaults.PcAccessMin, defaults.PcAccessMax, defaults.PcTrapChance);
             rules.Revision = RulesRevision;
         }
 

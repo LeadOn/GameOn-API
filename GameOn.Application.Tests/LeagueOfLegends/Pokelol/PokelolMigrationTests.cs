@@ -55,8 +55,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal(50, run.Rules.MvpGold);
             Assert.Equal(250, run.Rules.ShinyOdds);
             Assert.Equal(3, run.Rules.RestGames);
-            Assert.Equal(10, run.Rules.PcAccessMin);
-            Assert.Equal(25, run.Rules.PcAccessMax);
+            Assert.Equal(7, run.Rules.PcAccessMin);
+            Assert.Equal(12, run.Rules.PcAccessMax);
             Assert.Equal(PokelolRuleBook.RulesRevision, run.Rules.Revision);
             Assert.Equal(100, run.Rules.Prices["potion"]);
             Assert.Equal(750, run.Rules.Prices["revive"]);

@@ -236,12 +236,12 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// Gets or sets the fewest games that count between two accesses to the PC (from rules version 5: a draw between this
         /// and <see cref="PcAccessMax"/>, instead of <see cref="TeamChangeEvery"/>).
         /// </summary>
-        public int PcAccessMin { get; set; } = 10;
+        public int PcAccessMin { get; set; } = 7;
 
         /// <summary>
         /// Gets or sets the most games that count between two accesses to the PC (from rules version 5).
         /// </summary>
-        public int PcAccessMax { get; set; } = 25;
+        public int PcAccessMax { get; set; } = 12;
 
         /// <summary>
         /// Gets or sets the chance, in percent, that Team Rocket attacks when the player arrives on a game that is not a
@@ -342,7 +342,7 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         /// <summary>
         /// Gets or sets the chance, in percent, that the PC is trapped when it opens.
         /// </summary>
-        public int PcTrapChance { get; set; } = 5;
+        public int PcTrapChance { get; set; } = 10;
 
         /// <summary>
         /// Gets or sets what the chance of a kill drop is multiplied by when a shiny is played.

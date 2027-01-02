@@ -102,10 +102,9 @@ namespace GameOn.Common.DTOs.LeagueOfLegends.Pokelol
         public Dictionary<int, string> LevelPerks { get; set; } = new Dictionary<int, string>();
 
         /// <summary>
-        /// Gets or sets in how many games that count the next access to the PC comes, at the earliest and at the latest
-        /// (equal before rules version 5): when exactly is not told.
+        /// Gets or sets in how many games that count the PC opens next (1: after the next one).
         /// </summary>
-        public PokelolPcAccessDto PcAccess { get; set; } = new PokelolPcAccessDto();
+        public int PcIn { get; set; }
 
         /// <summary>
         /// Gets or sets its trade offers, for its owner only (empty for anyone else): the pending ones, made or received,
