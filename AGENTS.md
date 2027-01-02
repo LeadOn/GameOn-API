@@ -271,8 +271,8 @@ Persistence`.
     `scripts/generate_pokelol_skin_values.cs` : prix boutique de Meraki, sinon la rareté de CommunityDragon), complété à
     l'exécution par la rareté pour les skins sortis depuis. Data Dragon liste aussi les **chromas**, sans image : passer
     par `DataDragonChampion.RealSkins`, jamais par `Skins`, pour choisir un skin.
-  - **Accès au PC** : un changement d'équipe toutes les `PcAccessMin` à `PcAccessMax` games (8 à 14, 10 à 25 depuis la v6, tiré sur
-    `LastPcAccess`) ; la run n'en dit que la fourchette (`PcAccess`).
+  - **Accès au PC** : un changement d'équipe toutes les `PcAccessMin` à `PcAccessMax` games (8 à 14, 7 à 12 depuis la v6, tiré sur
+    `LastPcAccess`) ; la run dit dans combien de games (`PcIn`), jamais si le PC sera piégé.
   - **Coffres** : un objectif réussi ajoute un `PokelolLootBox` ; l'action `loot-open` tire son objet
     (`PokelolRuleBook.Loot`, jamais vendu) : boisson (repos), baie (négligence), clé du PC, Poké Ball, parfum de capture.
   - **Poké Ball** : armée (`BallArmed`), elle capture le premier champion tué absent de la run. L'ordre vient de la
@@ -287,7 +287,7 @@ Persistence`.
     repart). La durée tirée n'est **jamais servie au front**. Un code qui filtre sur `alive` doit se demander quoi faire de
     `stolen`.
 - **La v6** (2026-12-29, majeure) vit dans `Engine/PokelolEngine.Health.cs` et ne touche aucune run plus ancienne :
-  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8, puis à 100 en 9.3.0, révision 9 ; 25 or par défaite, révision 10) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
+  - **Équilibrage du 2026-12-30** (9.1.0, révision 7 ; Potion à 150 en 9.2.0, révision 8, puis à 100 en 9.3.0, révision 9 ; 25 or par défaite, révision 10 ; PC toutes les 7 à 12 games et piégé une fois sur dix, révision 11) : `PokelolRuleBook.Rebalance` l'applique une fois aux défauts d'un admin et,
     **à la demande de l'utilisateur**, aux runs v6 déjà commencées (`UpgradeRun`) ; ce qu'un admin règle ensuite reste. Une run plus
     ancienne n'y touche pas.
   - **Points de vie** : 50 par champion (`ChampionHp`), 25 de plus par évolution (`EvolutionHp`) : le maximum se lit par `MaxHp`, jamais
@@ -303,7 +303,7 @@ Persistence`.
     seul retour possible : niveau gardé, affinité à 0, la moitié des PV. Le **Centre Pokémon** est sur le chemin toutes
     les 12 à 18 games (`CenterIn`, annoncé) : il soigne toute l'équipe, PV et statuts, pas le PC. Rare exprès : toutes les
     8 à 12 games, il effaçait les trois quarts des statuts et les soins ne servaient à rien.
-  - **PC piégé** : 5 % des ouvertures (`PcIsTrapped`, jamais avec un PC vide) échangent l'équipe au hasard avec le PC au
+  - **PC piégé** : 10 % des ouvertures (`PcIsTrapped`, jamais avec un PC vide) échangent l'équipe au hasard avec le PC au
     lieu de donner un changement d'équipe ; il reste toujours quelqu'un à jouer.
   - **Changements d'équipe** : à utiliser avant la prochaine game, sinon perdus (`LoseTeamChanges`), ticket et clé compris.
     Tout ce qui en donne passe par `GiveTeamChanges`.
@@ -348,8 +348,8 @@ Persistence`.
     un seul build et les objets en plus, jamais les deux mélangés (`PlayedKit`). Enregistrer le 2e build rouvre les objets en
     plus jusqu'à la game suivante du champion (`ExtraItemsOpen`). Un champion capturé sur un kill garde les objets finis
     de la victime, même aucun ; ses places vides se fixent en jouant, jamais avec un build trouvé en ligne.
-  - **Niveaux** : jusqu'à 100 (`TopLevel`) ; les évolutions restent aux niveaux 5 et 10 (`EvolutionLevel`). Dès le 20, chaque dizaine donne
-    un objet de plus en plus rare, le Rappel en dernier (`LevelGift`). Une défaite vaut un demi-niveau (9.3.0) : `HalfLevel` sur le
+  - **Niveaux** : jusqu'à 100 (`TopLevel`) ; les évolutions restent aux niveaux 5 et 10 (`EvolutionLevel`). Dès le 15, un niveau sur
+    cinq donne un objet, le Rappel en dernier (`LevelGift`). Une défaite vaut un demi-niveau (9.3.0) : `HalfLevel` sur le
     champion, `Level` restant entier, et la deuxième le fait monter ; l'ACE gagne un niveau entier. Le double XP n'y change rien, un build ou un
     brouillard non respecté l'enlève, une game hors équipe n'en donne pas.
   - **Ordre des objets** : l'action `order-items` range un build (`kit`, `kit2`, `extra`), sans aucun effet sur les règles.

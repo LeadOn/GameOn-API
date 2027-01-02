@@ -92,7 +92,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
 
             annie.Level = 19;
             rec = Play(run, Annie, win: false);
-            Assert.Equal((20, false, 1), (annie.Level, annie.HalfLevel, run.Inventory["potion"]));
+            Assert.Equal((20, false, 1), (annie.Level, annie.HalfLevel, run.Inventory["fullRestore"]));
             Assert.Equal((true, 1, 20), (rec.HalfLevel, rec.Xp, rec.LevelUp));
         }
 
@@ -382,7 +382,12 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             read = PokelolJson.ReadRun(PokelolJson.Write(read));
             Assert.Equal((20, 25, 100), (read.Rules.MvpGold, read.Rules.LossGold, read.Rules.Prices["potion"]));
 
-            read.Rules.Prices["potion"] = 120;
+            // And one that had them all, the PC that opens more often alone: one that waited longer opens it with its next game.
+            (read.Rules.Revision, read.Rules.Prices["potion"]) = (10, 120);
+            (read.Rules.PcAccessMin, read.Rules.PcAccessMax, read.Rules.PcTrapChance, read.ValidGames, read.LastPcAccess) = (10, 25, 5, 20, 0);
+            read = PokelolJson.ReadRun(PokelolJson.Write(read));
+            Assert.Equal((120, 7, 12, 10, 1), (read.Rules.Prices["potion"], read.Rules.PcAccessMin, read.Rules.PcAccessMax, read.Rules.PcTrapChance, PokelolEngine.PcIn(read)));
+
             read = PokelolJson.ReadRun(PokelolJson.Write(read));
             Assert.Equal((120, 65), (read.Rules.Prices["potion"], read.Champions[0].Hp));
 
@@ -418,20 +423,21 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// Levels go up to 100: from 20 every tenth one gives an item, rarer and rarer, the revive last.
+        /// Levels go up to 100: from 15 every fifth one gives an item, the revive last.
         /// </summary>
         [Fact]
-        public void EveryTenthLevelGivesAnItem()
+        public void EveryFifthLevelGivesAnItem()
         {
             var gifts = Enumerable.Range(1, 110).Select(level => (level, PokelolRuleBook.LevelGift(PokelolEngine.RulesV6, level)?.Id)).Where(x => x.Id is not null).ToList();
-            Assert.Equal(Enumerable.Range(2, 9).Select(n => n * 10), gifts.Select(x => x.level));
+            Assert.Equal(Enumerable.Range(3, 18).Select(n => n * 5), gifts.Select(x => x.level));
             Assert.Equal(("potion", "revive"), (gifts[0].Id, gifts[^1].Id));
             Assert.Null(PokelolRuleBook.LevelGift(PokelolEngine.RulesV5, 20));
+            Assert.Equal("Cadeau : Super Bonbon", PokelolRuleBook.LevelPerksOf(PokelolEngine.RulesV6)[30]);
 
             var (run, annie) = Run();
-            annie.Level = 19;
+            annie.Level = 14;
             Play(run, Annie, win: true);
-            Assert.Equal((20, 1), (annie.Level, run.Inventory["potion"]));
+            Assert.Equal((15, 1), (annie.Level, run.Inventory["potion"]));
             annie.Level = 99;
             Play(run, Annie, win: true);
             Play(run, Annie, win: true);
@@ -554,7 +560,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             Assert.Equal((0, 3), (run.Gold, run.Inventory["candy"]));
             annie.Level = 19;
             Use(run, "candy", annie);
-            Assert.Equal((20, 1), (annie.Level, run.Inventory["potion"]));
+            Assert.Equal((20, 1), (annie.Level, run.Inventory["fullRestore"]));
 
             var lux = run.Champions.First(c => c.Key == Lux);
             Use(run, "candy", lux);
@@ -575,6 +581,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         public void ThePokemonCenterHealsTheTeam()
         {
             var (run, annie) = Run();
+            run.Rules.PcTrapChance = 0;
             var lux = run.Champions.First(c => c.Key == Lux);
             var last = 0;
             for (var i = 0; i < 80; i++)
@@ -682,8 +689,8 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 var run = PokelolEngine.CreateRun(ctx, 7, 1, "solo", rules, null, null, null);
                 Assert.Equal((PokelolEngine.RulesV6, false), (run.Version, PokelolEngine.IsOutdated(run)));
                 Assert.Equal((50, 2, 3, 5), (run.Rules.ChampionHp, run.Rules.DeathHp, run.Rules.DefeatHpFactor, run.Rules.SurrenderHpFactor));
-                Assert.Equal((3, 50, 50, 250, 10, 25), (run.Rules.RestGames, run.Rules.WinGold, run.Rules.MvpGold, run.Rules.ShinyOdds, run.Rules.PcAccessMin, run.Rules.PcAccessMax));
-                Assert.Equal((12, 18, 15, 25, 5), (run.Rules.CenterMin, run.Rules.CenterMax, run.Rules.DaycareMin, run.Rules.DaycareMax, run.Rules.PcTrapChance));
+                Assert.Equal((3, 50, 50, 250, 7, 12), (run.Rules.RestGames, run.Rules.WinGold, run.Rules.MvpGold, run.Rules.ShinyOdds, run.Rules.PcAccessMin, run.Rules.PcAccessMax));
+                Assert.Equal((12, 18, 15, 25, 10), (run.Rules.CenterMin, run.Rules.CenterMax, run.Rules.DaycareMin, run.Rules.DaycareMax, run.Rules.PcTrapChance));
                 Assert.Equal(PokelolRuleBook.Weathers.Count, run.Rules.WeatherChances.Count(x => x.Value > 0));
             }
         }

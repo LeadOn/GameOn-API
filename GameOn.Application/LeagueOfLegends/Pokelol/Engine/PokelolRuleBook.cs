@@ -27,7 +27,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <summary>
         /// The revision of the defaults <see cref="FillNewRules"/> brings saved rules to (<see cref="PokelolRules.Revision"/>).
         /// </summary>
-        public const int RulesRevision = 10;
+        public const int RulesRevision = 11;
 
         /// <summary>
         /// The health points a potion gives back.
@@ -122,6 +122,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         // A potion's weight in a chest, beside the items of Loot (100 in all): about one chest in three.
         private const int PotionWeight = 45;
 
+        // The first level that gives an item, then how many levels to the next.
+        private const int FirstGiftLevel = 15;
+        private const int GiftStep = 5;
+
         // What each level unlocks, evolutions aside (LevelPerksOf).
         private static readonly IReadOnlyDictionary<int, string> LevelPerks = new Dictionary<int, string>
         {
@@ -137,8 +141,12 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             [10] = "9 objets en plus",
         };
 
-        // What a champion brings back at level 20, then every ten levels: rarer and rarer, up to the revive (LevelGift).
-        private static readonly string[] LevelGifts = { "potion", "potion", "pcKey", "pcKey", "ball", "ball", "lure", "lure", "revive" };
+        // What a champion brings back at each of those levels, up to the revive (LevelGift).
+        private static readonly string[] LevelGifts =
+        {
+            "potion", "fullRestore", "pcKey", "candy", "potion", "ball", "pcKey", "lure", "fullRestore",
+            "ball", "pcKey", "candy", "fullRestore", "lure", "ball", "lure", "fullRestore", "revive",
+        };
 
         // The objectives of rules version 5, met won or lost, within reach of every role: they pay a chest. `item` is there
         // twice, for the variety of its items.
@@ -194,7 +202,7 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
             {
                 perks[5] = "Un 2e build, et ses objets en plus à rechoisir · 4 objets en plus";
                 perks[8] = "Changer son build, pas ses runes (1 fois) · 7 objets en plus";
-                for (var level = 20; level <= TopLevel; level += 10)
+                for (var level = FirstGiftLevel; level <= TopLevel; level += GiftStep)
                 {
                     perks[level] = $"Cadeau : {LevelGift(version, level)!.Name}";
                 }
@@ -221,8 +229,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         /// <param name="level">The level reached.</param>
         /// <returns>The item; null at a level that gives none.</returns>
         public static PokelolShopItem? LevelGift(int version, int level)
-            => version >= PokelolEngine.RulesV6 && level is >= 20 and <= TopLevel && level % 10 == 0
-                ? ShopItems.Concat(Loot.Select(x => x.Item)).First(i => i.Id == LevelGifts[(level / 10) - 2])
+            => version >= PokelolEngine.RulesV6 && level is >= FirstGiftLevel and <= TopLevel && level % GiftStep == 0
+                ? ShopItems.Concat(Loot.Select(x => x.Item)).First(i => i.Id == LevelGifts[(level - FirstGiftLevel) / GiftStep])
                 : null;
 
         /// <summary>
@@ -303,8 +311,8 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
 
         /// <summary>
         /// Revisions 7 (more gold for the MVP, a dearer revive, a weather that changes more often, levels up to 100), 8 and
-        /// 9 (the price of a potion) and 10 (gold for a defeat), from 2026-12-30 on, for the runs of rules version 6 already
-        /// started too. Once, so that rules edited later stay as edited.
+        /// 9 (the price of a potion), 10 (gold for a defeat) and 11 (a PC that opens more often, and is trapped more often),
+        /// from 2026-12-30 on, for the runs of rules version 6 already started too. Once, so that rules edited later stay as edited.
         /// </summary>
         /// <param name="rules">Rules, changed in place.</param>
         public static void Rebalance(PokelolRules rules)
@@ -324,8 +332,13 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 Reprice("revive");
             }
 
-            Reprice("potion");
-            rules.LossGold = defaults.LossGold;
+            if ((rules.Revision ?? 0) < 10)
+            {
+                Reprice("potion");
+                rules.LossGold = defaults.LossGold;
+            }
+
+            (rules.PcAccessMin, rules.PcAccessMax, rules.PcTrapChance) = (defaults.PcAccessMin, defaults.PcAccessMax, defaults.PcTrapChance);
             rules.Revision = RulesRevision;
         }
 

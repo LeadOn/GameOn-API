@@ -116,21 +116,19 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
         }
 
         /// <summary>
-        /// In how many games that count the PC opens next, at the earliest and at the latest.
+        /// In how many games that count the PC opens next.
         /// </summary>
         /// <param name="run">Run.</param>
-        /// <returns>The range: from rules version 5 the exact game is drawn and not told.</returns>
-        public static PokelolPcAccessDto PcAccess(PokelolRunState run)
+        /// <returns>The games left, 1 when the next one opens it.</returns>
+        public static int PcIn(PokelolRunState run)
         {
             if (run.Version < RulesV5)
             {
                 var every = Math.Max(1, run.Rules.TeamChangeEvery);
-                var left = every - (run.ValidGames % every);
-                return new PokelolPcAccessDto { From = left, To = left };
+                return every - (run.ValidGames % every);
             }
 
-            var waited = run.ValidGames - run.LastPcAccess;
-            return new PokelolPcAccessDto { From = Math.Max(1, run.Rules.PcAccessMin - waited), To = Math.Max(1, run.Rules.PcAccessMax - waited) };
+            return Math.Max(1, PcWait(run));
         }
 
         /// <summary>
@@ -229,8 +227,10 @@ namespace GameOn.Application.LeagueOfLegends.Pokelol.Engine
                 return run.ValidGames % Math.Max(1, run.Rules.TeamChangeEvery) == 0;
             }
 
-            return GamesLeft(run, "pc", run.Rules.PcAccessMin, run.Rules.PcAccessMax, run.LastPcAccess) <= 0;
+            return PcWait(run) <= 0;
         }
+
+        private static int PcWait(PokelolRunState run) => GamesLeft(run, "pc", run.Rules.PcAccessMin, run.Rules.PcAccessMax, run.LastPcAccess);
 
         // The games left before something that comes every so many of them, drawn between two bounds since the last time; 0 or
         // less when it is reached.

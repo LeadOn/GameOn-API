@@ -217,7 +217,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
         }
 
         /// <summary>
-        /// The PC opens every 10 to 25 games that count, not always at the same pace, and the page only knows the range.
+        /// The PC opens every 7 to 12 games that count, not always at the same pace, and the page knows after which one.
         /// </summary>
         [Fact]
         public void ThePcOpensAtRandom()
@@ -230,9 +230,10 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
             var last = run.LastPcAccess;
             for (var i = 0; i < 400; i++)
             {
-                var range = PokelolEngine.PcAccess(run);
-                Assert.InRange(range.From, 1, range.To);
+                var left = PokelolEngine.PcIn(run);
+                Assert.InRange(left, 1, 12);
                 PokelolEngine.ApplyGame(run, Game(run, Garen, win: true), Context());
+                Assert.Equal(left == 1, run.LastPcAccess != last);
                 if (run.LastPcAccess != last)
                 {
                     gaps.Add(run.LastPcAccess - last);
@@ -240,7 +241,7 @@ namespace GameOn.Application.Tests.LeagueOfLegends.Pokelol
                 }
             }
 
-            Assert.All(gaps, gap => Assert.InRange(gap, 10, 25));
+            Assert.All(gaps, gap => Assert.InRange(gap, 7, 12));
             Assert.True(gaps.Distinct().Count() > 2);
             Assert.Equal(gaps.Count, run.TeamChanges);
         }
